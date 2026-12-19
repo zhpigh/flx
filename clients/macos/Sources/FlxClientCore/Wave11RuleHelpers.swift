@@ -218,11 +218,17 @@ public extension RuleTargetFormatter {
             }
             return rule.conditionValue
         case "process_and_target":
+            if let magicTitle = formatMagicDnsDisplayTitle(for: rule) {
+                return magicTitle
+            }
             if let proc = rule.process, let target = rule.targetHost, !proc.isEmpty, !target.isEmpty {
                 return "\(proc) → \(target)"
             }
             return rule.conditionValue.replacingOccurrences(of: " -> ", with: " → ")
         default:
+            if let magicTitle = formatMagicDnsDisplayTitle(for: rule) {
+                return magicTitle
+            }
             return rule.conditionValue
         }
     }

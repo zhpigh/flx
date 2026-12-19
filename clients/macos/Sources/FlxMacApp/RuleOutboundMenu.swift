@@ -25,16 +25,15 @@ enum RuleVisuals {
         viewModel: AppViewModel,
         localeStore: GlobalLocaleStore
     ) -> String {
-        let base = RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore)
-        if let group = viewModel.regionGroup(for: target),
-           let rttText = NodeLatencyGuard.formatOptionalPositiveRtt(group.fastestRttMs) {
+        let base = viewModel.humanizedRuleOutboundLabel(for: target)
+        if let rttText = viewModel.positiveRttText(forRuleTarget: target) {
             return "\(base) · \(rttText)"
         }
         return base
     }
 }
 
-/// Reusable grouped Menu items for selecting `auto:<REGION>` / `auto:fastest` / `direct` / `reject` / concrete nodes.
+/// Reusable grouped Menu items for selecting `auto:fastest` / `direct` / `reject` / `auto:<REGION>` / concrete nodes (M:N).
 @MainActor @inline(never)
 func buildRuleOutboundMenuItems(
     viewModel: AppViewModel,
@@ -43,22 +42,34 @@ func buildRuleOutboundMenuItems(
     showRttHint: Bool = false,
     onSelect: @escaping (String) -> Void
 ) -> [FlxMenuItem] {
-    let autoTargets = viewModel.availableAutoPolicyTargets.filter { $0.lowercased().hasPrefix("auto:") }
-    func entry(_ label: String, _ target: String) -> FlxMenuItem {
-        .item(label, icon: currentTarget.caseInsensitiveCompare(target) == .orderedSame ? "checkmark" : nil) { onSelect(target) }
+    let options = viewModel.ruleOutboundMenuOptions(currentTarget: currentTarget, includeRttHint: showRttHint)
+    func entry(_ opt: RuleOutboundOption) -> FlxMenuItem {
+        .item(opt.menuTitle, icon: opt.isSelected ? "checkmark" : nil) { onSelect(opt.wireTarget) }
     }
-    var items: [FlxMenuItem] = autoTargets.map { target in
-        let label = showRttHint
-            ? RuleVisuals.outboundMenuTitle(for: target, viewModel: viewModel, localeStore: localeStore)
-            : RuleTargetFormatter.humanOutboundLabel(for: target, localeStore: localeStore)
-        return entry(label, target)
+    var items: [FlxMenuItem] = []
+    let primary = options.filter { $0.category == .defaultProxy || $0.category == .direct || $0.category == .reject }
+    for opt in primary { items.append(entry(opt)) }
+
+    let regions = options.filter { $0.category == .smartRegion }
+    if !regions.isEmpty {
+        if !items.isEmpty { items.append(.divider) }
+        for opt in regions { items.append(entry(opt)) }
     }
-    if !items.isEmpty { items.append(.divider) }
-    items.append(entry(RuleTargetFormatter.humanOutboundLabel(for: "direct", localeStore: localeStore), "direct"))
-    items.append(entry(RuleTargetFormatter.humanOutboundLabel(for: "reject", localeStore: localeStore), "reject"))
-    if !viewModel.routableUserNodes.isEmpty {
-        items.append(.divider)
-        for node in viewModel.routableUserNodes { items.append(entry(node.name, node.name)) }
+
+    let specific = options.filter { $0.category == .specificNode }
+    if !specific.isEmpty {
+        if !items.isEmpty { items.append(.divider) }
+        if specific.count <= 12 {
+            for opt in specific { items.append(entry(opt)) }
+        } else {
+            var quick = Array(specific.prefix(8))
+            if let sel = specific.first(where: \.isSelected),
+               !quick.contains(where: { $0.id == sel.id }) {
+                quick.append(sel)
+            }
+            for opt in quick { items.append(entry(opt)) }
+            items.append(.sub(localeStore.ui("rules.target.section_nodes"), icon: "server.rack", specific.map(entry)))
+        }
     }
     return items
 }
@@ -80,9 +91,9 @@ struct RuleRowView: View {
 
     var body: AnyView {
         let title = RuleTargetFormatter.humanRuleTitle(for: rule, servicePacks: viewModel.servicePacks, localeStore: localeStore)
-        let targetLabel = RuleTargetFormatter.humanOutboundLabel(for: rule.outbound, localeStore: localeStore)
+        let targetLabel = viewModel.humanizedRuleOutboundLabel(for: rule.outbound)
         let actionItems = buildRuleActionMenuItems()
-        let outItems = buildRuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: rule.outbound, showRttHint: false) { nextOutbound in
+        let outItems = buildRuleOutboundMenuItems(viewModel: viewModel, localeStore: localeStore, currentTarget: rule.outbound, showRttHint: true) { nextOutbound in
             flxTask { await viewModel.updateRuleOutbound(id: rule.id, outbound: nextOutbound) }
         }
         return flxHList(spacing: 10, [
@@ -139,7 +150,7 @@ struct RuleRowView: View {
         case "service_pack":
             return AnyView(symbolBadge(RuleVisuals.serviceSymbol(for: rule.conditionValue)))
         case "api_endpoint":
-            return AnyView(symbolBadge("point.3.connected.trianglepath.dotted"))
+            return AnyView(symbolBadge(RuleTargetFormatter.isMagicDnsRule(rule) ? "dot.radiowaves.left.and.right" : "point.3.connected.trianglepath.dotted"))
         case "process_and_target":
             if let proc = rule.process,
                let nsImg = InstalledAppsScanner.icon(forAppIdentifier: proc) {
@@ -153,7 +164,7 @@ struct RuleRowView: View {
         case "ip_cidr":
             return AnyView(symbolBadge("network"))
         default:
-            return AnyView(symbolBadge("globe"))
+            return AnyView(symbolBadge(RuleTargetFormatter.isMagicDnsRule(rule) ? "dot.radiowaves.left.and.right" : "globe"))
         }
     }
 
@@ -163,6 +174,9 @@ struct RuleRowView: View {
     }
 
     private var subtitleText: String {
+        if RuleTargetFormatter.isMagicDnsRule(rule) {
+            return RuleTargetFormatter.magicDnsSubtitle(for: rule, localeStore: localeStore)
+        }
         switch rule.conditionType.lowercased() {
         case "service_pack":
             return localeStore.ui("rules.subtitle_service")

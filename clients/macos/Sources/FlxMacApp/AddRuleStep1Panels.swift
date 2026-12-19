@@ -91,8 +91,9 @@ func AddRuleServicePackPanel(
 
 @MainActor @inline(never)
 func AddRuleWebsitePanel(websiteInput: Binding<String>, parsedHost: String, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
+    let previewKey = RuleTargetFormatter.isMagicDnsDomain(parsedHost) ? "rules.website_preview_magic_dns" : "rules.website_preview"
     let hint: AnyView = !parsedHost.isEmpty
-        ? flxHList(spacing: 6, [CraftStatusDot(color: palette.statusGreen, size: 5.5), flxText(localeStore.ui("rules.website_preview", params: ["host": parsedHost]), 11.5, .medium, palette.statusGreen)])
+        ? flxHList(spacing: 6, [CraftStatusDot(color: palette.statusGreen, size: 5.5), flxText(localeStore.ui(previewKey, params: ["host": parsedHost]), 11.5, .medium, palette.statusGreen)])
         : flxUi(localeStore, "rules.website_hint", 11.5, .regular, palette.textSecondary)
     return flxVL(8, [
         flxTextField(localeStore.ui("rules.website_placeholder"), text: websiteInput, size: 12.5, design: .monospaced, color: palette.textPrimary)

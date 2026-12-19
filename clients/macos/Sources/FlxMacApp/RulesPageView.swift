@@ -44,7 +44,8 @@ struct RulesPageView: View {
         if let fb = viewModel.ruleFeedbackMessage, !fb.isEmpty { items.append(inlineFeedbackPill(message: fb, isError: viewModel.isRuleFeedbackError)) }
         if isDropTargeted { items.append(dropActiveBanner) }
         if viewModel.userRules.isEmpty { items.append(emptyRulesCard) }
-        else { items.append(rulesListCard); items.append(dropHintFooter) }
+        else { items.append(rulesListCard) }
+        if let footer = rulesFooterStrip { items.append(footer) }
 
         return AnyView(
             flxScroll(.vertical, indicators: false,
@@ -60,6 +61,7 @@ struct RulesPageView: View {
             .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { handleDroppedProviders($0) }
             .flxOnAppear {
                 if viewModel.userRules.isEmpty && viewModel.servicePacks.isEmpty { flxTask { await viewModel.refreshRules() } }
+                else if viewModel.geoPackStatus == nil { flxTask { await viewModel.refreshGeoPackStatus() } }
                 if installedApps.isEmpty { loadInstalledAppsAsync() }
             }
         )
@@ -137,12 +139,31 @@ struct RulesPageView: View {
         ]).flxPad(12, 9).craftBg(palette.accent.opacity(palette.isDark ? 0.14 : 0.08), radius: 9)
     }
 
-    private var dropHintFooter: AnyView {
-        flxHList(spacing: 6, [
-            flxIcon("arrow.up.arrow.down", 10, .regular, palette.textTertiary),
-            flxUi(localeStore, "rules.drag_hint", 11, .regular, palette.textTertiary),
-            flxSpacer()
-        ]).flxPad(.leading, 4)
+    private var rulesFooterStrip: AnyView? {
+        var rows: [AnyView] = []
+        if !viewModel.userRules.isEmpty {
+            var hintItems: [AnyView] = [
+                flxIcon("arrow.up.arrow.down", 10, .regular, palette.textTertiary),
+                flxUi(localeStore, "rules.drag_hint", 11, .regular, palette.textTertiary)
+            ]
+            let exitCount = viewModel.distinctEnabledRuleOutboundTargets.count
+            if exitCount >= 2 {
+                hintItems.append(flxText("·", 11, .regular, palette.textTertiary))
+                hintItems.append(flxNumericText(localeStore.ui("rules.mn_active_exits_hint", params: ["count": "\(exitCount)"]), 11, .regular, palette.textSecondary))
+            }
+            hintItems.append(flxSpacer())
+            rows.append(flxHList(spacing: 6, hintItems))
+        }
+        if let geo = viewModel.geoPackStatus, let geoText = geo.formattedStatusHint(localeStore: localeStore) {
+            let dotColor: Color = geo.recoveredFromBackup ? palette.statusAmber : (geo.isHotReloaded ? palette.statusGreen : palette.textTertiary)
+            rows.append(flxHList(spacing: 6, [
+                CraftStatusDot(color: dotColor, size: 5),
+                flxNumericText(geoText, 11, .regular, palette.textTertiary).flxLineLimit(1),
+                flxSpacer()
+            ]))
+        }
+        guard !rows.isEmpty else { return nil }
+        return flxVL(5, rows).flxPad(.leading, 4)
     }
 
     private func inlineFeedbackPill(message: String, isError: Bool) -> AnyView {

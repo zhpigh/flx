@@ -103,6 +103,7 @@ public final class AppViewModel: ObservableObject {
     public var isAddRuleSheetPresented: Bool = false { willSet { _notify() } }
     public var pendingDroppedApp: DroppedAppDraft? { willSet { _notify() } }
     public var editingRule: UserRuleView? { willSet { _notify() } }
+    public var geoPackStatus: GeoPackStatusSnapshot? { willSet { _notify() } }
     public var preferredConnectInspectorTab: String = "connections" { willSet { _notify() } }
 
     public var lastEnvelope: ResponseEnvelope? { willSet { _notify() } }

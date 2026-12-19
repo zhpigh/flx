@@ -42,6 +42,7 @@ public extension AppViewModel {
             applyBackendNodePolicies(decoded.nodePolicies)
             await migrateLegacyNodeOverridesIfNeeded(backend: decoded.nodePolicies)
         }
+        await refreshGeoPackStatus()
     }
 
     /// Shared `rules.set` mutation executor collapsing duplicate async state machines.
