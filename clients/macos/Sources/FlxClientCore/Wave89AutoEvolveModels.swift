@@ -79,11 +79,12 @@ public struct AutoEvolveStatusSnapshot: FlxJsonDecodable, FlxTestEquatable {
         guard case .object(let root) = json, !root.isEmpty else { return nil }
         let payload = root["evolve"] ?? json
         guard let d = FlxJsonBox(payload) else { return nil }
+        let listKey = payload["preferences"] != nil ? "preferences" : "entries"
         let hasEnabled = d.optBool("enabled") != nil
-        let hasEntries = payload["entries"] != nil
+        let hasEntries = payload[listKey] != nil
         guard hasEnabled || hasEntries else { return nil }
         self.enabled = d.flag("enabled", true)
-        self.entries = d.list("entries", AutoEvolveRouteEntry.self)
+        self.entries = d.list(listKey, AutoEvolveRouteEntry.self)
     }
 }
 

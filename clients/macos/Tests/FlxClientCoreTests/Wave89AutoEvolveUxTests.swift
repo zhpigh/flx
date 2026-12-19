@@ -56,7 +56,9 @@ private final class Wave89AutoEvolveTransport: FlxRpcTransport, @unchecked Senda
                 code: .ok,
                 facts: .object([
                     "enabled": .bool(evolveEnabled),
-                    "entries": .array(evolveEntries.map { .object($0) })
+                    "strict_hold": .bool(true),
+                    "entry_count": .int(Int64(evolveEntries.count)),
+                    "preferences": .array(evolveEntries.map { .object($0) })
                 ]),
                 locale: loc,
                 key: "ok.evolve_status",
@@ -67,11 +69,18 @@ private final class Wave89AutoEvolveTransport: FlxRpcTransport, @unchecked Senda
             if legacyDaemonMode {
                 return makeEnvelope(ok: false, code: .notFound, facts: .object([:]), locale: loc, key: "err.not_found", msg: "unknown method: route.evolve_reset")
             }
+            let cleared = evolveEntries.count
             evolveEntries = []
             return makeEnvelope(
                 ok: true,
                 code: .ok,
-                facts: .object(["cleared": .bool(true)]),
+                facts: .object([
+                    "state_version": .int(2),
+                    "target": .null,
+                    "cleared_count": .int(Int64(cleared)),
+                    "remaining_count": .int(0),
+                    "reset_all": .bool(true)
+                ]),
                 locale: loc,
                 key: "ok.evolve_reset",
                 msg: "cleared"
@@ -153,6 +162,39 @@ final class Wave89AutoEvolveUxTests: XCTestCase {
         XCTAssertEqual(AutoEvolveRouteEntry(target: "a.com", bestExit: "JP", ttfbMs: 0).formattedTtfbText, "—")
         XCTAssertEqual(AutoEvolveRouteEntry(target: "a.com", bestExit: "JP", ttfbMs: nil).formattedTtfbText, "—")
         XCTAssertEqual(AutoEvolveRouteEntry(target: "a.com", bestExit: "JP", ttfbMs: 1).formattedTtfbText, "1 ms")
+
+        // Real Wave 89B daemon wire shape (`preferences`) and legacy `entries` fallback both decode.
+        let daemonWire = AutoEvolveStatusSnapshot(json: .object([
+            "enabled": .bool(true),
+            "strict_hold": .bool(true),
+            "entry_count": .int(1),
+            "preferences": .array([
+                .object([
+                    "target": .string("api.openai.com"),
+                    "best_exit": .string("jp-reality"),
+                    "ladder_tier": .string("stealth_tcp_utls"),
+                    "score": .int(9800),
+                    "ttfb_ms": .int(77),
+                    "loss_bps": .int(0),
+                    "rst_count": .int(0),
+                    "sample_count": .int(5)
+                ])
+            ])
+        ]))
+        XCTAssertEqual(daemonWire?.entries.count, 1)
+        XCTAssertEqual(daemonWire?.entries.first?.target, "api.openai.com")
+        XCTAssertEqual(daemonWire?.entries.first?.bestExit, "jp-reality")
+        XCTAssertEqual(daemonWire?.entries.first?.ladderTier, "stealth_tcp_utls")
+        XCTAssertEqual(daemonWire?.entries.first?.formattedTtfbText, "77 ms")
+
+        let legacyWire = AutoEvolveStatusSnapshot(json: .object([
+            "enabled": .bool(true),
+            "entries": .array([
+                .object(["target": .string("example.com"), "best_exit": .string("us-1"), "ttfb_ms": .int(33)])
+            ])
+        ]))
+        XCTAssertEqual(legacyWire?.entries.count, 1)
+        XCTAssertEqual(legacyWire?.entries.first?.target, "example.com")
     }
 
     // 2. One-click reset (`route.evolve_reset`) clears learned state cleanly and collapses card.
