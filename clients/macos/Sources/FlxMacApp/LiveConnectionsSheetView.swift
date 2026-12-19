@@ -44,8 +44,10 @@ struct LiveConnectionsSheetView: View {
             stack.append(LiveConnWaterfallToolbar(viewModel: viewModel, localeStore: localeStore, palette: p, searchBinding: searchBinding, isOffline: isOffline))
             stack.append(LiveConnWaterfallListSection(viewModel: viewModel, localeStore: localeStore, palette: p, isOffline: isOffline))
         } else {
+            let timeline = viewModel.effectiveLiveConnTimeline
             stack.append(filterToolbar(p))
-            stack.append(listContainer(p))
+            stack.append(LiveConnTimelineFilterBar(counts: timeline.counts, viewModel: viewModel, palette: p, localeStore: localeStore))
+            stack.append(listContainer(timeline, p: p))
         }
 
         return flxVL(12, stack)
@@ -189,32 +191,54 @@ struct LiveConnectionsSheetView: View {
 
     // MARK: - Connection List & Rows
 
-    private func listContainer(_ p: FlxCraftPalette) -> AnyView {
+    private func listContainer(_ timeline: LiveConnTimelineSnapshot, p: FlxCraftPalette) -> AnyView {
         if isOffline {
             return LiveConnEmptyStateCard(symbol: "wifi.slash", titleKey: "liveconn.offline_title", hintKey: "liveconn.offline_hint", palette: p, localeStore: localeStore)
         }
-        let items = viewModel.filteredLiveConnections
-        if items.isEmpty {
-            let hasSearch = !_flxTrim(st.searchQuery).isEmpty
-            let titleKey = hasSearch
+        let totalItems = timeline.groups.reduce(0) { $0 + $1.connections.count }
+        if totalItems == 0 {
+            let hasFilter = !_flxTrim(st.searchQuery).isEmpty || st.timelineFilter != .all
+            let titleKey = hasFilter
                 ? "liveconn.empty_search_title"
                 : (st.stateFilter == .closed ? "liveconn.empty_history_title" : "liveconn.empty_active_title")
-            let hintKey = hasSearch
+            let hintKey = hasFilter
                 ? "liveconn.empty_search_hint"
                 : (st.stateFilter == .closed ? "liveconn.empty_history_hint" : "liveconn.empty_active_hint")
             return LiveConnEmptyStateCard(symbol: "arrow.left.arrow.right", titleKey: titleKey, hintKey: hintKey, palette: p, localeStore: localeStore)
         }
 
+        let recordMap = Dictionary(st.connections.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let showGroupHeaders = timeline.groupBy != .none
         var rows: [AnyView] = []
-        for (idx, conn) in items.enumerated() {
-            if idx > 0 { rows.append(p.div()) }
-            rows.append(connectionRow(conn, p: p))
+        for (gIdx, grp) in timeline.groups.enumerated() {
+            if showGroupHeaders {
+                if gIdx > 0 { rows.append(p.div()) }
+                rows.append(LiveConnTimelineGroupHeader(group: grp, palette: p, localeStore: localeStore))
+            }
+            for (idx, item) in grp.connections.enumerated() {
+                if idx > 0 || (!showGroupHeaders && gIdx > 0) { rows.append(p.div()) }
+                let conn = recordMap[item.id] ?? LiveConnRecord(
+                    id: item.id, network: "tcp", host: item.host, port: 0,
+                    ruleType: "default", rulePayload: "", outbound: item.outbound,
+                    state: _flxLow(item.status) == "closed" ? .closed : .active,
+                    uploadBytes: item.upBytes, downloadBytes: item.downBytes,
+                    processName: item.processName, appName: item.appName
+                )
+                rows.append(connectionRow(conn, timelineItem: item, p: p))
+                if st.diagnosedConnId == item.id {
+                    if let report = st.activeDiagnosis {
+                        rows.append(LiveConnDiagnosisCard(report: report, isOffline: isOffline, viewModel: viewModel, palette: p, localeStore: localeStore))
+                    } else if st.diagnosingConnId == item.id {
+                        rows.append(LiveConnDiagnosisLoadingStrip(palette: p, localeStore: localeStore))
+                    }
+                }
+            }
         }
         let scrollableCard = flxScroll(.vertical, indicators: true, flxLazyVList(spacing: 0, rows).flxPad(12, 4))
             .flxClip()
             .flxFill()
             .flxCard(p)
-        if items.count > 24 {
+        if totalItems > 24 {
             return scrollableCard
         }
         let naturalCard = flxVC(0, rows)
@@ -229,7 +253,7 @@ struct LiveConnectionsSheetView: View {
         )
     }
 
-    private func connectionRow(_ conn: LiveConnRecord, p: FlxCraftPalette) -> AnyView {
+    private func connectionRow(_ conn: LiveConnRecord, timelineItem: LiveConnTimelineItem?, p: FlxCraftPalette) -> AnyView {
         let isHovered = hoveredConnId == conn.id
         let isClosing = st.closingConnIds.contains(conn.id)
         let hostText = conn.sanitizedHostPort
@@ -241,6 +265,8 @@ struct LiveConnectionsSheetView: View {
             return outboundLabel
         }()
         let ruleText = localizedRuleDisplay(for: conn)
+        let procName = timelineItem?.processName ?? conn.processName
+        let appOrProc = timelineItem?.appName ?? procName ?? conn.appName
 
         var topLine: [AnyView] = [
             CraftStatusDot(color: conn.state == .active ? p.statusGreen : p.textTertiary, size: 5.5),
@@ -248,10 +274,20 @@ struct LiveConnectionsSheetView: View {
                 .flxLineLimit(1, trunc: .middle)
                 .flxHelp(hostText)
                 .ltrTechnicalField(),
-            CraftProtocolBadge(label: conn.protocolBadge, palette: p),
-            flxSpacer(8),
-            p.n("↑ \(LiveConnFormatter.formatBytes(conn.uploadBytes))  ↓ \(LiveConnFormatter.formatBytes(conn.downloadBytes))  ·  \(LiveConnFormatter.formatDuration(conn.durationMs))", _fs(22, 0, 22, 13))
+            CraftProtocolBadge(label: conn.protocolBadge, palette: p)
         ]
+        if let ms = timelineItem?.primaryLatencyMs, ms > 0 {
+            topLine.append(
+                p.n("\(ms) ms", _fs(21, 1, 22))
+                    .flxPadH(6).flxFrame(height: 18)
+                    .flxBox(p, 17, 18, 5)
+                    .ltrTechnicalField()
+            )
+        }
+        topLine.append(flxSpacer(8))
+        topLine.append(
+            p.n("↑ \(LiveConnFormatter.formatBytes(conn.uploadBytes))  ↓ \(LiveConnFormatter.formatBytes(conn.downloadBytes))  ·  \(LiveConnFormatter.formatDuration(conn.durationMs))", _fs(22, 0, 22, 13))
+        )
 
         if conn.state == .active {
             topLine.append(
@@ -273,6 +309,14 @@ struct LiveConnectionsSheetView: View {
             p.ic("arrow.right", _fs(18, 1, 23)),
             p.t(routeLabel, _fs(22, 1, 21)).flxLineLimit(1, trunc: .tail)
         ]
+        if let appOrProc, !appOrProc.isEmpty, st.timelineGroupBy == .none {
+            metaItems.append(
+                p.t(appOrProc, _fs(20, 1, 22))
+                    .flxPadH(6).flxFrame(height: 17)
+                    .flxBox(p, 17, 18, 5)
+                    .ltrTechnicalField()
+            )
+        }
         if let cid = conn.circleId, !cid.isEmpty {
             metaItems.append(
                 p.t(localeStore.ui(_Uk.liveconn_circle_badge, "name", cid), _fs(20, 1, 22))
@@ -281,6 +325,14 @@ struct LiveConnectionsSheetView: View {
             )
         }
         metaItems.append(flxSpacer(4))
+        if st.isDiagnoseSupported {
+            metaItems.append(LiveConnDiagnoseActionButton(
+                connId: conn.id, host: hostText, processName: procName,
+                isRowHovered: isHovered, isActive: st.diagnosedConnId == conn.id,
+                isLoading: st.diagnosingConnId == conn.id, isOffline: isOffline,
+                viewModel: viewModel, palette: p, localeStore: localeStore
+            ))
+        }
         metaItems.append(LiveConnQuickRuleMenuButton(
             targetHostPort: hostText, isRowHovered: isHovered,
             viewModel: viewModel, palette: p, localeStore: localeStore

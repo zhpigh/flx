@@ -39,10 +39,16 @@ public extension AppViewModel {
         let st = liveConnState
         st.liveConnRefreshGeneration &+= 1
         st.waterfallRefreshGeneration &+= 1
+        st.timelineRefreshGeneration &+= 1
         st.refreshTask?.cancel()
         st.refreshTask = nil
         st.waterfallTask?.cancel()
         st.waterfallTask = nil
+        st.timelineTask?.cancel()
+        st.timelineTask = nil
+        st.diagnosedConnId = nil
+        st.diagnosingConnId = nil
+        st.activeDiagnosis = nil
         st.isSheetPresented = false
         st.isConfirmingCloseAll = false
         st.isLoading = false
@@ -208,6 +214,9 @@ public extension AppViewModel {
 
         if liveConnState.activeTab == .waterfall {
             _ = await refreshCaptureWaterfall(silent: true)
+            guard isLiveConnGenCurrent(generation) else { return false }
+        } else if requestedFilter == .active && liveConnState.isTimelineSupported {
+            _ = await refreshLiveConnTimeline(silent: true)
             guard isLiveConnGenCurrent(generation) else { return false }
         }
         if liveConnState.isStatusBannerError { clearLiveConnBanner() } else { liveConnState.notifyChange() }

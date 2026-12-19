@@ -37,6 +37,8 @@ public struct LiveConnRecord: FlxJsonDecodable, Identifiable, FlxTestEquatable {
     public let startedAtMs: UInt64
     public let closedAtMs: UInt64?
     public let durationMs: UInt64
+    public let processName: String?
+    public let appName: String?
 
     public init?(json: JSONValue) {
         guard var d = FlxJsonBox(json) else { return nil }
@@ -48,6 +50,7 @@ public struct LiveConnRecord: FlxJsonDecodable, Identifiable, FlxTestEquatable {
         uploadBytes = d.reqU64("upload_bytes"); downloadBytes = d.reqU64("download_bytes")
         startedAtMs = d.reqU64("started_at_ms"); closedAtMs = d.optU64("closed_at_ms")
         durationMs = d.reqU64("duration_ms")
+        processName = d.optStr("process_name"); appName = d.optStr("app_name")
         guard d.ok else { return nil }
     }
 
@@ -56,13 +59,15 @@ public struct LiveConnRecord: FlxJsonDecodable, Identifiable, FlxTestEquatable {
         ruleType: String, rulePayload: String, group: String? = nil,
         outbound: String, circleId: String? = nil, state: LiveConnState = .active,
         uploadBytes: UInt64 = 0, downloadBytes: UInt64 = 0,
-        startedAtMs: UInt64 = 0, closedAtMs: UInt64? = nil, durationMs: UInt64 = 0
+        startedAtMs: UInt64 = 0, closedAtMs: UInt64? = nil, durationMs: UInt64 = 0,
+        processName: String? = nil, appName: String? = nil
     ) {
         self.id = id; self.network = network; self.host = host; self.port = port
         self.ruleType = ruleType; self.rulePayload = rulePayload; self.group = group
         self.outbound = outbound; self.circleId = circleId; self.state = state
         self.uploadBytes = uploadBytes; self.downloadBytes = downloadBytes
         self.startedAtMs = startedAtMs; self.closedAtMs = closedAtMs; self.durationMs = durationMs
+        self.processName = processName; self.appName = appName
     }
 
     public var sanitizedHostPort: String {
@@ -304,7 +309,7 @@ public enum LiveConnFormatter {
 public final class Wave62LiveConnState: @unchecked Sendable {
     internal var onChange: (() -> Void)?
     public func notifyChange() { onChange?() }
-    private var _b: UInt32 = (1 << 1) | (1 << 2)
+    private var _b: UInt32 = (1 << 1) | (1 << 2) | (1 << 10) | (1 << 11)
     @inline(__always) private func _g(_ i: UInt32) -> Bool { (_b & (1 << i)) != 0 }
     @inline(__always) private func _s(_ i: UInt32, _ v: Bool) { if v { _b |= (1 << i) } else { _b &= ~(1 << i) } }
 
@@ -339,14 +344,27 @@ public final class Wave62LiveConnState: @unchecked Sendable {
     public var statusBanner: String? = nil
     public var isStatusBannerError: Bool { get { _g(9) } set { _s(9, newValue) } }
 
+    // Wave 90C: Live timeline grouping/filter, 1-click diagnosis, and 1-click hot rule apply
+    public var isTimelineSupported: Bool { get { _g(10) } set { _s(10, newValue) } }
+    public var isDiagnoseSupported: Bool { get { _g(11) } set { _s(11, newValue) } }
+    public var isApplyingQuickRule: Bool { get { _g(12) } set { _s(12, newValue) } }
+    public var timelineGroupBy: LiveConnTimelineGroupBy = .none
+    public var timelineFilter: LiveConnTimelineFilter = .all
+    public var timelineSnapshot: LiveConnTimelineSnapshot? = nil
+    public var diagnosedConnId: String? = nil
+    public var diagnosingConnId: String? = nil
+    public var activeDiagnosis: LiveConnDiagnosisReport? = nil
+
     internal var pollTask: Task<Void, Never>?
     internal var bannerClearTask: Task<Void, Never>?
     internal var refreshTask: Task<Void, Never>?
     internal var waterfallTask: Task<Void, Never>?
+    internal var timelineTask: Task<Void, Never>?
     internal var liveConnRefreshGeneration: UInt64 = 0
     internal var waterfallRefreshGeneration: UInt64 = 0
+    internal var timelineRefreshGeneration: UInt64 = 0
 
     public var isPollingActive: Bool { pollTask != nil }
     public init() {}
-    deinit { pollTask?.cancel(); bannerClearTask?.cancel(); refreshTask?.cancel(); waterfallTask?.cancel() }
+    deinit { pollTask?.cancel(); bannerClearTask?.cancel(); refreshTask?.cancel(); waterfallTask?.cancel(); timelineTask?.cancel() }
 }
