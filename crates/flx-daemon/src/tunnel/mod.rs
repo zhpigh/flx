@@ -35,7 +35,8 @@ use crate::tunnel::hops::{
 use crate::tunnel::pipe::{TunnelLoopArgs, spawn_tunnel_loop};
 pub(crate) use crate::tunnel::state::{
     ActiveTunnelEntry, PreparedTunnelOpen, TunnelStats, collect_stale_entries,
-    stop_and_join_entries, try_reuse_existing, unix_now_ms,
+    refresh_entries_after_roam, stop_and_join_entries, take_circle_entries, try_reuse_existing,
+    unix_now_ms,
 };
 
 pub use hops::{
@@ -178,17 +179,19 @@ impl TunnelManager {
         let _ = self.reap_stale().await;
 
         let via_label = req.via.label();
-        if let Some(ref rk) = reuse_key {
+        {
             let mut guard = self.entries.write().await;
-            if let Some(info) = try_reuse_existing(&mut guard, rk, &req, &via_label, &hop_labels)? {
+            if let Some(ref rk) = reuse_key
+                && let Some(info) =
+                    try_reuse_existing(&mut guard, rk, &req, &via_label, &hop_labels)?
+            {
                 return Ok(info);
             }
-        }
-
-        if self.entries.read().await.len() >= MAX_TUNNELS {
-            return Err(GuardrailError::conflict(&format!(
-                "maximum active tunnels ({MAX_TUNNELS}) reached"
-            )));
+            if guard.len() >= MAX_TUNNELS {
+                return Err(GuardrailError::conflict(&format!(
+                    "maximum active tunnels ({MAX_TUNNELS}) reached"
+                )));
+            }
         }
 
         // Security invariant: bind strictly to 127.0.0.1:0, NEVER 0.0.0.0.
@@ -350,25 +353,23 @@ impl TunnelManager {
     /// Close ONLY active tunnels scoped to `circle_id` (`via == "circle:<circle_id>"`).
     /// Never affects tunnels belonging to any other circle or non-circle routes.
     pub async fn close_for_circle(&self, circle_id: &str) -> usize {
-        let prefix = format!("circle:{circle_id}");
-        let matched = {
-            let mut guard = self.entries.write().await;
-            let ids: Vec<String> = guard
-                .iter()
-                .filter(|(_, e)| e.via_label == prefix)
-                .map(|(k, _)| k.clone())
-                .collect();
-            let mut removed = Vec::with_capacity(ids.len());
-            for id in ids {
-                if let Some(entry) = guard.remove(&id) {
-                    removed.push(entry);
-                }
-            }
-            removed
-        };
+        let matched = take_circle_entries(&mut *self.entries.write().await, circle_id);
         let count = matched.len();
         stop_and_join_entries(matched).await;
         count
+    }
+
+    /// Smooth post-roam keepalive hook: reap dead/expired entries while refreshing idle timers on
+    /// surviving live tunnels so warm `reuse_key` tunnels and active streams survive Wi-Fi <-> 5G.
+    pub async fn on_network_roam(&self, circle_id: Option<&str>) -> usize {
+        let now_ms = unix_now_ms();
+        let (stale, idle_count, preserved) =
+            refresh_entries_after_roam(&mut *self.entries.write().await, circle_id, now_ms);
+        if idle_count > 0 {
+            self.idle_reaped.fetch_add(idle_count, Ordering::Relaxed);
+        }
+        stop_and_join_entries(stale).await;
+        preserved
     }
 
     fn next_tunnel_id(&self) -> String {

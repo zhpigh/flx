@@ -275,6 +275,7 @@ impl RoamCoordinator {
                 }
             }
         } else {
+            let _ = rt.tunnels.on_network_roam(req.circle_id.as_deref()).await;
             (0, 0)
         };
 

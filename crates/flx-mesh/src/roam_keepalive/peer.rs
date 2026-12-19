@@ -127,28 +127,36 @@ impl PeerState {
         {
             return self.reject_spoof();
         }
-        let mut challenge_nonce = [0u8; 16];
-        getrandom::fill(&mut challenge_nonce).ok()?;
         self.tick = self.tick.saturating_add(1);
         let key = (src, frame.path_slot as u8, frame.migration_epoch);
-        if !self.pending_challenges.contains_key(&key)
-            && self.pending_challenges.len() >= MAX_PENDING_CHALLENGES
-            && let Some(oldest) = self
-                .pending_challenges
-                .iter()
-                .min_by_key(|(_, v)| v.created_tick)
-                .map(|(&k, _)| k)
+        let challenge_nonce = if let Some(existing) = self.pending_challenges.get_mut(&key)
+            && existing.client_nonce == frame.nonce
         {
-            self.pending_challenges.remove(&oldest);
-        }
-        self.pending_challenges.insert(
-            key,
-            PendingChallenge {
-                client_nonce: frame.nonce,
-                challenge_nonce,
-                created_tick: self.tick,
-            },
-        );
+            existing.created_tick = self.tick;
+            existing.challenge_nonce
+        } else {
+            let mut nonce = [0u8; 16];
+            getrandom::fill(&mut nonce).ok()?;
+            if !self.pending_challenges.contains_key(&key)
+                && self.pending_challenges.len() >= MAX_PENDING_CHALLENGES
+                && let Some(oldest) = self
+                    .pending_challenges
+                    .iter()
+                    .min_by_key(|(_, v)| v.created_tick)
+                    .map(|(&k, _)| k)
+            {
+                self.pending_challenges.remove(&oldest);
+            }
+            self.pending_challenges.insert(
+                key,
+                PendingChallenge {
+                    client_nonce: frame.nonce,
+                    challenge_nonce: nonce,
+                    created_tick: self.tick,
+                },
+            );
+            nonce
+        };
         self.sign_reply(
             RoamFrameKind::MigrateChallenge,
             frame.path_slot,

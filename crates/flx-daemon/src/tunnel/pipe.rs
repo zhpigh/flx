@@ -66,9 +66,19 @@ pub(crate) fn spawn_tunnel_loop(mut args: TunnelLoopArgs) -> JoinHandle<()> {
                             args.stats.last_activity_ms.load(Ordering::Acquire)
                         ) >= max_idle.saturating_mul(1000)
                     {
-                        args.stats.idle_expired_flag.store(true, Ordering::Release);
-                        idle_expired = true;
-                        break;
+                        let mut guard = args.entries.write().await;
+                        if args.stats.active_conns.load(Ordering::Acquire) == 0
+                            && unix_now_ms().saturating_sub(
+                                args.stats.last_activity_ms.load(Ordering::Acquire)
+                            ) >= max_idle.saturating_mul(1000)
+                        {
+                            args.stats.idle_expired_flag.store(true, Ordering::Release);
+                            if guard.remove(&args.tunnel_id).is_some() {
+                                args.idle_reaped.fetch_add(1, Ordering::Relaxed);
+                            }
+                            idle_expired = true;
+                            break;
+                        }
                     }
                 }
                 accepted = args.listener.accept() => {

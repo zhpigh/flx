@@ -5,6 +5,8 @@
 //! 100% of the original bytes with zero retransmission; losing > `m` shards returns a clean
 //! recoverable error (`FecError::InsufficientShards`) and never emits corrupted bytes.
 
+use std::collections::VecDeque;
+
 use flx_core::VecMap;
 use serde::Serialize;
 use thiserror::Error;
@@ -201,6 +203,7 @@ pub struct FecBlockDecoder {
     max_block_bytes: usize,
     tick: u64,
     blocks: VecMap<u64, PendingFecBlock>,
+    completed_ids: VecDeque<u64>,
     decoded_blocks: u64,
     evicted_incomplete_blocks: u64,
 }
@@ -218,6 +221,7 @@ impl FecBlockDecoder {
             max_block_bytes: max_block_bytes.max(1),
             tick: 0,
             blocks: VecMap::new(),
+            completed_ids: VecDeque::new(),
             decoded_blocks: 0,
             evicted_incomplete_blocks: 0,
         }
@@ -270,6 +274,9 @@ impl FecBlockDecoder {
             });
         }
 
+        if self.completed_ids.contains(&shard.block_id) {
+            return Ok(None);
+        }
         self.tick = self.tick.saturating_add(1);
         let now_tick = self.tick;
 
@@ -332,6 +339,11 @@ impl FecBlockDecoder {
             &completed.shards,
         )?;
         self.decoded_blocks += 1;
+        let max_done = self.max_inflight_blocks.saturating_mul(4).max(64);
+        if self.completed_ids.len() >= max_done {
+            self.completed_ids.pop_front();
+        }
+        self.completed_ids.push_back(shard.block_id);
         Ok(Some(recovered))
     }
 

@@ -113,7 +113,10 @@ impl ActiveTunnelEntry {
     }
 
     pub(crate) fn is_alive(&self, now_ms: u64) -> bool {
-        self.expires_at_ms > now_ms && !self.is_idle_expired(now_ms) && self.is_listener_alive()
+        self.expires_at_ms > now_ms
+            && !self.is_idle_expired(now_ms)
+            && !self.stats.idle_expired_flag.load(Ordering::Acquire)
+            && self.is_listener_alive()
     }
 
     pub(crate) async fn stop_and_join(mut self) {
@@ -196,6 +199,42 @@ pub(crate) struct PreparedTunnelOpen {
     pub(crate) enable_keepalive: bool,
     pub(crate) listener: tokio::net::TcpListener,
     pub(crate) local_addr: std::net::SocketAddr,
+}
+
+/// Remove all entries scoped to `circle_id` (`via_label == "circle:<circle_id>"`).
+pub(crate) fn take_circle_entries(
+    entries: &mut VecMap<String, ActiveTunnelEntry>,
+    circle_id: &str,
+) -> Vec<ActiveTunnelEntry> {
+    let prefix = format!("circle:{circle_id}");
+    let ids: Vec<String> = entries
+        .iter()
+        .filter(|(_, e)| e.via_label == prefix)
+        .map(|(k, _)| k.clone())
+        .collect();
+    ids.into_iter()
+        .filter_map(|id| entries.remove(&id))
+        .collect()
+}
+
+/// Reap genuinely dead/expired entries while refreshing idle timers on surviving live tunnels
+/// scoped to `circle_id` (or all tunnels when `None`).
+pub(crate) fn refresh_entries_after_roam(
+    entries: &mut VecMap<String, ActiveTunnelEntry>,
+    circle_id: Option<&str>,
+    now_ms: u64,
+) -> (Vec<ActiveTunnelEntry>, u64, usize) {
+    let (stale, idle_count) = collect_stale_entries(entries, now_ms);
+    let prefix = circle_id.map(|cid| format!("circle:{cid}"));
+    let mut preserved = 0usize;
+    for entry in entries.values() {
+        if prefix.as_deref().is_some_and(|p| entry.via_label != p) {
+            continue;
+        }
+        entry.stats.touch_activity();
+        preserved += 1;
+    }
+    (stale, idle_count, preserved)
 }
 
 pub(crate) async fn stop_and_join_entries(entries: Vec<ActiveTunnelEntry>) {
