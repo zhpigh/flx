@@ -60,6 +60,7 @@ pub mod quic_util;
 pub mod registry;
 mod registry_udp;
 pub mod shaping;
+pub mod shaping_morph;
 pub mod ss;
 pub mod ss2022;
 pub mod ss2022_server;
@@ -127,8 +128,11 @@ pub use registry::{
     global_dialer_registry, global_dialer_registry_arc,
 };
 pub use shaping::{
-    DEFAULT_SHAPING_BUCKETS, MAX_SHAPING_BUCKET_BYTES, PacingMode, PacketShaper,
-    SHAPING_HEADER_LEN, ShapingError, TimingPacer,
+    AntiDpiMorphConfig, AntiDpiMorpher, DEFAULT_MORPH_MAX_OVERHEAD_BPS, DEFAULT_SHAPING_BUCKETS,
+    MAX_MORPH_FRAGMENTS, MAX_MORPH_MESSAGE_BYTES, MAX_MORPH_OVERHEAD_BPS, MAX_SHAPING_BUCKET_BYTES,
+    MAX_TLS_RECORD_PAYLOAD, MIN_MORPH_RECORD_PAYLOAD, MORPH_FLAG_MORE_FRAGMENTS, MORPH_HEADER_LEN,
+    MORPH_VERSION, MorphLengthStats, PacingMode, PacketShaper, SHAPING_HEADER_LEN, ShapingError,
+    TLS_APP_DATA_RECORD_HEADER_LEN, TLS_CONTENT_TYPE_APP_DATA, TLS_LEGACY_VERSION, TimingPacer,
 };
 pub use ss::{ShadowsocksOutbound, ShadowsocksServer, ShadowsocksServerStats};
 pub use ss_aead::{ShadowsocksAeadOutbound, ShadowsocksAeadServer, parse_ss_aead_cipher};

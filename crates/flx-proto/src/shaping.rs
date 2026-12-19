@@ -29,7 +29,17 @@ pub enum ShapingError {
     MalformedPacket(&'static str),
     #[error("shaped packet length {0} does not match any configured bucket")]
     UnexpectedBucketSize(usize),
+    #[error("invalid anti-DPI morph config: {0}")]
+    InvalidMorphConfig(&'static str),
 }
+
+pub use crate::shaping_morph::{
+    AntiDpiMorphConfig, AntiDpiMorpher, DEFAULT_MORPH_MAX_OVERHEAD_BPS, MAX_MORPH_FRAGMENTS,
+    MAX_MORPH_MESSAGE_BYTES, MAX_MORPH_OVERHEAD_BPS, MAX_TLS_RECORD_PAYLOAD,
+    MIN_MORPH_RECORD_PAYLOAD, MORPH_FLAG_MORE_FRAGMENTS, MORPH_HEADER_LEN, MORPH_VERSION,
+    MorphLengthStats, TLS_APP_DATA_RECORD_HEADER_LEN, TLS_CONTENT_TYPE_APP_DATA,
+    TLS_LEGACY_VERSION,
+};
 
 /// Bucketed / fixed-length CSPRNG packet shaper & lossless unpacker.
 #[derive(Debug, Clone, PartialEq, Eq)]
