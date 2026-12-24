@@ -12,3 +12,6 @@ serde_json = "1"
 sha2 = "0.10"
 sovereign-proto = { path = "../sovereign-proto" }
 thiserror = "2"
+
+[target.'cfg(not(unix))'.dependencies]
+getrandom = "0.3"

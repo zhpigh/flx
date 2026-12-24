@@ -1,21 +1,25 @@
 //! Real background TUN/FFI packet read/write pump bridging a platform-supplied
 //! `flx_tun_handle_t` (Unix fd / Windows handle) into `flx-capture`'s `TunPacketPipeline`.
 
+#[cfg(unix)]
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
 use std::time::Duration;
 
-use flx_capture::{
-    TunPacketPipeline, TunPumpConfig, TunPumpDecision, TunPumpStats, build_udp_reply_packet,
-    wrap_utun_pi_header,
-};
+use flx_capture::{TunPacketPipeline, TunPumpConfig, TunPumpStats};
+#[cfg(unix)]
+use flx_capture::{TunPumpDecision, build_udp_reply_packet, wrap_utun_pi_header};
 use flx_core::RoutingEngine;
 use flx_daemon::DaemonRuntime;
+#[cfg(unix)]
 use tokio::net::UdpSocket;
 use tokio::runtime::Handle as TokioHandle;
 
-use crate::engine::{FLX_ERR_INVALID_ARG, FLX_ERR_TUN_FAILED, FLX_OK, ProtectFn};
+use crate::engine::{FLX_ERR_INVALID_ARG, ProtectFn};
+#[cfg(unix)]
+use crate::engine::{FLX_ERR_TUN_FAILED, FLX_OK};
 
 #[cfg(unix)]
 mod unix_io {

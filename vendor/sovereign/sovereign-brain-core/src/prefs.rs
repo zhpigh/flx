@@ -20,6 +20,7 @@ use sovereign_proto::validate_no_duplicate_keys;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -503,9 +504,20 @@ fn file_mtime_ms(path: &Path) -> Option<u64> {
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return None;
     }
-    let sec = meta.mtime().max(0) as u64;
-    let nsec = meta.mtime_nsec().max(0) as u64;
-    Some(sec.saturating_mul(1000).saturating_add(nsec / 1_000_000))
+    #[cfg(unix)]
+    {
+        let sec = meta.mtime().max(0) as u64;
+        let nsec = meta.mtime_nsec().max(0) as u64;
+        Some(sec.saturating_mul(1000).saturating_add(nsec / 1_000_000))
+    }
+    #[cfg(not(unix))]
+    {
+        meta.modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_millis() as u64)
+    }
 }
 
 /// Loads `~/.config/sovereign/prefs.json` (respecting `SOVEREIGN_CONFIG_DIR`).

@@ -260,13 +260,14 @@ fn create_new_part_file_0600(part_path: &Path) -> Result<(), GuardrailError> {
             opts.custom_flags(SAFE_OPEN_FLAGS);
         }
     }
-    let file = opts.open(part_path).map_err(|e| {
+    let _file = opts.open(part_path).map_err(|e| {
         GuardrailError::conflict(&format!("failed to create .flx-part temp file: {e}"))
     })?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))
+        _file
+            .set_permissions(fs::Permissions::from_mode(0o600))
             .map_err(|e| {
                 let _ = fs::remove_file(part_path);
                 GuardrailError::conflict(&format!("failed to enforce 0600 on .flx-part: {e}"))

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sovereign_proto::{MAX_GITHUB_URL_LEN, MAX_MAILTO_URL_LEN};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -205,6 +206,7 @@ fn ensure_safe_export_dir(dir: &Path) -> Result<PathBuf, FeedbackError> {
 
     if !abs.exists() {
         fs::create_dir_all(&abs)?;
+        #[cfg(unix)]
         fs::set_permissions(&abs, fs::Permissions::from_mode(0o700))?;
     } else {
         let meta = fs::symlink_metadata(&abs)?;
@@ -252,14 +254,16 @@ fn write_export_file_atomic_0600(
     let tmp = dir.join(format!(".{filename}.tmp.{pid}.{seq}"));
 
     let write_res = (|| -> Result<(), FeedbackError> {
-        let mut f = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(&tmp)?;
+        let mut opts = OpenOptions::new();
+        opts.create_new(true).write(true);
+        #[cfg(unix)]
+        opts.mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
+        let mut f = opts.open(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
+        drop(f);
+        #[cfg(unix)]
         fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
         fs::rename(&tmp, &dest)?;
         Ok(())
