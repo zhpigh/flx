@@ -5,6 +5,7 @@
 
 mod engine;
 mod l1_summary;
+mod tun_pump;
 
 use std::collections::HashSet;
 use std::ffi::{CString, c_char, c_void};
@@ -221,38 +222,7 @@ pub unsafe extern "C" fn flx_tunnel_start_with_fd(
 
         // SAFETY: `engine` is a valid non-NULL handle alive for this call; state is Mutex-guarded.
         let eng = unsafe { &*engine };
-        let (cb_opt, user_data) = {
-            let Ok(guard) = eng.tunnel.lock() else {
-                return FLX_ERR_INTERNAL;
-            };
-            if guard.running {
-                return FLX_ERR_ALREADY_RUNNING;
-            }
-            (guard.protect_cb, guard.protect_user_data)
-        };
-
-        // Invoke registered platform socket-protection callback outside mutex to avoid deadlock.
-        if let Some(cb) = cb_opt {
-            let fd_i32 = i32::try_from(tun_handle).unwrap_or(-1);
-            // SAFETY: `cb` and `user_data` were supplied by the host via
-            // `flx_tunnel_set_protect_callback` and remain valid until cleared/destroyed.
-            let protect_rc = unsafe { cb(fd_i32, user_data as *mut c_void) };
-            if protect_rc != FLX_OK {
-                return FLX_ERR_TUN_FAILED;
-            }
-        }
-
-        let Ok(mut guard) = eng.tunnel.lock() else {
-            return FLX_ERR_INTERNAL;
-        };
-        if guard.running {
-            return FLX_ERR_ALREADY_RUNNING;
-        }
-        guard.running = true;
-        guard.tun_handle = Some(tun_handle);
-        guard.config_json = Some(cfg_str.to_string());
-        eng.runtime.kill_switch.set_tunnel_healthy(true);
-        FLX_OK
+        eng.start_tunnel_pump(tun_handle, cfg_str)
     }));
     result.unwrap_or(FLX_ERR_INTERNAL)
 }
@@ -269,17 +239,7 @@ pub unsafe extern "C" fn flx_tunnel_stop(engine: *mut FlxEngine) -> i32 {
         }
         // SAFETY: `engine` is a valid non-NULL handle alive for this call; state is Mutex-guarded.
         let eng = unsafe { &*engine };
-        let Ok(mut guard) = eng.tunnel.lock() else {
-            return FLX_ERR_INTERNAL;
-        };
-        if !guard.running {
-            return FLX_ERR_NOT_READY;
-        }
-        guard.running = false;
-        guard.tun_handle = None;
-        guard.config_json = None;
-        eng.runtime.kill_switch.set_tunnel_healthy(false);
-        FLX_OK
+        eng.stop_tunnel_pump()
     }));
     result.unwrap_or(FLX_ERR_INTERNAL)
 }

@@ -1,26 +1,53 @@
+//! Native MCP JSON-RPC 2.0 server shared across stdio (`flx mcp`) and HTTP (`flx mcp serve --http`).
+//! Enforces 62-capability ACLs, risk ceilings, per-call timeouts, kernel guardrails, and secret redaction.
+
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::time::Duration;
 
 use flx_core::cjson as json;
-use flx_core::{ControlPlane, Profile, RuleExpr};
+use flx_core::{ControlPlane, Profile};
 use flx_daemon::{DaemonClient, DaemonRuntime, RpcRequest, dispatch_rpc_with_runtime};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 
-use crate::mcp_schema::{MCP_SIMPLE_ROUTES, mcp_tool_definitions};
+use crate::mcp_dispatch::execute_canonical_tool;
+use crate::mcp_policy::{McpPolicy, redact_sensitive_json};
+use crate::mcp_schema::mcp_tool_definitions;
 
-/// Backend target for `flxctl mcp`: either a live UDS daemon or an embedded `DaemonRuntime`.
-enum McpBackend {
+/// Backend target for `flx mcp`: either a live UDS daemon or an embedded `DaemonRuntime`.
+#[derive(Debug)]
+pub enum McpBackend {
     Daemon(DaemonClient),
     Embedded(Box<DaemonRuntime>),
 }
 
 impl McpBackend {
-    async fn rpc(
+    pub fn open(
+        socket_path: &str,
+        token: Option<String>,
+        locale_override: Option<String>,
+        confirm_ms: u64,
+    ) -> Self {
+        let socket_ready = Path::new(socket_path).exists()
+            || (cfg!(windows) && flx_daemon::is_windows_named_pipe_path(Path::new(socket_path)));
+        if socket_ready && let Some(tok) = token {
+            Self::Daemon(DaemonClient::new(socket_path, tok, locale_override))
+        } else {
+            let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
+            Self::Embedded(Box::new(DaemonRuntime::new(cp)))
+        }
+    }
+
+    pub fn embedded_default(confirm_ms: u64) -> Self {
+        let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
+        Self::Embedded(Box::new(DaemonRuntime::new(cp)))
+    }
+
+    pub async fn rpc(
         &self,
         method: &str,
         req_params: Value,
@@ -41,23 +68,37 @@ impl McpBackend {
             }
         }
     }
+
+    pub async fn shutdown(&self) {
+        if let Self::Embedded(rt) = self {
+            let _ = rt.cp.shutdown_isolated_proxies().await;
+            rt.shutdown_mixed().await;
+            rt.transfer.shutdown().await;
+        }
+    }
 }
 
-/// Run the native stdio JSON-RPC 2.0 MCP server (`flxctl mcp`).
+/// Shared MCP runtime context for both stdio and HTTP transports.
+#[derive(Debug)]
+pub struct McpServerContext {
+    pub backend: McpBackend,
+    pub policy: McpPolicy,
+    pub locale_override: Option<String>,
+}
+
+/// Run the native stdio JSON-RPC 2.0 MCP server (`flx mcp` / `flxctl mcp`).
 pub async fn run_mcp_stdio(
     socket_path: &str,
     token: Option<String>,
     locale_override: Option<String>,
     confirm_ms: u64,
+    policy: McpPolicy,
 ) -> std::io::Result<()> {
-    let socket_ready = Path::new(socket_path).exists()
-        || (cfg!(windows) && flx_daemon::is_windows_named_pipe_path(Path::new(socket_path)));
-    let backend = if socket_ready && let Some(tok) = token {
-        McpBackend::Daemon(DaemonClient::new(socket_path, tok, locale_override.clone()))
-    } else {
-        let cp = ControlPlane::new(Profile::default(), Duration::from_millis(confirm_ms));
-        McpBackend::Embedded(Box::new(DaemonRuntime::new(cp)))
-    };
+    let ctx = Arc::new(McpServerContext {
+        backend: McpBackend::open(socket_path, token, locale_override.clone(), confirm_ms),
+        policy,
+        locale_override,
+    });
 
     let stdin = tokio::io::stdin();
     let mut stdout = tokio::io::stdout();
@@ -87,162 +128,90 @@ pub async fn run_mcp_stdio(
             continue;
         };
 
-        let id = req.get("id").cloned();
-        let method = req.get("method").and_then(Value::as_str).unwrap_or("");
-        let params_val = req.get("params").cloned().unwrap_or_else(|| json!({}));
-
-        // JSON-RPC notifications have no id and expect no reply
-        if id.is_none() || method == "notifications/initialized" {
-            continue;
+        if let Some(reply) = handle_mcp_jsonrpc(&ctx, &req).await {
+            write_line(&mut stdout, &reply).await?;
         }
-        let id = id.unwrap_or(Value::Null);
-
-        let reply = match method {
-            "initialize" => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": json!({
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": json!({ "tools": json!({}) }),
-                    "serverInfo": json!({ "name": "flxctl-mcp", "version": env!("CARGO_PKG_VERSION") })
-                })
-            }),
-            "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": json!({}) }),
-            "tools/list" => {
-                json!({ "jsonrpc": "2.0", "id": id, "result": json!({ "tools": mcp_tool_definitions() }) })
-            }
-            "tools/call" => {
-                let tool_name = params_val.get("name").and_then(Value::as_str).unwrap_or("");
-                let args = normalize_tool_args(params_val.get("arguments"));
-                let env = call_tool(&backend, tool_name, &args, locale_override.as_deref()).await;
-                let summary = format_tool_text(&env);
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": json!({
-                        "content": json!([json!({ "type": "text", "text": summary })]),
-                        "structuredContent": env,
-                        "isError": !env.ok
-                    })
-                })
-            }
-            _ => json!({
-                "jsonrpc": "2.0",
-                "id": id,
-                "error": json!({ "code": -32601i32, "message": format!("Method not found: {method}") })
-            }),
-        };
-
-        write_line(&mut stdout, &reply).await?;
     }
 
-    if let McpBackend::Embedded(rt) = backend {
-        let _ = rt.cp.shutdown_isolated_proxies().await;
-        rt.shutdown_mixed().await;
-        rt.transfer.shutdown().await;
-    }
+    ctx.backend.shutdown().await;
     Ok(())
 }
 
-async fn call_tool(
-    backend: &McpBackend,
-    name: &str,
+/// Process one parsed JSON-RPC 2.0 MCP request; returns `None` for notifications.
+pub async fn handle_mcp_jsonrpc(ctx: &McpServerContext, req: &Value) -> Option<Value> {
+    let id = req.get("id").cloned();
+    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+    let params_val = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+    if id.is_none() || method == "notifications/initialized" {
+        return None;
+    }
+    let id = id.unwrap_or(Value::Null);
+
+    let reply = match method {
+        "initialize" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": json!({
+                "protocolVersion": "2024-11-05",
+                "capabilities": json!({ "tools": json!({}) }),
+                "serverInfo": json!({ "name": "flxctl-mcp", "version": env!("CARGO_PKG_VERSION") })
+            })
+        }),
+        "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": json!({}) }),
+        "tools/list" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": json!({ "tools": mcp_tool_definitions() })
+        }),
+        "tools/call" => {
+            let tool_name = params_val.get("name").and_then(Value::as_str).unwrap_or("");
+            let args = normalize_tool_args(params_val.get("arguments"));
+            let mut env = call_tool_enforced(ctx, tool_name, &args).await;
+            redact_sensitive_json(&mut env.facts);
+            let summary = format_tool_text(&env);
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": json!({
+                    "content": json!([json!({ "type": "text", "text": summary })]),
+                    "structuredContent": env,
+                    "isError": !env.ok
+                })
+            })
+        }
+        _ => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": json!({ "code": -32601i32, "message": format!("Method not found: {method}") })
+        }),
+    };
+    Some(reply)
+}
+
+async fn call_tool_enforced(
+    ctx: &McpServerContext,
+    raw_name: &str,
     args: &Value,
-    default_locale: Option<&str>,
 ) -> ResponseEnvelope {
-    let loc = args
+    let loc_str = args
         .get("locale")
         .and_then(Value::as_str)
-        .or(default_locale)
-        .map(String::from);
-
-    if name == "flx_probe_target" {
-        return probe_target(args, loc.as_deref().unwrap_or("system")).await;
-    }
-    match resolve_mcp_tool_rpc(name, args, loc.as_deref().unwrap_or("system")) {
-        Ok((method, payload)) => backend.rpc(method, payload, loc).await,
-        Err(env) => *env,
-    }
-}
-
-#[inline(never)]
-fn resolve_mcp_tool_rpc(
-    name: &str,
-    args: &Value,
-    loc: &str,
-) -> Result<(&'static str, Value), Box<ResponseEnvelope>> {
-    if let Some(&(_, method, mode)) = MCP_SIMPLE_ROUTES.iter().find(|r| r.0 == name) {
-        let payload = match mode {
-            0 => json!({}),
-            1 => args.clone(),
-            _ => with_ai_actor(args),
-        };
-        return Ok((method, payload));
-    }
-    let pair = match name {
-        "flx_switch_mode" => {
-            if let Some(tx_id) = args.get("confirm_tx_id").and_then(Value::as_str) {
-                let mut payload = json!({ "tx_id": tx_id, "actor_kind": "ai", "actor_id": "mcp" });
-                copy_plane_fields(args, &mut payload);
-                ("tx.confirm", payload)
-            } else {
-                ("mode.set", with_ai_actor(args))
-            }
-        }
-        "flx_add_temp_rule" => {
-            let mt = args
-                .get("match_type")
-                .and_then(Value::as_str)
-                .unwrap_or("domain_suffix");
-            let val = args
-                .get("value")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            let expr = match mt {
-                "domain_exact" => RuleExpr::DomainExact(val),
-                "domain_suffix" => RuleExpr::DomainSuffix(val),
-                "domain_keyword" => RuleExpr::DomainKeyword(val),
-                "ip_cidr" => RuleExpr::IpCidr(val),
-                _ => return Err(Box::new(invalid_tool_arg("match_type", mt, loc))),
-            };
-            let mut payload = json!({
-                "actor_kind": "ai",
-                "actor_id": "mcp",
-                "expr": expr,
-                "outbound": args.get("outbound").and_then(Value::as_str).unwrap_or("direct"),
-                "ttl_secs": args.get("ttl_secs").and_then(Value::as_u64).unwrap_or(60),
-                "reason": args.get("reason").and_then(Value::as_str).unwrap_or("mcp temp rule")
-            });
-            copy_plane_fields(args, &mut payload);
-            ("lease.add", payload)
-        }
-        "flx_liquid_route" => {
-            // P2-3: Strictly project only whitelisted fields (`target`, `qos_class`); never forward raw args.
-            let mut payload = serde_json::Map::new();
-            for key in ["target", "qos_class"] {
-                if let Some(v) = args.get(key) {
-                    payload.insert(key.to_string(), v.clone());
-                }
-            }
-            ("liquid.route", Value::Object(payload))
-        }
-        "flx_feedback_submit" => {
-            if let Some(denied) = crate::cmd_feedback::guard_mcp_feedback_submit(args, loc) {
-                return Err(Box::new(denied));
-            }
-            ("feedback.submit", with_ai_actor(args))
-        }
-        other => return Err(Box::new(invalid_tool_arg("tool", other, loc))),
+        .or(ctx.locale_override.as_deref())
+        .unwrap_or("system");
+    let meta = match ctx.policy.authorize(raw_name, args, loc_str) {
+        Ok(m) => m,
+        Err(env) => return *env,
     };
-    Ok(pair)
-}
 
-fn copy_plane_fields(src: &Value, dst: &mut Value) {
-    for field in ["client_plane", "qos_class", "trust"] {
-        if let Some(v) = src.get(field) {
-            dst[field] = v.clone();
+    let fut = execute_canonical_tool(&ctx.backend, meta.id, args, ctx.locale_override.as_deref());
+    if ctx.policy.timeout_sec > 0 {
+        match timeout(Duration::from_secs(ctx.policy.timeout_sec), fut).await {
+            Ok(env) => env,
+            Err(_) => tool_timeout_envelope(meta.id, ctx.policy.timeout_sec, loc_str),
         }
+    } else {
+        fut.await
     }
 }
 
@@ -253,108 +222,21 @@ fn normalize_tool_args(raw: Option<&Value>) -> Value {
     }
 }
 
-fn with_ai_actor(args: &Value) -> Value {
-    let mut map = match args {
-        Value::Object(m) => m.clone(),
-        _ => serde_json::Map::new(),
-    };
-    map.insert("actor_kind".to_string(), json!("ai"));
-    map.insert("actor_id".to_string(), json!("mcp"));
-    Value::Object(map)
-}
-
-async fn probe_target(args: &Value, locale_pref: &str) -> ResponseEnvelope {
-    let Some(host) = args.get("host").and_then(Value::as_str) else {
-        return invalid_tool_arg("host", "missing", locale_pref);
-    };
-    let Some(port) = args
-        .get("port")
-        .and_then(Value::as_u64)
-        .and_then(|p| u16::try_from(p).ok())
-    else {
-        return invalid_tool_arg("port", "missing or out of range", locale_pref);
-    };
-    let timeout_ms = args
-        .get("timeout_ms")
-        .and_then(Value::as_u64)
-        .unwrap_or(2000);
-    let target = format!("{host}:{port}");
-    let started = Instant::now();
-    match timeout(
-        Duration::from_millis(timeout_ms),
-        TcpStream::connect((host, port)),
-    )
-    .await
-    {
-        Ok(Ok(_stream)) => {
-            let latency_ms = started.elapsed().as_millis() as u64;
-            crate::offline::cli_build_env(
-                &LocaleCatalog::new(),
-                locale_pref,
-                ResponseCode::Ok,
-                ("probe_target", MessageKey::DiagTcpProbeOk),
-                json!({ "host": host, "port": port, "reachable": true, "latency_ms": latency_ms }),
-                &[("target", &target), ("latency_ms", &latency_ms.to_string())],
-                None,
-            )
-        }
-        Ok(Err(err)) => probe_err(
-            locale_pref,
-            json!({ "host": host, "port": port, "reachable": false }),
-            MessageKey::DiagTcpProbeFail,
-            params(&[("target", &target), ("outbound", "direct")]),
-            err.to_string(),
-        ),
-        Err(_) => probe_err(
-            locale_pref,
-            json!({ "host": host, "port": port, "reachable": false, "timeout": true }),
-            MessageKey::DiagAdviceProbeTimeout,
-            params(&[("target", &target)]),
-            format!("timeout after {timeout_ms} ms"),
-        ),
-    }
-}
-
-fn probe_err(
-    locale_pref: &str,
-    facts: Value,
-    message_key: MessageKey,
-    msg_params: BTreeMap<String, String>,
-    diagnostic: String,
-) -> ResponseEnvelope {
+fn tool_timeout_envelope(tool: &str, timeout_sec: u64, locale_pref: &str) -> ResponseEnvelope {
     ResponseEnvelope::build(
         &LocaleCatalog::new(),
         locale_pref,
         EnvelopeInput {
             ok: false,
             code: ResponseCode::InternalError,
-            step_id: Some("probe_target".to_string()),
+            step_id: Some("mcp.timeout".to_string()),
             retryable: true,
-            facts,
-            message_key,
-            params: msg_params,
-            next_action_key: Some(MessageKey::NextUseIsolatedProxy),
-            next_action_params: BTreeMap::new(),
-            diagnostic: Some(diagnostic),
-        },
-    )
-}
-
-fn invalid_tool_arg(field: &str, detail: &str, locale_pref: &str) -> ResponseEnvelope {
-    ResponseEnvelope::build(
-        &LocaleCatalog::new(),
-        locale_pref,
-        EnvelopeInput {
-            ok: false,
-            code: ResponseCode::InvalidArgument,
-            step_id: Some("mcp.tool".to_string()),
-            retryable: false,
-            facts: json!({ "field": field }),
-            message_key: MessageKey::ErrInvalidArgument,
-            params: params(&[("field", field)]),
+            facts: json!({ "tool": tool, "timeout": true, "timeout_sec": timeout_sec }),
+            message_key: MessageKey::DiagAdviceProbeTimeout,
+            params: params(&[("target", tool)]),
             next_action_key: Some(MessageKey::NextVerifyInputs),
             next_action_params: BTreeMap::new(),
-            diagnostic: Some(detail.to_string()),
+            diagnostic: Some(format!("tool {tool} timed out after {timeout_sec}s")),
         },
     )
 }

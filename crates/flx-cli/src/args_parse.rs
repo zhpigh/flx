@@ -8,12 +8,13 @@ use crate::args_table::{
     DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table_defaults,
 };
 
-const HELP_TEXT: &str = "flxctl — flx Apache-2.0 single-core VPN & AI-safe network control plane\n\
-Usage: flxctl [OPTIONS] <COMMAND>\n\
+const HELP_TEXT: &str = "flx / flxctl — flx Apache-2.0 single-core VPN & AI-safe network control plane\n\
+Usage: flx [OPTIONS] <COMMAND>\n\
 Global options: --json, --socket <PATH>, --token-file <PATH>, --token <TOK>, --locale <TAG>, -V/--version, -h/--help\n\
-Commands: daemon, status, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
+Commands: daemon, status, sub, nodes, import, diagnose, mode, confirm, rollback, lease, isolated-proxy,\n\
           audit, theme, locale, protocols, ewma, inbound, killswitch, scene, heal, mesh, intent,\n\
-          sysproxy, relay, pair, liquid, route, rules, brain, config, tunnel, conn, roam, network, dns, sub-schedule, failover, circle, l1, capture, sync, stream, transfer, feedback, mcp";
+          sysproxy, tun, relay, pair, liquid, route, rules, ruleset, backup, open-access, permissions,\n\
+          brain, config, tunnel, conn, roam, network, dns, sub-schedule, failover, circle, l1, capture, sync, stream, transfer, feedback, mcp";
 
 pub(crate) struct Cursor<'a> {
     args: &'a [String],
@@ -236,7 +237,13 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
                 },
             })
         }
-        "nodes" => parse_empty_rpc("nodes.list", args),
+        "nodes" => crate::args_parse_v1::parse_nodes_command(args),
+        "sub" => crate::args_parse_v1::parse_sub_command(args),
+        "backup" => crate::args_parse_v1::parse_backup_command(args),
+        "ruleset" => crate::args_parse_v1::parse_ruleset_command(args),
+        "open-access" => crate::args_parse_v1::parse_open_access_command(args),
+        "permissions" => crate::args_parse_v1::parse_permissions_command(args),
+        "tun" => crate::args_parse_v1::parse_tun_command(args),
         "audit" => parse_empty_rpc("audit.list", args),
         "inbound" => parse_empty_rpc("inbound.status", args),
         "import" | "theme" | "locale" => {
@@ -270,24 +277,30 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
             },
             &[("timeout_ms", DefaultVal::U64(2000))],
         ),
-        "mode" => parse_rpc_table_defaults(
-            "mode.set",
-            args,
-            &[
-                FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
-                FlagSpec::new("--reason", "reason", FlagKind::Str),
-            ],
-            TableOpts {
-                pos_key: Some("mode"),
-                req_pos: true,
-                ..TableOpts::EMPTY
-            },
-            &[
-                ("actor_kind", DefaultVal::Str("human")),
-                ("actor_id", DefaultVal::Str("cli")),
-                ("reason", DefaultVal::Str("cli mode switch")),
-            ],
-        ),
+        "mode" => {
+            let mode_args = match args.first().map(String::as_str) {
+                Some("set") => &args[1..],
+                _ => args,
+            };
+            parse_rpc_table_defaults(
+                "mode.set",
+                mode_args,
+                &[
+                    FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
+                    FlagSpec::new("--reason", "reason", FlagKind::Str),
+                ],
+                TableOpts {
+                    pos_key: Some("mode"),
+                    req_pos: true,
+                    ..TableOpts::EMPTY
+                },
+                &[
+                    ("actor_kind", DefaultVal::Str("human")),
+                    ("actor_id", DefaultVal::Str("cli")),
+                    ("reason", DefaultVal::Str("cli mode switch")),
+                ],
+            )
+        }
         "confirm" => parse_rpc_table_defaults(
             "tx.confirm",
             args,

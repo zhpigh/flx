@@ -10,6 +10,10 @@ repository.workspace = true
 name = "flxctl"
 path = "src/main.rs"
 
+[[bin]]
+name = "flx"
+path = "src/bin/flx.rs"
+
 [lints]
 workspace = true
 
