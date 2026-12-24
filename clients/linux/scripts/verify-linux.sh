@@ -14,7 +14,7 @@ bash -n "${LINUX_DIR}/scripts/verify-linux.sh"
 sh -n "${LINUX_DIR}/freebsd/flx_daemon.rc"
 
 export PYTHONDONTWRITEBYTECODE=1
-python3 -O - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_kv.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_tokens.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_wave86_l1_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
+python3 -O - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_kv.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_tokens.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_wave86_l1_models.py" "${LINUX_DIR}/gtk4/flx_v1_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
 import ast, pathlib, sys
 for p in sys.argv[1:]:
     ast.parse(pathlib.Path(p).read_text(encoding="utf-8"), filename=p)
@@ -218,7 +218,27 @@ require(w86_parsed is not None and w86_parsed.is_wave86_compliant, "Linux Wave 8
 require(w86_parsed.is_wave88_compliant, "Linux Wave 88C L1Summary compliance failed")
 w86_panel = flx_panel.build_l1_summary_panel_model(w86_parsed, 0)
 require(w86_panel["compliant"] and w86_panel["wave88_compliant"] and w86_panel["latency_label"] == "—", "Linux Wave 88C panel model mismatch")
-print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Wave 86B + Wave 88C + Brand)")
+
+# V1 design tokens, 3-nav desktop shell, pushed 6-tab Settings, Zero-Tab Feedback & V1 RPCs
+from flx_v1_models import FlxLinuxV1Rpc, MeshSelfDeviceConfig, OpenAccessDesktopConfig, RemoteRuleSet, V1_RELEASE_SCOPE, ZeroTabFeedbackDraft
+require(flx_panel.THEME_IDS == ("system", "light", "dark"), "Linux V1 theme IDs mismatch")
+css_dark = flx_panel.build_gtk_css("dark")
+css_light = flx_panel.build_gtk_css("light")
+require("#0A0A0A" in css_dark and "#131313" in css_dark and "#171717" in css_dark and "0.5px" in css_dark and "box-shadow: none" in css_dark, "Linux dark CSS V1 mismatch")
+require("#ECECEC" in css_light and "#F8F8F8" in css_light and "#FFFFFF" in css_light and "0.5px" in css_light, "Linux light CSS V1 mismatch")
+shell_m = flx_panel.build_desktop_shell_model()
+require(shell_m["primary_nav"] == ["home", "proxy", "mesh"] and shell_m["footer_nav"] == ["feedback", "settings"], "Linux V1 nav mismatch")
+require(len(shell_m["settings_tabs"]) == 6 and len(shell_m["home_summary"]) == 4 and len(shell_m["tray_menu"]) >= 8, "Linux V1 shell counts mismatch")
+require(not V1_RELEASE_SCOPE["show_builtin_ai"] and not V1_RELEASE_SCOPE["show_live_conns"], "Linux V1 scope flags mismatch")
+fb_draft = ZeroTabFeedbackDraft(text="test")
+require(fb_draft.can_submit, "ZeroTabFeedbackDraft submit mismatch")
+v1_rpc = FlxLinuxV1Rpc(client)
+require(v1_rpc.build_ruleset_upsert(RemoteRuleSet("r1", "Game", "https://ex/g.mrs"))["method"] == "ruleset.upsert", "ruleset.upsert mismatch")
+require(v1_rpc.build_sub_fetch("https://sub.ex", "Main", "proxy", "clash")["params"]["fetch_via"] == "proxy", "sub.fetch fetch_via mismatch")
+require(v1_rpc.build_mesh_device_update(MeshSelfDeviceConfig(shields_up=True, allow_exit_node=True))["params"]["shields_up"] is True, "mesh.device_update shields_up mismatch")
+require(v1_rpc.build_backup_export("pw", "/tmp/a.flxbackup")["method"] == "backup.export", "backup.export mismatch")
+require(v1_rpc.build_open_access_set(OpenAccessDesktopConfig(stdio_enabled=True, http_enabled=True))["method"] == "open_access.set", "open_access.set mismatch")
+print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Wave 86B + Wave 88C + V1 + Brand)")
 PY
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only

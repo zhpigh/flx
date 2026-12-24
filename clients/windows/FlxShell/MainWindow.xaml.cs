@@ -25,10 +25,20 @@ namespace Flx.Windows.Shell
 
         private readonly FlxWindowsRpcClient _rpc;
         private readonly FlxYoukunMotionController _brandMotion = new();
+        private readonly FlxTrayIconHelper _tray = new();
         private string _persistedThemePreference = "system";
         private string _activeLocale = "system";
         private string _routingMode = FlxRoutingModes.Rule;
         private string _selectedOutbound = FlxRoutingModes.AutoFastestOutbound;
+        private bool _virtualNicEnabled = true;
+        private string _activeNav = "home";
+        private bool _settingsOpen;
+        private string _settingsTab = "general";
+        private FlxRuleDbState _ruleDb = FlxRuleDbState.CreateDefault();
+        private FlxMeshSelfDeviceState _meshSelf = FlxMeshSelfDeviceState.CreateDefault();
+        private FlxOpenAccessDesktopState _openAccess = FlxOpenAccessDesktopState.CreateDefault();
+        private FlxZeroTabFeedbackDraft _feedbackDraft = FlxZeroTabFeedbackDraft.Empty();
+        private FlxSubFetchOptions _subFetchOptions = new();
         private NodeSortMode _nodeSort = NodeSortMode.Default;
         private NodeFilterScope _nodeFilterScope = NodeFilterScope.All;
         private string? _nodeFilterValue;
@@ -41,15 +51,36 @@ namespace Flx.Windows.Shell
             _rpc = rpcClient ?? new FlxWindowsRpcClient(PipeName);
         }
 
+        public FlxReleaseScope Scope => FlxReleaseScope.V1Desktop;
         public string ThemePreference => _persistedThemePreference;
         public string ActiveLocale => _activeLocale;
         public string RoutingMode => _routingMode;
         public string SelectedOutbound => _selectedOutbound;
+        public bool VirtualNicEnabled => _virtualNicEnabled;
+        public string ActiveNav => _activeNav;
+        public bool SettingsOpen => _settingsOpen;
+        public string SettingsTab => _settingsTab;
+        public FlxRuleDbState RuleDb => _ruleDb;
+        public FlxMeshSelfDeviceState MeshSelf => _meshSelf;
+        public FlxOpenAccessDesktopState OpenAccess => _openAccess;
+        public FlxZeroTabFeedbackDraft FeedbackDraft => _feedbackDraft;
+        public FlxSubFetchOptions SubFetchOptions => _subFetchOptions;
+        public FlxTrayIconHelper Tray => _tray;
         public NodeSortMode NodeSort => _nodeSort;
         public NodeFilterScope NodeFilterScope => _nodeFilterScope;
         public bool ShowAdvancedRelayInput => _showAdvancedRelayInput;
         public DefenderFirewallStatus DefenderStatus => _defenderStatus;
         public IReadOnlyList<string> ForegroundModeOptions => FlxRoutingModes.UiModes;
+
+        public void Navigate(string navId) { _activeNav = navId; _settingsOpen = false; }
+        public void OpenSettings(string tab = "general") { _settingsTab = tab; _settingsOpen = true; }
+        public void CloseSettings() { _settingsOpen = false; }
+        public void SetVirtualNicEnabled(bool enabled) { _virtualNicEnabled = enabled; }
+        public void UpdateSubFetchOptions(FlxSubFetchOptions options) { _subFetchOptions = options; }
+        public void UpdateMeshSelf(FlxMeshSelfDeviceState next) { _meshSelf = next; }
+        public void UpdateOpenAccess(FlxOpenAccessDesktopState next) { _openAccess = next; }
+        public void UpdateFeedbackDraft(FlxZeroTabFeedbackDraft draft) { _feedbackDraft = draft; }
+        public void UpdateRuleDb(FlxRuleDbState next) { _ruleDb = next; }
 
         public bool TryTriggerBrandMotion() =>
             _brandMotion.TryAcquireTrigger(Environment.TickCount64, FlxYoukunMotionController.IsClientAreaAnimationEnabled());

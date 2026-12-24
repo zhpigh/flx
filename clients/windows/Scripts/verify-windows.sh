@@ -12,7 +12,11 @@ required_files=(
     "FlxService/FlxCoreNative.cs"
     "FlxService/FlxWintunBridge.cs"
     "FlxService/FlxWindowsService.cs"
+    "FlxShell/App.xaml"
+    "FlxShell/App.xaml.cs"
+    "FlxShell/MainWindow.xaml"
     "FlxShell/FlxThemeTokens.cs"
+    "FlxShell/FlxV1Models.cs"
     "FlxShell/FlxWave18Models.cs"
     "FlxShell/FlxWave3031Models.cs"
     "FlxShell/FlxWave86L1Models.cs"
@@ -21,6 +25,8 @@ required_files=(
     "FlxShell/FlxFeedbackSanitizerTokens.cs"
     "FlxShell/FlxRpcClient.cs"
     "FlxShell/FlxRpcClientWave3031.cs"
+    "FlxShell/FlxRpcClientV1.cs"
+    "FlxShell/FlxTrayIconHelper.cs"
     "FlxShell/FlxWindowsViews.cs"
     "FlxShell/FlxWindowsWave3031Views.cs"
     "FlxShell/MainWindow.xaml.cs"
@@ -122,8 +128,21 @@ for tok in (
     "routing_5d", "mn_multi_exit", "geo_hot_reload", "magicdns_flx_isolated",
     "anti_dpi_morph", "max_overhead_pct", "utun_self_heal", "anti_loopback_tcp_udp_quic",
     "nat_traversal", "multi_stun", "upnp_pcp", "relay_zero_sec_p2p_upgrade",
+    "ruleset.list", "ruleset.upsert", "ruleset.remove", "ruleset.refresh",
+    "backup.export", "backup.import", "config.reset", "fetch_via", "user_agent",
+    "mesh.device_update", "shields_up", "allow_exit_node", "subnet_routes",
+    "mesh.subnet_set", "mesh.relay_set", "open_access.status", "open_access.set",
+    "FlxTrayIconHelper", "ShowBuiltinAi: false", "ShowLiveConns: false",
 ):
-    require(tok in cs_blob, f"Missing Wave 30/31/38 contract token in Windows FlxShell: {tok}")
+    require(tok in cs_blob, f"Missing Wave 30/31/38/V1 contract token in Windows FlxShell: {tok}")
+
+# Validate WinUI 3 XAML skeleton well-formedness & V1 pure-neutral dual-theme tokens
+app_xaml = ET.parse(win_dir / "FlxShell/App.xaml").getroot()
+main_xaml = ET.parse(win_dir / "FlxShell/MainWindow.xaml").getroot()
+require(main_xaml.attrib.get("Title") == "flx", "MainWindow.xaml Title must be lowercase flx")
+app_xaml_text = (win_dir / "FlxShell/App.xaml").read_text(encoding="utf-8")
+for hx in ("#080808", "#0A0A0A", "#131313", "#171717", "#F5F5F5", "#E2E2E2", "#ECECEC", "#F8F8F8", "#FFFFFF", "#111111"):
+    require(hx in app_xaml_text, f"App.xaml missing V1 pure-neutral token {hx}")
 
 rpc_cs = (win_dir / "FlxShell/FlxRpcClientWave3031.cs").read_text(encoding="utf-8")
 for stale in ("source_circle_id", "target_circle_id", "allowed_ports"):

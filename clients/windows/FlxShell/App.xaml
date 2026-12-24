@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<Application
+    x:Class="Flx.Windows.Shell.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- V1 Pure-Neutral Mirrored Dark Theme (R === G === B, zero shadows, 0.5px Retina hairline) -->
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="FlxBgOuter" Color="#080808" />
+                    <SolidColorBrush x:Key="FlxBgCanvas" Color="#0A0A0A" />
+                    <SolidColorBrush x:Key="FlxBgSidebar" Color="#131313" />
+                    <SolidColorBrush x:Key="FlxBgSidebarActive" Color="#222222" />
+                    <SolidColorBrush x:Key="FlxBgCard" Color="#171717" />
+                    <SolidColorBrush x:Key="FlxBgExpand" Color="#111111" />
+                    <SolidColorBrush x:Key="FlxBgInput" Color="#121212" />
+                    <SolidColorBrush x:Key="FlxBgTrack" Color="#131313" />
+                    <SolidColorBrush x:Key="FlxBgSegActive" Color="#2C2C2C" />
+                    <SolidColorBrush x:Key="FlxBorderHairline" Color="#26FFFFFF" />
+                    <SolidColorBrush x:Key="FlxTextPrimary" Color="#F5F5F5" />
+                    <SolidColorBrush x:Key="FlxTextSecondary" Color="#B2B2B2" />
+                    <SolidColorBrush x:Key="FlxTextMuted" Color="#8C8C8C" />
+                    <SolidColorBrush x:Key="FlxPrimaryCtaBg" Color="#F5F5F5" />
+                    <SolidColorBrush x:Key="FlxPrimaryCtaFg" Color="#0B0B0B" />
+                    <SolidColorBrush x:Key="FlxStatusSuccess" Color="#3DD68C" />
+                    <SolidColorBrush x:Key="FlxStatusDanger" Color="#F56565" />
+                    <SolidColorBrush x:Key="FlxStatusAmber" Color="#F5B82E" />
+                </ResourceDictionary>
+                <!-- V1 Pure-Neutral Mirrored Light Theme (R === G === B, zero shadows, 0.5px Retina hairline) -->
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="FlxBgOuter" Color="#E2E2E2" />
+                    <SolidColorBrush x:Key="FlxBgCanvas" Color="#ECECEC" />
+                    <SolidColorBrush x:Key="FlxBgSidebar" Color="#F8F8F8" />
+                    <SolidColorBrush x:Key="FlxBgSidebarActive" Color="#E9E9E9" />
+                    <SolidColorBrush x:Key="FlxBgCard" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="FlxBgExpand" Color="#F5F5F5" />
+                    <SolidColorBrush x:Key="FlxBgInput" Color="#0C000000" />
+                    <SolidColorBrush x:Key="FlxBgTrack" Color="#14000000" />
+                    <SolidColorBrush x:Key="FlxBgSegActive" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="FlxBorderHairline" Color="#25000000" />
+                    <SolidColorBrush x:Key="FlxTextPrimary" Color="#111111" />
+                    <SolidColorBrush x:Key="FlxTextSecondary" Color="#474747" />
+                    <SolidColorBrush x:Key="FlxTextMuted" Color="#666666" />
+                    <SolidColorBrush x:Key="FlxPrimaryCtaBg" Color="#111111" />
+                    <SolidColorBrush x:Key="FlxPrimaryCtaFg" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="FlxStatusSuccess" Color="#157A4B" />
+                    <SolidColorBrush x:Key="FlxStatusDanger" Color="#C92A2A" />
+                    <SolidColorBrush x:Key="FlxStatusAmber" Color="#A85400" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

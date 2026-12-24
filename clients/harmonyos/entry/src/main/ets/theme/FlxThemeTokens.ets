@@ -1,120 +1,92 @@
 // SPDX-License-Identifier: Apache-2.0
 
-export type FlxThemeId =
-  | 'system'
-  | 'light'
-  | 'dark'
-  | 'midnight'
-  | 'warm-paper'
-  | 'high-contrast';
+export type FlxThemeId = 'system' | 'light' | 'dark';
 
 export interface FlxHarmonyPalette {
   themeId: FlxThemeId;
+  isDark: boolean;
+  bgOuter: string;
   bgCanvas: string;
   bgSidebar: string;
+  bgSidebarActive: string;
   bgSubtle: string;
+  bgExpand: string;
   bgElevated: string;
   bgRaised: string;
+  bgInput: string;
+  bgTrack: string;
+  bgSegActive: string;
   borderHairline: string;
+  borderStrong: string;
   textPrimary: string;
   textSecondary: string;
+  textMuted: string;
   accent: string;
   accentContrast: string;
   statusSuccess: string;
   statusDanger: string;
   statusAmber: string;
+  hairlineVp: number;
+  zeroShadows: boolean;
 }
 
-export const FLX_THEME_IDS: ReadonlyArray<FlxThemeId> = [
-  'system',
-  'light',
-  'dark',
-  'midnight',
-  'warm-paper',
-  'high-contrast'
-];
+export const FLX_THEME_IDS: ReadonlyArray<FlxThemeId> = ['system', 'light', 'dark'];
 
-/** Exact hex alignment with `design/tokens/tokens.json` plus 6-theme extensions. */
+/** Pure-neutral R===G===B mirrored dual-theme aligned byte-for-byte with `design/tokens/tokens.json`. */
 export const FLX_PALETTES: Record<Exclude<FlxThemeId, 'system'>, FlxHarmonyPalette> = {
   light: {
     themeId: 'light',
-    bgCanvas: '#FFFFFF',
-    bgSidebar: '#F7F8FA',
-    bgSubtle: '#F2F3F5',
+    isDark: false,
+    bgOuter: '#E2E2E2',
+    bgCanvas: '#ECECEC',
+    bgSidebar: '#F8F8F8',
+    bgSidebarActive: '#E9E9E9',
+    bgSubtle: '#F5F5F5',
+    bgExpand: '#F5F5F5',
     bgElevated: '#FFFFFF',
-    bgRaised: '#ECEEF2',
-    borderHairline: 'rgba(0, 0, 0, 0.07)',
-    textPrimary: '#111316',
-    textSecondary: '#4B515E',
-    accent: '#2F6FEB',
+    bgRaised: '#E9E9E9',
+    bgInput: 'rgba(0, 0, 0, 0.045)',
+    bgTrack: 'rgba(0, 0, 0, 0.08)',
+    bgSegActive: '#FFFFFF',
+    borderHairline: 'rgba(0, 0, 0, 0.145)',
+    borderStrong: 'rgba(0, 0, 0, 0.24)',
+    textPrimary: '#111111',
+    textSecondary: '#474747',
+    textMuted: '#666666',
+    accent: '#111111',
     accentContrast: '#FFFFFF',
-    statusSuccess: '#15803D',
-    statusDanger: '#C93137',
-    statusAmber: '#B45309'
+    statusSuccess: '#157A4B',
+    statusDanger: '#C92A2A',
+    statusAmber: '#A85400',
+    hairlineVp: 0.5,
+    zeroShadows: true
   },
   dark: {
     themeId: 'dark',
-    bgCanvas: '#111316',
-    bgSidebar: '#16181D',
-    bgSubtle: '#1C1F26',
-    bgElevated: '#1C1F26',
-    bgRaised: '#272B35',
-    borderHairline: 'rgba(255, 255, 255, 0.08)',
-    textPrimary: '#F2F4F8',
-    textSecondary: '#9FA7B5',
-    accent: '#58A6FF',
-    accentContrast: '#0C1118',
-    statusSuccess: '#3FB950',
-    statusDanger: '#F87171',
-    statusAmber: '#F59E0B'
-  },
-  midnight: {
-    themeId: 'midnight',
-    bgCanvas: '#000000',
-    bgSidebar: '#090B0E',
-    bgSubtle: '#12151B',
-    bgElevated: '#141820',
-    bgRaised: '#1E2430',
-    borderHairline: 'rgba(255, 255, 255, 0.08)',
-    textPrimary: '#F2F4F8',
-    textSecondary: '#8C93A1',
-    accent: '#58A6FF',
-    accentContrast: '#0C1118',
-    statusSuccess: '#3FB950',
-    statusDanger: '#E5484D',
-    statusAmber: '#F59E0B'
-  },
-  'warm-paper': {
-    themeId: 'warm-paper',
-    bgCanvas: '#FAF7F2',
-    bgSidebar: '#F3EFE6',
-    bgSubtle: '#ECE6DA',
-    bgElevated: '#FFFFFF',
-    bgRaised: '#E5DEC9',
-    borderHairline: 'rgba(30, 27, 24, 0.09)',
-    textPrimary: '#1E1B18',
-    textSecondary: '#625B53',
-    accent: '#2F6FEB',
-    accentContrast: '#FFFFFF',
-    statusSuccess: '#15803D',
-    statusDanger: '#E5484D',
-    statusAmber: '#D97706'
-  },
-  'high-contrast': {
-    themeId: 'high-contrast',
-    bgCanvas: '#000000',
-    bgSidebar: '#0A0A0A',
-    bgSubtle: '#141414',
-    bgElevated: '#1A1A1A',
-    bgRaised: '#262626',
-    borderHairline: 'rgba(255, 255, 255, 0.30)',
-    textPrimary: '#FFFFFF',
-    textSecondary: '#E5E7EB',
-    accent: '#79B8FF',
-    accentContrast: '#000000',
-    statusSuccess: '#56D364',
-    statusDanger: '#FF6B6B',
-    statusAmber: '#FFB84D'
+    isDark: true,
+    bgOuter: '#080808',
+    bgCanvas: '#0A0A0A',
+    bgSidebar: '#131313',
+    bgSidebarActive: '#222222',
+    bgSubtle: '#111111',
+    bgExpand: '#111111',
+    bgElevated: '#171717',
+    bgRaised: '#222222',
+    bgInput: '#121212',
+    bgTrack: '#131313',
+    bgSegActive: '#2C2C2C',
+    borderHairline: 'rgba(255, 255, 255, 0.15)',
+    borderStrong: 'rgba(255, 255, 255, 0.25)',
+    textPrimary: '#F5F5F5',
+    textSecondary: '#B2B2B2',
+    textMuted: '#8C8C8C',
+    accent: '#F5F5F5',
+    accentContrast: '#0B0B0B',
+    statusSuccess: '#3DD68C',
+    statusDanger: '#F56565',
+    statusAmber: '#F5B82E',
+    hairlineVp: 0.5,
+    zeroShadows: true
   }
 };
 

@@ -19,6 +19,7 @@ public final class FlxIcons {
         HOME,
         NODES,
         MESH,
+        FEEDBACK,
         SETTINGS,
         POWER,
         CHECK
@@ -71,6 +72,9 @@ public final class FlxIcons {
                 case MESH:
                     drawMesh(c, ox, oy, s);
                     break;
+                case FEEDBACK:
+                    drawFeedback(c, ox, oy, s);
+                    break;
                 case SETTINGS:
                     drawSettings(c, ox, oy, s);
                     break;
@@ -108,6 +112,12 @@ public final class FlxIcons {
             c.drawCircle(x1, y1, s * 0.10f, stroke);
             c.drawCircle(x2, y2, s * 0.10f, stroke);
             c.drawCircle(x3, y3, s * 0.10f, stroke);
+        }
+
+        private void drawFeedback(Canvas c, float ox, float oy, float s) {
+            RectF box = new RectF(ox + s * 0.16f, oy + s * 0.20f, ox + s * 0.84f, oy + s * 0.72f);
+            c.drawRoundRect(box, s * 0.12f, s * 0.12f, stroke);
+            c.drawLine(ox + s * 0.30f, oy + s * 0.72f, ox + s * 0.22f, oy + s * 0.86f, stroke);
         }
 
         private void drawSettings(Canvas c, float ox, float oy, float s) {

@@ -9,10 +9,11 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.model.FlxV1Models.V1RuntimeState;
 
 /**
- * Settings tab: 6-locale adaptive language selector, 6-tier theme selector,
- * and minimal sovereign security summary.
+ * Settings tab: V1 6-section layout with pure-neutral dual-theme selector (`system | light | dark`),
+ * Open Access (HTTP-only), System Permissions (VpnService/Battery), `.flxbackup` SAF, and About.
  */
 public final class SettingsTabView {
     public interface Callbacks {
@@ -33,10 +34,7 @@ public final class SettingsTabView {
     private static final String[][] THEMES = {
         {"system", "System"},
         {"light", "Light"},
-        {"dark", "Dark"},
-        {"midnight", "Midnight"},
-        {"warm-paper", "Warm Paper"},
-        {"high-contrast", "High Contrast"}
+        {"dark", "Dark"}
     };
 
     public static View build(
@@ -45,6 +43,8 @@ public final class SettingsTabView {
         FlxStrings s,
         FlxStateStore store,
         FlxWave3031Controller w31,
+        V1RuntimeState v1State,
+        FlxV1Panels.V1Callbacks v1Cb,
         Callbacks cb
     ) {
         LinearLayout root = new LinearLayout(ctx);
@@ -78,6 +78,10 @@ public final class SettingsTabView {
                 w31.feedbackDraftSummary, w31.feedbackPreview, w31.feedbackConsented,
                 w31.feedbackStatusNote, w31.feedbackCallbacks()
             ));
+        }
+
+        if (v1State != null && v1Cb != null) {
+            root.addView(FlxV1Panels.buildV1SettingsExtras(ctx, p, v1State, v1Cb));
         }
 
         // Sovereignty & Version Card

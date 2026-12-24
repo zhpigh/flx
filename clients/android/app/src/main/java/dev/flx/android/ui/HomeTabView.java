@@ -12,8 +12,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.model.FlxV1Models;
 import dev.flx.android.model.FlxWave3031Models.ActiveExitSummary;
 import dev.flx.android.vpn.FlxVpnService;
+import java.util.List;
 
 /**
  * Home tab: top global VPN toggle with VpnService authorization guidance,
@@ -130,6 +132,12 @@ public final class HomeTabView {
         ));
 
         root.addView(hero);
+
+        boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        List<FlxV1Models.HomeSummaryCell> summaryCells = FlxV1Models.buildHomeSummaryCells(
+            connected, mode, store.isAutoSelectExit(), active, store.getNodes().size()
+        );
+        root.addView(FlxV1Panels.buildUniformHomeGrid(ctx, p, summaryCells, isTablet));
 
         // Active Exit Card
         LinearLayout nodeCard = FlxUiKit.card(ctx, p, 18);

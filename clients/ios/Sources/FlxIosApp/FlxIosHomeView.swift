@@ -11,7 +11,7 @@ import ActivityKit
 #endif
 
 #if canImport(ActivityKit) && os(iOS)
-/// Live Activities & Dynamic Island payload for active tunnel & AI lease visibility.
+/// Live Activities & Dynamic Island payload for active tunnel visibility.
 public struct FlxTunnelLiveActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         public let connected: Bool
@@ -21,267 +21,378 @@ public struct FlxTunnelLiveActivityAttributes: ActivityAttributes {
         public let activeAiLeases: Int
         public let mode: FlxRoutingMode
     }
-
     public let profileName: String
 }
 #endif
 
 #if canImport(SwiftUI)
 public enum FlxIosTab: String, CaseIterable, Identifiable {
-    case connect
-    case nodes
-    case rules
+    case home
+    case proxy
     case mesh
+    case feedback
+    case settings
     public var id: String { rawValue }
 }
 
-/// Minimalist iOS root shell aligned 1:1 with macOS Wave 18B aesthetics:
-/// - Pure 2-mode foreground switch (`Rule | Global`)
-/// - Pinned `Auto Select (Fastest)` exit indicator
-/// - >= 44pt touch targets, >= 16pt inputs, zero 2x2 grids, zero emoji, zero bare trash icons.
+/// Adaptive iOS / iPadOS V1 root shell:
+/// - iPadOS regular width: full-bleed 3-nav sidebar (Home / Proxy / Mesh + footer Feedback / Settings)
+///   + pushed full-window Settings (6 V1 tabs) + 4-column 3-line Home summary.
+/// - iPhone compact width: 5 bottom tabs (Home / Proxy / Mesh / Feedback / Settings)
+///   + 2x2 Home grid with all 4 cells showing 3 uniform lines.
+/// - V1 scope defaults: `showBuiltinAi = false`, `showLiveConns = false`, hides desktop proxy/TUN toggle.
 public struct FlxIosHomeView: View {
     @ObservedObject private var themeStore: FlxIosThemeStore
     @ObservedObject private var viewModel: FlxIosViewModel
     @ObservedObject private var wave3031Store: FlxIosWave3031Store
+    @ObservedObject private var v1Store: FlxIosV1Store
     @Environment(\.colorScheme) private var systemScheme
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
 
-    @State private var selectedTab: FlxIosTab = .connect
-    @State private var selectedLocale = "system"
-    @State private var showLocaleSheet = false
-    @State private var showFeedbackSheet = false
-    @State private var localeQuery = ""
+    @State private var selectedTab: FlxIosTab = .home
+    @State private var proxySubTab: Int = 0
+    @State private var settingsOpen: Bool = false
+    @State private var settingsTab: FlxV1SettingsTab = .general
+    @State private var showFeedbackModal: Bool = false
+    @State private var showRuleDbSheet: Bool = false
+    @State private var showMeshSelfSheet: Bool = false
 
     public init(
         themeStore: FlxIosThemeStore = FlxIosThemeStore(),
         viewModel: FlxIosViewModel = FlxIosViewModel(),
-        wave3031Store: FlxIosWave3031Store = FlxIosWave3031Store()
+        wave3031Store: FlxIosWave3031Store = FlxIosWave3031Store(),
+        v1Store: FlxIosV1Store = FlxIosV1Store()
     ) {
         self.themeStore = themeStore
         self.viewModel = viewModel
         self.wave3031Store = wave3031Store
+        self.v1Store = v1Store
     }
 
     private var palette: FlxIosPalette {
         themeStore.palette(systemIsDark: systemScheme == .dark)
     }
 
+    private var isIpadRegular: Bool {
+        #if os(iOS)
+        return horizontalSizeClass == .regular
+        #else
+        return true
+        #endif
+    }
+
     public var body: some View {
-        TabView(selection: $selectedTab) {
-            connectTab
-                .tabItem { Label("Connect", systemImage: "dot.radiowaves.left.and.right") }
-                .tag(FlxIosTab.connect)
-
-            FlxIosNodesView(viewModel: viewModel, wave3031Store: wave3031Store, palette: palette)
-                .tabItem { Label("Nodes", systemImage: "server.rack") }
-                .tag(FlxIosTab.nodes)
-
-            FlxIosRulesView(viewModel: viewModel, palette: palette)
-                .tabItem { Label("Rules", systemImage: "line.3.horizontal.decrease.circle") }
-                .tag(FlxIosTab.rules)
-
-            FlxIosMeshView(viewModel: viewModel, wave3031Store: wave3031Store, palette: palette)
-                .tabItem { Label("Mesh", systemImage: "point.3.connected.trianglepath.dotted") }
-                .tag(FlxIosTab.mesh)
+        Group {
+            if isIpadRegular {
+                ipadDesktopLayout
+            } else {
+                iphoneMobileLayout
+            }
         }
-        .sheet(isPresented: $showLocaleSheet) {
-            localeSelectorSheet
-        }
-        .sheet(isPresented: $showFeedbackSheet) {
-            FlxIosFeedbackSheetView(
-                store: wave3031Store,
+        .background(palette.bgCanvas.color.ignoresSafeArea())
+        .sheet(isPresented: $showFeedbackModal) {
+            FlxIosZeroTabFeedbackModal(
+                v1Store: v1Store,
+                wave3031Store: wave3031Store,
                 knownHosts: viewModel.nodes.map(\.server),
                 palette: palette
             )
         }
-    }
-
-    private var connectTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                headerBar
-                primaryControlStage
-                FlxIosActiveExitsCapsule(summary: wave3031Store.activeExitSummary, palette: palette)
-                secondaryHairlineRows
-            }
-            .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)
-            .padding(.vertical, 20)
+        .sheet(isPresented: $showRuleDbSheet) {
+            FlxIosRuleDbSheet(v1Store: v1Store, viewModel: viewModel, palette: palette)
         }
-        .background(palette.bgCanvas.color.ignoresSafeArea())
+        .sheet(isPresented: $showMeshSelfSheet) {
+            FlxIosMeshSelfSettingsSheet(v1Store: v1Store, palette: palette)
+        }
     }
 
-    private var headerBar: some View {
-        HStack {
+    // MARK: - iPadOS Landscape Split Sidebar + Pushed Full-Window Settings
+
+    private var ipadDesktopLayout: some View {
+        Group {
+            if settingsOpen {
+                FlxIosPushedSettingsView(
+                    themeStore: themeStore,
+                    wave3031Store: wave3031Store,
+                    v1Store: v1Store,
+                    palette: palette,
+                    selectedTab: $settingsTab,
+                    onBack: { settingsOpen = false }
+                )
+            } else {
+                HStack(spacing: 0) {
+                    ipadSidebar
+                    Rectangle()
+                        .fill(palette.borderHairline.color)
+                        .frame(width: FlxMobileMetrics.hairlinePt)
+                    detailContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(palette.bgCanvas.color)
+                }
+            }
+        }
+    }
+
+    private var ipadSidebar: some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                FlxIosBrandMark(size: 24, isDark: palette.themeId != .light && palette.themeId != .warmPaper)
+                FlxIosBrandMark(size: 20, isDark: palette.isDark)
                 Text("flx")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(palette.textPrimary.color)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 14)
+
+            ForEach(FlxV1NavItem.desktopPrimary) { item in
+                let tab = mapNavToTab(item)
+                sidebarRow(title: navTitle(item), active: selectedTab == tab) {
+                    selectedTab = tab
+                }
             }
             Spacer()
-            Menu {
-                ForEach(FlxThemeId.allCases) { id in
-                    Button(id.rawValue) { themeStore.select(id) }
-                }
-            } label: {
-                Text(themeStore.preference.rawValue)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(palette.textSecondary.color)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-                    .background(palette.bgSubtle.color)
-                    .clipShape(Capsule())
+            sidebarRow(title: "Feedback", active: false) {
+                showFeedbackModal = true
             }
-            Button {
-                showLocaleSheet = true
-            } label: {
-                Text(selectedLocale)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(palette.textSecondary.color)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-                    .background(palette.bgSubtle.color)
-                    .clipShape(Capsule())
+            sidebarRow(title: "Settings", active: false) {
+                settingsOpen = true
             }
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 12)
+        .frame(width: FlxMobileMetrics.ipadSidebarWidthPt)
+        .background(palette.bgSidebar.color)
+    }
+
+    private func sidebarRow(title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: active ? .semibold : .regular))
+                .foregroundColor(active ? palette.textPrimary.color : palette.textSecondary.color)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .padding(.horizontal, 10)
+                .background(active ? palette.bgSidebarActive.color : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - iPhone Bottom 5-Tab Shell
+
+    private var iphoneMobileLayout: some View {
+        TabView(selection: $selectedTab) {
+            homeTab
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(FlxIosTab.home)
+            proxyTab
+                .tabItem { Label("Proxy", systemImage: "network") }
+                .tag(FlxIosTab.proxy)
+            meshTab
+                .tabItem { Label("Mesh", systemImage: "point.3.connected.trianglepath.dotted") }
+                .tag(FlxIosTab.mesh)
+            FlxIosZeroTabFeedbackModal(
+                v1Store: v1Store,
+                wave3031Store: wave3031Store,
+                knownHosts: viewModel.nodes.map(\.server),
+                palette: palette
+            )
+            .tabItem { Label("Feedback", systemImage: "bubble.left") }
+            .tag(FlxIosTab.feedback)
+            FlxIosSettingsMobileList(
+                themeStore: themeStore,
+                wave3031Store: wave3031Store,
+                v1Store: v1Store,
+                palette: palette,
+                selectedTab: $settingsTab
+            )
+            .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }
+            .tag(FlxIosTab.settings)
         }
     }
 
-    private var primaryControlStage: some View {
-        let activeNode = viewModel.isAutoSelectActive
-            ? viewModel.fastestEligibleNode
-            : viewModel.nodes.first(where: { $0.name == viewModel.selectedOutbound })
-        let iso = activeNode?.regionIso ?? "AUTO"
-        let title = viewModel.isAutoSelectActive
-            ? "Auto Select · \(activeNode?.name ?? "Fastest")"
-            : (activeNode?.name ?? viewModel.selectedOutbound)
-        let rttText = activeNode?.lastRttMs.map { "\($0) ms" } ?? "-- ms"
+    @ViewBuilder
+    private var detailContent: some View {
+        switch selectedTab {
+        case .home: homeTab
+        case .proxy: proxyTab
+        case .mesh: meshTab
+        case .feedback:
+            FlxIosZeroTabFeedbackModal(
+                v1Store: v1Store,
+                wave3031Store: wave3031Store,
+                knownHosts: viewModel.nodes.map(\.server),
+                palette: palette
+            )
+        case .settings:
+            FlxIosPushedSettingsView(
+                themeStore: themeStore,
+                wave3031Store: wave3031Store,
+                v1Store: v1Store,
+                palette: palette,
+                selectedTab: $settingsTab,
+                onBack: { selectedTab = .home }
+            )
+        }
+    }
 
-        return VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 10) {
-                Text(iso)
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                    .foregroundColor(palette.textPrimary.color)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(palette.bgSubtle.color)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                Text(title)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundColor(palette.textPrimary.color)
-                    .lineLimit(1)
-            }
+    // MARK: - Home (4-column 3-line on iPadOS / 2x2 3-line uniform grid on iPhone)
 
-            Text(viewModel.connected ? "\(rttText)  \(activeNode?.proto ?? "VLESS")  198.18.0.1" : "Disconnected")
-                .font(.system(size: 14, design: .monospaced))
-                .monospacedDigit()
-                .foregroundColor(palette.textSecondary.color)
-
-            Button {
-                viewModel.connected.toggle()
-            } label: {
-                Text(viewModel.connected ? "Disconnect" : "Connect")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(palette.accentContrast.color)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(palette.accent.color)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-            }
-
-            // Pure 2-mode foreground switch: Rule | Global
-            HStack(spacing: 6) {
-                ForEach(FlxRoutingMode.uiModes) { item in
-                    Button {
-                        viewModel.switchMode(item)
-                    } label: {
-                        Text(item == .rule ? "Rule" : "Global")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(viewModel.mode == item ? palette.textPrimary.color : palette.textSecondary.color)
-                            .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
-                            .background(viewModel.mode == item ? palette.bgRaised.color : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
+    private var homeTab: some View {
+        let cells = v1Store.buildHomeSummaryCells(viewModel: viewModel)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    HStack(spacing: 8) {
+                        FlxIosBrandMark(size: 22, isDark: palette.isDark)
+                        Text("flx")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundColor(palette.textPrimary.color)
                     }
+                    Spacer()
+                    Button(viewModel.connected ? "Connected" : "Off") {
+                        viewModel.connected.toggle()
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .background(viewModel.connected ? palette.accent.color : palette.bgTrack.color)
+                    .foregroundColor(viewModel.connected ? palette.accentContrast.color : palette.textPrimary.color)
+                    .clipShape(Capsule())
                 }
-            }
-            .padding(4)
-            .background(palette.bgSubtle.color)
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-        .padding(.vertical, 12)
-    }
 
-    private var secondaryHairlineRows: some View {
-        VStack(spacing: 0) {
-            Divider().overlay(palette.borderHairline.color)
-            HStack {
-                Text("AI Temporary Leases")
-                    .font(.system(size: FlxMobileMetrics.bodyFontPt))
-                    .foregroundColor(palette.textPrimary.color)
-                Spacer()
-                if viewModel.activeAiLeases == 0 {
-                    Text("None active")
-                        .font(.system(size: 13))
-                        .foregroundColor(palette.textSecondary.color)
-                } else {
-                    Button("Preempt & Rollback") { viewModel.activeAiLeases = 0 }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(palette.statusAmber.color)
-                        .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-                }
-            }
-            .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-            Divider().overlay(palette.borderHairline.color)
-            HStack {
-                Text("Sovereign Feedback")
-                    .font(.system(size: FlxMobileMetrics.bodyFontPt))
-                    .foregroundColor(palette.textPrimary.color)
-                Spacer()
-                Button("Preview & Submit") { showFeedbackSheet = true }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(palette.textSecondary.color)
-                    .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-            }
-            .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-            Divider().overlay(palette.borderHairline.color)
-        }
-    }
-
-    private var localeSelectorSheet: some View {
-        let filtered = FlxLocaleEntry.starterCatalog.filter { entry in
-            localeQuery.isEmpty
-                || entry.endonym.localizedCaseInsensitiveContains(localeQuery)
-                || entry.englishName.localizedCaseInsensitiveContains(localeQuery)
-                || entry.code.localizedCaseInsensitiveContains(localeQuery)
-        }
-        return VStack(spacing: 12) {
-            TextField("Search language or BCP-47", text: $localeQuery)
-                .font(.system(size: FlxMobileMetrics.minInputFontPt))
-                .padding(12)
-                .background(palette.bgSubtle.color)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-            List {
-                Button("Follow System (system)") {
-                    selectedLocale = "system"
-                    showLocaleSheet = false
-                }
-                .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-                ForEach(filtered) { item in
-                    Button {
-                        selectedLocale = item.code
-                        showLocaleSheet = false
-                    } label: {
-                        HStack {
-                            Text(item.endonym)
-                                .foregroundColor(palette.textPrimary.color)
-                            Spacer()
-                            Text(item.code)
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundColor(palette.textSecondary.color)
+                VStack(spacing: 0) {
+                    if isIpadRegular {
+                        HStack(spacing: 0) {
+                            ForEach(cells) { cell in
+                                summaryCellView(cell)
+                            }
                         }
-                        .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
+                            ForEach(cells) { cell in
+                                summaryCellView(cell)
+                            }
+                        }
                     }
                 }
+                .background(palette.bgElevated.color)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+
+                FlxIosActiveExitsCapsule(summary: wave3031Store.activeExitSummary, palette: palette)
             }
+            .padding(FlxMobileMetrics.stagePaddingPt)
+        }
+        .background(palette.bgCanvas.color)
+    }
+
+    private func summaryCellView(_ cell: FlxHomeSummaryCell) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(cell.line1Label)
+                .font(.system(size: 10.5))
+                .foregroundColor(palette.textMuted.color)
+                .lineLimit(1)
+            Text(cell.line2Value)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(palette.textPrimary.color)
+                .lineLimit(1)
+            Text(cell.line3Detail)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundColor(palette.textSecondary.color)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .overlay(
+            Rectangle()
+                .stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt)
+        )
+    }
+
+    // MARK: - Proxy (Subs+Nodes & Rules; Live Conns hidden in V1)
+
+    private var proxyTab: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                segButton("Nodes & Subs", active: proxySubTab == 0) { proxySubTab = 0 }
+                segButton("Rules", active: proxySubTab == 1) { proxySubTab = 1 }
+                Spacer()
+                Button("Rule DB") { showRuleDbSheet = true }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(palette.textPrimary.color)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 32)
+                    .background(palette.bgElevated.color)
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)
+            .padding(.vertical, 10)
+
+            if proxySubTab == 0 {
+                FlxIosNodesView(viewModel: viewModel, wave3031Store: wave3031Store, palette: palette)
+            } else {
+                FlxIosRulesView(viewModel: viewModel, palette: palette)
+            }
+        }
+        .background(palette.bgCanvas.color)
+    }
+
+    private var meshTab: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(v1Store.meshSelf.shieldsUp ? "Stealth Mode On" : "Self Device Visible")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(palette.textSecondary.color)
+                Spacer()
+                Button("Self Device Settings") { showMeshSelfSheet = true }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(palette.textPrimary.color)
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 32)
+                    .background(palette.bgElevated.color)
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)
+            .padding(.top, 10)
+            FlxIosMeshView(viewModel: viewModel, wave3031Store: wave3031Store, palette: palette)
+        }
+        .background(palette.bgCanvas.color)
+    }
+
+    private func segButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: 12, weight: active ? .semibold : .regular))
+            .foregroundColor(active ? palette.textPrimary.color : palette.textSecondary.color)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 30)
+            .background(active ? palette.bgSegActive.color : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func mapNavToTab(_ item: FlxV1NavItem) -> FlxIosTab {
+        switch item {
+        case .home: return .home
+        case .proxy: return .proxy
+        case .mesh: return .mesh
+        case .feedback: return .feedback
+        case .settings: return .settings
+        }
+    }
+
+    private func navTitle(_ item: FlxV1NavItem) -> String {
+        switch item {
+        case .home: return "Home"
+        case .proxy: return "Proxy"
+        case .mesh: return "Mesh"
+        case .feedback: return "Feedback"
+        case .settings: return "Settings"
         }
     }
 }
