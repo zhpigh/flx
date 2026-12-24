@@ -26,6 +26,11 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
         "-C" "link-arg=-Wl,-no_function_starts"
         "-C" "link-arg=-Wl,-no_data_in_code_info"
     )
+elif [[ "$(uname -s)" == "Linux" ]]; then
+    FLAGS+=(
+        "-C" "link-arg=-Wl,--gc-sections"
+        "-C" "link-arg=-Wl,--as-needed"
+    )
 fi
 
 printf '%s\n' "${FLAGS[*]}"
