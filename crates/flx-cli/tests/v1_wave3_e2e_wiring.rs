@@ -27,7 +27,11 @@ fn temp_test_dir(tag: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("flx-w3-{tag}-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "fw3-{tag}-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

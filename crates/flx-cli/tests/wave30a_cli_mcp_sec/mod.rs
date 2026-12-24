@@ -14,8 +14,9 @@ fn unique_sec_dir(label: &str) -> std::path::PathBuf {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let dir = std::env::temp_dir().join(format!(
-        "flx-w30a-csec-{label}-{}-{nanos}",
-        std::process::id()
+        "f30c-{label}-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff
     ));
     fs::create_dir_all(&dir).unwrap();
     dir
