@@ -112,7 +112,10 @@ final class FlxCraftPalette {
     @inline(never) func div() -> AnyView { flxDivider(c[6]) }
     @inline(never) func dot(_ ci: Int, _ sz: CGFloat = 6) -> AnyView { CraftStatusDot(color: c[ci], size: sz) }
     @inline(never) func box(_ v: AnyView, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView {
-        _flxBox05(v, fill: c[f], border: b < 0 ? .clear : c[b], radius: r)
+        // Composite light-mode inputFill (`rgba(0,0,0,0.045)`) over white (`#F4F4F4`) so
+        // single-line text fields look uniform on both `#FFFFFF` cards and `#ECECEC` modals.
+        let fill: Color = (!isDark && f == 9) ? Color(hex: 0xF4F4F4) : c[f]
+        return _flxBox05(v, fill: fill, border: b < 0 ? .clear : c[b], radius: r)
     }
     @inline(never) func bg(_ v: AnyView, _ f: Int, _ r: CGFloat) -> AnyView {
         _flxBg(v, fill: c[f], radius: r)

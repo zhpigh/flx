@@ -11,13 +11,27 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 use crate::sub_fetch::{
-    FetchedHttpBytes, FetchedSubscription, fetch_bytes_hardened_with_ua, validate_sub_url,
+    FetchedHttpBytes, FetchedSubscription, fetch_bytes_hardened_impl, fetch_bytes_hardened_with_ua,
+    validate_sub_url,
 };
 use crate::sub_parse::{parse_http_response, resolve_redirect_url};
 
 const MAX_SUB_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_REDIRECT_HOPS: usize = 3;
+
+fn has_host_proxy_env() -> bool {
+    [
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ]
+    .iter()
+    .any(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
+}
 
 /// Per-request subscription fetch routing & User-Agent options.
 #[derive(Debug, Clone)]
@@ -94,17 +108,34 @@ pub(crate) async fn fetch_subscription_body_with_opts(
                             | MessageKey::ErrSubDnsFailed
                             | MessageKey::ErrSubFetchFailed
                     );
-                    if can_fallback && let Some(proxy) = opts.proxy_addr {
-                        fetch_bytes_via_local_proxy(
-                            initial_url,
-                            MAX_SUB_BODY_BYTES,
-                            timeout_secs,
-                            allow_loopback_initial,
-                            proxy,
-                            &ua_header,
-                        )
-                        .await
-                        .map_err(|_| direct_err)?
+                    if can_fallback {
+                        if let Some(proxy) = opts.proxy_addr
+                            && let Ok(ok) = fetch_bytes_via_local_proxy(
+                                initial_url,
+                                MAX_SUB_BODY_BYTES,
+                                timeout_secs,
+                                allow_loopback_initial,
+                                proxy,
+                                &ua_header,
+                            )
+                            .await
+                        {
+                            ok
+                        } else if has_host_proxy_env() {
+                            fetch_bytes_hardened_impl(
+                                initial_url,
+                                MAX_SUB_BODY_BYTES,
+                                timeout_secs,
+                                allow_loopback_initial,
+                                &resolver,
+                                Some(&ua_header),
+                                true,
+                            )
+                            .await
+                            .map_err(|_| direct_err)?
+                        } else {
+                            return Err(direct_err);
+                        }
                     } else {
                         return Err(direct_err);
                     }

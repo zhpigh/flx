@@ -16,8 +16,11 @@ enum IcebergSettingsUI {
     static func cmdKFooter(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let p = palette
         let isolatedShortcut = "\u{2066}⌘K\u{2069}"
+        let label = viewModel.releaseScope == .v1
+            ? "快速搜索设置项"
+            : localeStore.ui(_Uk.iceberg_nav_cmdk_hint, "shortcut", isolatedShortcut)
         return _flxPlainBtn(
-            flxH2(6, p.t(localeStore.ui(_Uk.iceberg_nav_cmdk_hint, "shortcut", isolatedShortcut), _fs(21, 0, 22))
+            flxH2(6, p.t(label, _fs(21, 0, 22))
                     .flxLineLimit(2)
                     .flxWrap()
                     .flxFillWLead(), p.m(isolatedShortcut, _fs(20, 1, 22))

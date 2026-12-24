@@ -60,6 +60,155 @@ pub(crate) fn is_fake_ip(ip: IpAddr) -> bool {
     }
 }
 
+/// Outcome of SSRF-validated DNS resolution for subscription/ruleset HTTP fetches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubDnsOutcome {
+    /// Clean globally routable IPs (or loopback when explicitly allowed) safe to pin via `--resolve`.
+    PinnedIps(Vec<IpAddr>),
+    /// Valid external public hostname resolved to RFC2544 Fake-IP (`198.18.0.0/15`), indicating
+    /// an active transparent local Fake-IP TUN proxy (e.g. Clash Verge / Mihomo / Surge).
+    FakeIpTransparent(IpAddr),
+}
+
+/// Returns `true` ONLY for non-IP external public hostnames (rejects literal IPs, single-label
+/// hosts, loopback hostnames, and local/private suffixes `.local`/`.localhost`/`.internal`/`.lan`/`.home.arpa`/`.flx`).
+pub(crate) fn is_public_external_hostname(host: &str) -> bool {
+    let canonical = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    if canonical.is_empty()
+        || !canonical.contains('.')
+        || canonical.parse::<IpAddr>().is_ok()
+        || flx_core::host::is_loopback_hostname(&canonical)
+    {
+        return false;
+    }
+    const FORBIDDEN_SUFFIXES: &[&str] = &[
+        ".local",
+        ".localhost",
+        ".internal",
+        ".lan",
+        ".home.arpa",
+        ".flx",
+    ];
+    !FORBIDDEN_SUFFIXES
+        .iter()
+        .any(|suf| canonical.ends_with(suf))
+}
+
+/// Pure SSRF & Fake-IP classifier for DNS answers returned for `host`.
+pub(crate) fn classify_resolved_sub_ips(
+    host: &str,
+    resolved: &[IpAddr],
+    allow_loopback: bool,
+) -> Result<SubDnsOutcome, GuardrailError> {
+    let trimmed = host.trim();
+    let canonical = trimmed.trim_end_matches('.');
+    if canonical.is_empty() {
+        return Err(GuardrailError::sub_ssrf_blocked(
+            trimmed,
+            "SSRF guard blocked empty subscription host",
+        ));
+    }
+    if let Ok(ip) = canonical.parse::<IpAddr>() {
+        if !is_allowed_subscription_ip(ip, allow_loopback) {
+            return Err(GuardrailError::sub_ssrf_blocked(
+                trimmed,
+                "SSRF guard blocked non-global subscription IP",
+            ));
+        }
+        return Ok(SubDnsOutcome::PinnedIps(vec![ip]));
+    }
+    if flx_core::host::is_loopback_hostname(canonical) {
+        if !allow_loopback {
+            return Err(GuardrailError::sub_ssrf_blocked(
+                trimmed,
+                "SSRF guard blocked loopback/localhost subscription host",
+            ));
+        }
+        return Ok(SubDnsOutcome::PinnedIps(vec![IpAddr::V4(
+            Ipv4Addr::LOCALHOST,
+        )]));
+    }
+
+    let mut valid_ips: Vec<IpAddr> = Vec::new();
+    let mut first_fakeip: Option<IpAddr> = None;
+    let mut saw_non_fakeip_blocked = false;
+    for &ip in resolved {
+        if is_allowed_subscription_ip(ip, allow_loopback) {
+            if !valid_ips.contains(&ip) && valid_ips.len() < 4 {
+                valid_ips.push(ip);
+            }
+        } else if is_fake_ip(ip) {
+            if first_fakeip.is_none() {
+                first_fakeip = Some(ip);
+            }
+        } else {
+            saw_non_fakeip_blocked = true;
+        }
+    }
+
+    if !valid_ips.is_empty() {
+        return Ok(SubDnsOutcome::PinnedIps(valid_ips));
+    }
+    if saw_non_fakeip_blocked {
+        return Err(GuardrailError::sub_ssrf_blocked(
+            trimmed,
+            "SSRF guard blocked DNS-resolved non-global IP",
+        ));
+    }
+    if let Some(fake_ip) = first_fakeip
+        && is_public_external_hostname(canonical)
+    {
+        return Ok(SubDnsOutcome::FakeIpTransparent(fake_ip));
+    }
+    Err(GuardrailError::sub_dns_failed(
+        trimmed,
+        "DNS resolution failed or returned no routable public IP",
+    ))
+}
+
+/// Resolve subscription endpoint with strict SSRF protection + transparent Fake-IP recognition
+/// for valid public external hostnames when a local TUN proxy intercepts DNS with `198.18.0.0/15`.
+pub(crate) async fn resolve_subscription_endpoint(
+    host: &str,
+    port: u16,
+    allow_loopback: bool,
+    resolver: &BootstrapResolver,
+) -> Result<SubDnsOutcome, GuardrailError> {
+    let trimmed = host.trim();
+    let canonical = trimmed.trim_end_matches('.');
+    if canonical.is_empty()
+        || canonical.parse::<IpAddr>().is_ok()
+        || flx_core::host::is_loopback_hostname(canonical)
+    {
+        return classify_resolved_sub_ips(trimmed, &[], allow_loopback);
+    }
+
+    let mut gathered: Vec<IpAddr> = Vec::new();
+    if let Some(cached) = resolver.preferred_ip(canonical) {
+        gathered.push(cached);
+    }
+    for ip in resolver.query_bootstrap(canonical).await {
+        if !gathered.contains(&ip) {
+            gathered.push(ip);
+        }
+    }
+    let has_clean_public = gathered
+        .iter()
+        .any(|&ip| is_allowed_subscription_ip(ip, allow_loopback));
+    if !has_clean_public
+        && let Ok(Ok(addrs)) =
+            tokio::time::timeout(SYSTEM_DNS_FALLBACK_TIMEOUT, lookup_host((canonical, port))).await
+    {
+        for sa in addrs {
+            let ip = sa.ip();
+            if !gathered.contains(&ip) {
+                gathered.push(ip);
+            }
+        }
+    }
+    classify_resolved_sub_ips(trimmed, &gathered, allow_loopback)
+}
+
 const SYSTEM_DNS_FALLBACK_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Resolve and SSRF-validate public IPs for `host` via clean `BootstrapResolver` first
@@ -149,4 +298,54 @@ pub async fn resolve_subscription_ips_with_resolver(
         trimmed,
         "DNS resolution failed or returned no routable public IP",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use super::{SubDnsOutcome, classify_resolved_sub_ips};
+    use crate::sub_parse::validate_sub_url;
+
+    #[test]
+    fn literal_fakeip_and_private_ssrf_urls_remain_strictly_blocked() {
+        for blocked in [
+            "https://198.18.0.1/sub",
+            "https://198.19.255.254/sub",
+            "http://127.0.0.1/sub",
+            "http://localhost/sub",
+            "http://169.254.169.254/latest/meta-data",
+            "http://10.0.0.1/sub",
+            "http://100.64.0.1/sub",
+        ] {
+            assert!(
+                validate_sub_url(blocked, false).is_err(),
+                "expected SSRF block for {blocked}"
+            );
+        }
+        for host in [
+            "198.18.0.1",
+            "127.0.0.1",
+            "localhost",
+            "169.254.169.254",
+            "10.0.0.1",
+        ] {
+            assert!(classify_resolved_sub_ips(host, &[], false).is_err());
+        }
+    }
+
+    #[test]
+    fn external_hostname_resolving_to_fakeip_is_allowed_while_local_or_mixed_ssrf_stays_blocked() {
+        let fake_ip = IpAddr::V4(Ipv4Addr::new(198, 18, 0, 34));
+        let ok = classify_resolved_sub_ips("sub.airport.example", &[fake_ip], false).unwrap();
+        assert_eq!(ok, SubDnsOutcome::FakeIpTransparent(fake_ip));
+
+        for bad_host in ["router.local", "api.internal", "svc.localhost", "intranet"] {
+            assert!(classify_resolved_sub_ips(bad_host, &[fake_ip], false).is_err());
+        }
+        let priv_ip = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
+        assert!(
+            classify_resolved_sub_ips("sub.airport.example", &[fake_ip, priv_ip], false).is_err()
+        );
+    }
 }
