@@ -18,9 +18,11 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
+    let short: String = tag.chars().take(6).collect();
     let dir = std::env::temp_dir().join(format!(
-        "flx-w22-daemon-{tag}-{}-{nanos}",
-        std::process::id()
+        "f22-{short}-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff
     ));
     fs::create_dir_all(&dir).unwrap();
     dir

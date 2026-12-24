@@ -31,7 +31,12 @@ fn unique_temp_dir(label: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("flx-w35-{label}-{}-{nanos}", std::process::id()));
+    let short: String = label.chars().take(4).collect();
+    let dir = std::env::temp_dir().join(format!(
+        "f35-{short}-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff
+    ));
     fs::create_dir_all(&dir).unwrap();
     #[cfg(unix)]
     {

@@ -1,10 +1,4 @@
-//! Wave 33 Zero-Mock Verification:
-//! 1. Authoritative `contracts/feedback-contract-vectors.json` byte-for-byte contract parity
-//!    (3-route submission payloads, redaction before/after, UTF-8 CJK no-panic, and live UDS
-//!    negative controls for `user_consented=false`, `Actor::Ai`, untrusted taint, and overrides).
-//! 2. `flx-link-core` L1 zero-UI reuse boundary (runtime `0600` UDS discovery, health probe,
-//!    typed `sovereign.*` / `circle.*` / `transfer.*` calls, offline fallback, and compile-time
-//!    `flx_mesh::link_core` primitives).
+//! Wave 33 zero-mock verification: feedback contract vector parity and `flx-link-core` L1 UDS reuse.
 
 use std::fs;
 use std::path::PathBuf;
@@ -34,14 +28,18 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 fn unique_temp_dir(label: &str) -> PathBuf {
-    let nanos = SystemTime::now()
+    let n = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let dir =
-        std::env::temp_dir().join(format!("flx-wave33-{label}-{}-{nanos}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
-    dir
+        .unwrap_or_default()
+        .as_nanos()
+        & 0xffff_ffff;
+    let p = std::env::temp_dir().join(format!(
+        "f33-{}-{:x}-{n:x}",
+        &label[..label.len().min(5)],
+        std::process::id()
+    ));
+    fs::create_dir_all(&p).unwrap();
+    p
 }
 
 fn load_feedback_vectors() -> Value {

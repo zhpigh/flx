@@ -25,9 +25,11 @@ fn unique_sec_dir(label: &str) -> std::path::PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
+    let short: String = label.chars().take(6).collect();
     let dir = std::env::temp_dir().join(format!(
-        "flx-w30a-dsec-{label}-{}-{nanos}",
-        std::process::id()
+        "f30s-{short}-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff
     ));
     fs::create_dir_all(&dir).unwrap();
     dir

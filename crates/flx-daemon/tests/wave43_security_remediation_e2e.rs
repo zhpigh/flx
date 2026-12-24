@@ -45,13 +45,15 @@ async fn spawn_mutable_http(initial: String) -> (SocketAddr, Arc<Mutex<String>>)
 }
 
 async fn spawn_daemon(tag: &str) -> (PathBuf, DaemonHandle, DaemonClient) {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let short: String = tag.chars().take(6).collect();
     let dir = std::env::temp_dir().join(format!(
-        "flx-w43-{tag}-{}-{}",
+        "f43-{short}-{:x}-{:x}",
         std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
+        nanos & 0xffff_ffff
     ));
     std::fs::create_dir_all(&dir).unwrap();
     let sock = dir.join("flx.sock");
