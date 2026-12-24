@@ -8,108 +8,102 @@ namespace Flx.Windows.Shell
 {
     public sealed record FlxThemePalette(
         string ThemeId,
+        bool IsDark,
+        string BgOuter,
         string BgCanvas,
         string BgSidebar,
+        string BgSidebarActive,
         string BgSubtle,
+        string BgExpand,
         string BgElevated,
         string BgRaised,
+        string BgInput,
+        string BgTrack,
+        string BgSegActive,
+        string BorderHairline,
+        string BorderStrong,
         string TextPrimary,
         string TextSecondary,
+        string TextMuted,
         string Accent,
+        string AccentContrast,
         string StatusSuccess,
         string StatusDanger,
-        string StatusAmber
+        string StatusAmber,
+        double HairlinePx,
+        bool ZeroShadows
     );
 
     /// <summary>
-    /// Six canonical theme palettes aligned byte-for-byte with `design/tokens/tokens.json`
-    /// plus synchronous `WebView2.DefaultBackgroundColor` zero-FOUC resolver.
+    /// V1 pure-neutral R===G===B mirrored dual-theme (`system | light | dark`) aligned
+    /// byte-for-byte with `design/tokens/tokens.json` plus synchronous zero-FOUC background resolver.
     /// </summary>
     public static class FlxThemeTokens
     {
+        public const double RetinaHairlinePx = 0.5;
+        public const bool ZeroCardShadows = true;
+
         public static readonly IReadOnlyList<string> ThemeIds = new[]
         {
             "system",
             "light",
-            "dark",
-            "midnight",
-            "warm-paper",
-            "high-contrast"
+            "dark"
         };
 
         public static readonly FlxThemePalette Light = new(
             ThemeId: "light",
-            BgCanvas: "#FFFFFF",
-            BgSidebar: "#F7F8FA",
-            BgSubtle: "#F2F3F5",
+            IsDark: false,
+            BgOuter: "#E2E2E2",
+            BgCanvas: "#ECECEC",
+            BgSidebar: "#F8F8F8",
+            BgSidebarActive: "#E9E9E9",
+            BgSubtle: "#F5F5F5",
+            BgExpand: "#F5F5F5",
             BgElevated: "#FFFFFF",
-            BgRaised: "#ECEEF2",
-            TextPrimary: "#111316",
-            TextSecondary: "#4B515E",
-            Accent: "#2F6FEB",
-            StatusSuccess: "#15803D",
-            StatusDanger: "#C93137",
-            StatusAmber: "#B45309"
+            BgRaised: "#E9E9E9",
+            BgInput: "rgba(0, 0, 0, 0.045)",
+            BgTrack: "rgba(0, 0, 0, 0.08)",
+            BgSegActive: "#FFFFFF",
+            BorderHairline: "rgba(0, 0, 0, 0.145)",
+            BorderStrong: "rgba(0, 0, 0, 0.24)",
+            TextPrimary: "#111111",
+            TextSecondary: "#474747",
+            TextMuted: "#666666",
+            Accent: "#111111",
+            AccentContrast: "#FFFFFF",
+            StatusSuccess: "#157A4B",
+            StatusDanger: "#C92A2A",
+            StatusAmber: "#A85400",
+            HairlinePx: RetinaHairlinePx,
+            ZeroShadows: ZeroCardShadows
         );
 
         public static readonly FlxThemePalette Dark = new(
             ThemeId: "dark",
-            BgCanvas: "#111316",
-            BgSidebar: "#16181D",
-            BgSubtle: "#1C1F26",
-            BgElevated: "#1C1F26",
-            BgRaised: "#272B35",
-            TextPrimary: "#F2F4F8",
-            TextSecondary: "#9FA7B5",
-            Accent: "#58A6FF",
-            StatusSuccess: "#3FB950",
-            StatusDanger: "#F87171",
-            StatusAmber: "#F59E0B"
-        );
-
-        public static readonly FlxThemePalette Midnight = new(
-            ThemeId: "midnight",
-            BgCanvas: "#000000",
-            BgSidebar: "#090B0E",
-            BgSubtle: "#12151B",
-            BgElevated: "#141820",
-            BgRaised: "#1E2430",
-            TextPrimary: "#F2F4F8",
-            TextSecondary: "#8C93A1",
-            Accent: "#58A6FF",
-            StatusSuccess: "#3FB950",
-            StatusDanger: "#E5484D",
-            StatusAmber: "#F59E0B"
-        );
-
-        public static readonly FlxThemePalette WarmPaper = new(
-            ThemeId: "warm-paper",
-            BgCanvas: "#FAF7F2",
-            BgSidebar: "#F3EFE6",
-            BgSubtle: "#ECE6DA",
-            BgElevated: "#FFFFFF",
-            BgRaised: "#E5DEC9",
-            TextPrimary: "#1E1B18",
-            TextSecondary: "#625B53",
-            Accent: "#2F6FEB",
-            StatusSuccess: "#15803D",
-            StatusDanger: "#E5484D",
-            StatusAmber: "#D97706"
-        );
-
-        public static readonly FlxThemePalette HighContrast = new(
-            ThemeId: "high-contrast",
-            BgCanvas: "#000000",
-            BgSidebar: "#0A0A0A",
-            BgSubtle: "#141414",
-            BgElevated: "#1A1A1A",
-            BgRaised: "#262626",
-            TextPrimary: "#FFFFFF",
-            TextSecondary: "#E5E7EB",
-            Accent: "#79B8FF",
-            StatusSuccess: "#56D364",
-            StatusDanger: "#FF6B6B",
-            StatusAmber: "#FFB84D"
+            IsDark: true,
+            BgOuter: "#080808",
+            BgCanvas: "#0A0A0A",
+            BgSidebar: "#131313",
+            BgSidebarActive: "#222222",
+            BgSubtle: "#111111",
+            BgExpand: "#111111",
+            BgElevated: "#171717",
+            BgRaised: "#222222",
+            BgInput: "#121212",
+            BgTrack: "#131313",
+            BgSegActive: "#2C2C2C",
+            BorderHairline: "rgba(255, 255, 255, 0.15)",
+            BorderStrong: "rgba(255, 255, 255, 0.25)",
+            TextPrimary: "#F5F5F5",
+            TextSecondary: "#B2B2B2",
+            TextMuted: "#8C8C8C",
+            Accent: "#F5F5F5",
+            AccentContrast: "#0B0B0B",
+            StatusSuccess: "#3DD68C",
+            StatusDanger: "#F56565",
+            StatusAmber: "#F5B82E",
+            HairlinePx: RetinaHairlinePx,
+            ZeroShadows: ZeroCardShadows
         );
 
         public static FlxThemePalette Resolve(string themePreference, bool systemIsDark) =>
@@ -117,16 +111,9 @@ namespace Flx.Windows.Shell
             {
                 "light" => Light,
                 "dark" => Dark,
-                "midnight" => Midnight,
-                "warm-paper" => WarmPaper,
-                "high-contrast" => HighContrast,
                 _ => systemIsDark ? Dark : Light
             };
 
-        /// <summary>
-        /// Converts resolved canvas hex to `System.Drawing.Color` for
-        /// `ICoreWebView2Controller2.DefaultBackgroundColor` before first paint (0ms FOUC).
-        /// </summary>
         public static Color ResolveWebViewDefaultBackground(string themePreference, bool systemIsDark)
         {
             FlxThemePalette palette = Resolve(themePreference, systemIsDark);

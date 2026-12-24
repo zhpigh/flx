@@ -8,17 +8,43 @@ const FAKE_IP_GATEWAY = '198.18.0.1'; // +1
 const FAKE_IP_DNS = '198.18.0.2';     // +2
 const DEFAULT_MTU = 1400;
 
+interface V1TunnelBootstrapConfig {
+  routing_mode: string;
+  shields_up: boolean;
+  allow_exit_node: boolean;
+  subnet_routes: string[];
+  open_access_http_enabled: boolean;
+  open_access_http_port: number;
+  sub_fetch_via: string;
+}
+
 /**
- * HarmonyOS NEXT / PC / TV `VpnExtensionAbility`.
- * Creates the OS TUN descriptor via `@kit.NetworkKit` and hands the fd to the
- * shared Rust OHOS N-API library (`libflx_ohos_napi.so` -> `flx_core.h`).
+ * HarmonyOS NEXT Phone / Tablet / 2in1 PC `VpnExtensionAbility`.
+ * Creates the OS TUN descriptor via `@kit.NetworkKit`, wires V1 mesh stealth/exit/subnet
+ * & HTTP Open Access parameters, and hands the fd to `libflx_ohos_napi.so` (`flx_core.h`).
  */
 export default class FlxVpnExtensionAbility extends VpnExtensionAbility {
   private vpnConnection: vpnExtension.VpnConnection | null = null;
   private engineHandle: bigint = 0n;
 
+  private buildNormalizedConfigJson(rawConfigJson?: string): string {
+    if (rawConfigJson && rawConfigJson.trim().length > 2) {
+      return rawConfigJson;
+    }
+    const defaults: V1TunnelBootstrapConfig = {
+      routing_mode: 'rule',
+      shields_up: false,
+      allow_exit_node: false,
+      subnet_routes: [],
+      open_access_http_enabled: false,
+      open_access_http_port: 7891,
+      sub_fetch_via: 'auto'
+    };
+    return JSON.stringify(defaults);
+  }
+
   async onCreate(want: Want): Promise<void> {
-    const configJson = (want.parameters?.['flxConfigJson'] as string | undefined) ?? '{}';
+    const configJson = this.buildNormalizedConfigJson(want.parameters?.['flxConfigJson'] as string | undefined);
     const connection = vpnExtension.createVpnConnection(this.context);
     this.vpnConnection = connection;
 

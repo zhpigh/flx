@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Flx.Windows.Shell
+{
+    /// <summary>
+    /// V1 JSON-RPC 2.0 methods for Windows Shell:
+    /// `ruleset.*`, `rules.geosite_update`, `sub.{fetch,refresh}` (`fetch_via` + `user_agent`),
+    /// `mesh.{device_update,subnet_*,relay_*}`, `backup.{export,import}`, `config.reset`,
+    /// `open_access.{status,set,acl_set}`, and desktop takeover (`sysproxy` | `tun`).
+    /// </summary>
+    public sealed partial class FlxWindowsRpcClient
+    {
+        private static Dictionary<string, object?> V1Human(Dictionary<string, object?>? extra = null)
+        {
+            var dict = new Dictionary<string, object?>
+            {
+                ["actor_kind"] = "human",
+                ["actor_id"] = "windows-shell",
+                ["trust"] = "trusted_user"
+            };
+            if (extra != null)
+            {
+                foreach (var kv in extra) dict[kv.Key] = kv.Value;
+            }
+            return dict;
+        }
+
+        public Task<string> ListRuleSetsAsync(string? locale = null, CancellationToken ct = default) =>
+            CallAsync("ruleset.list", V1Human(), locale, ct);
+
+        public Task<string> UpsertRuleSetAsync(FlxRemoteRuleSetRecord rs, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("ruleset.upsert", V1Human(new Dictionary<string, object?>
+            {
+                ["id"] = rs.Id,
+                ["name"] = rs.Name,
+                ["url"] = rs.Url,
+                ["format"] = rs.Format,
+                ["outbound"] = rs.Outbound,
+                ["update_interval_hours"] = rs.UpdateIntervalHours
+            }), locale, ct);
+
+        public Task<string> RemoveRuleSetAsync(string id, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("ruleset.remove", V1Human(new Dictionary<string, object?> { ["id"] = id }), locale, ct);
+
+        public Task<string> RefreshRuleSetAsync(string? id = null, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("ruleset.refresh", V1Human(id == null ? null : new Dictionary<string, object?> { ["id"] = id }), locale, ct);
+
+        public Task<string> UpdateGeoSiteAsync(string sourceUrl, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("rules.geosite_update", V1Human(new Dictionary<string, object?> { ["source_url"] = sourceUrl }), locale, ct);
+
+        public Task<string> FetchSubscriptionAsync(
+            string url,
+            string name,
+            FlxSubFetchOptions options,
+            string? locale = null,
+            CancellationToken ct = default
+        ) => CallAsync("sub.fetch", V1Human(new Dictionary<string, object?>
+        {
+            ["url"] = url,
+            ["name"] = name,
+            ["fetch_via"] = options.FetchVia,
+            ["user_agent"] = options.UserAgent
+        }), locale, ct);
+
+        public Task<string> RefreshSubscriptionAsync(
+            string subId,
+            FlxSubFetchOptions options,
+            string? locale = null,
+            CancellationToken ct = default
+        ) => CallAsync("sub.refresh", V1Human(new Dictionary<string, object?>
+        {
+            ["id"] = subId,
+            ["fetch_via"] = options.FetchVia,
+            ["user_agent"] = options.UserAgent
+        }), locale, ct);
+
+        public Task<string> UpdateMeshSelfDeviceAsync(FlxMeshSelfDeviceState state, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.device_update", V1Human(new Dictionary<string, object?>
+            {
+                ["name"] = state.DeviceName,
+                ["shields_up"] = state.ShieldsUp,
+                ["allow_exit_node"] = state.AllowExitNode,
+                ["subnet_routes"] = state.SubnetSharingEnabled ? state.SubnetRoutes : new string[0],
+                ["circles"] = state.CircleIds,
+                ["lan_ips"] = state.LanIps
+            }), locale, ct);
+
+        public Task<string> ListMeshSubnetsAsync(string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.subnet_list", V1Human(), locale, ct);
+
+        public Task<string> SetMeshSubnetsAsync(IReadOnlyList<string> routes, bool enabled, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.subnet_set", V1Human(new Dictionary<string, object?>
+            {
+                ["routes"] = routes,
+                ["enabled"] = enabled
+            }), locale, ct);
+
+        public Task<string> ListMeshRelaysAsync(string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.relay_list", V1Human(), locale, ct);
+
+        public Task<string> SetMeshRelayAsync(string relayUrl, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.relay_set", V1Human(new Dictionary<string, object?> { ["relay_url"] = relayUrl }), locale, ct);
+
+        public Task<string> ExportBackupAsync(string passphrase, string outputPath, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("backup.export", V1Human(new Dictionary<string, object?>
+            {
+                ["passphrase"] = passphrase,
+                ["output_path"] = outputPath,
+                ["format"] = "flxbackup"
+            }), locale, ct);
+
+        public Task<string> ImportBackupAsync(string passphrase, string inputPath, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("backup.import", V1Human(new Dictionary<string, object?>
+            {
+                ["passphrase"] = passphrase,
+                ["input_path"] = inputPath
+            }), locale, ct);
+
+        public Task<string> ResetConfigPreferencesAsync(string? locale = null, CancellationToken ct = default) =>
+            CallAsync("config.reset", V1Human(), locale, ct);
+
+        public Task<string> GetOpenAccessStatusAsync(string? locale = null, CancellationToken ct = default) =>
+            CallAsync("open_access.status", V1Human(), locale, ct);
+
+        public Task<string> SetOpenAccessAsync(FlxOpenAccessDesktopState cfg, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("open_access.set", V1Human(new Dictionary<string, object?>
+            {
+                ["stdio_enabled"] = cfg.StdioEnabled,
+                ["http_enabled"] = cfg.HttpEnabled,
+                ["http_port"] = cfg.HttpPort,
+                ["timeout_sec"] = cfg.TimeoutSec,
+                ["http_lan_circles"] = cfg.HttpLanCircles
+            }), locale, ct);
+    }
+}

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Lightweight native Linux GTK4 panel & headless UDS RPC client for flx (Wave 18B).
+"""Lightweight native Linux GTK4 panel & headless UDS RPC client for flx V1.
 
 - Connects to the 0600/0700 Unix Domain Socket (`/run/flx/flx.sock`).
-- Implements all 6 canonical themes (`system`, `light`, `dark`, `midnight`,
-  `warm-paper`, `high-contrast`) aligned byte-for-byte with `design/tokens/tokens.json`.
-- Pure 2-mode foreground switch (`rule` | `global`), pinned `Auto Select (Fastest)`,
-  decoupled sort & filter, hover `...` + right-click context menu (zero bare trash icons),
-  4-layer rules + `rules.test`, permanent pairing + hidden relay + 3-state device lifecycle,
-  subscription sovereignty (`nodes_only` / `full` / `reject`), and `ufw`/`firewalld`/`pf` guide.
+- Implements V1 pure-neutral R===G===B mirrored dual-theme (`system`, `light`, `dark`)
+  aligned byte-for-byte with `design/tokens/tokens.json` (zero shadows, 0.5px Retina hairline).
+- Full-bleed 3-nav desktop sidebar (`home | proxy | mesh` + footer `feedback | settings`),
+  pushed 6-tab Settings (`general | open_access | permissions | logs | advanced | about`),
+  Home 4-column 3-line summary, Desktop `System Proxy | Virtual NIC (/dev/net/tun)` toggle,
+  Zero-Tab Feedback modal, `.flxbackup`, Rule DB / Remote Rule-Sets, Mesh Stealth/Exit/Subnet,
+  and StatusNotifierItem tray menu. V1 scope hides built-in AI and Live Connections.
 """
 
 from __future__ import annotations
@@ -21,6 +22,15 @@ import time
 from typing import Any, Dict, List
 
 from flx_rpc_client import FlxLinuxRpcClient
+from flx_v1_models import (
+    DESKTOP_FOOTER_NAV,
+    DESKTOP_PRIMARY_NAV,
+    LINUX_SYSTEM_PERMISSIONS,
+    V1_RELEASE_SCOPE,
+    V1_SETTINGS_TABS,
+    build_home_summary_cells,
+    build_tray_menu_model,
+)
 from flx_wave18_models import (
     AUTO_FASTEST_OUTBOUND,
     LinuxFirewallGuide,
@@ -38,7 +48,7 @@ from flx_wave3031_models import (
 )
 from flx_wave86_l1_models import L1Summary, format_latency_ms
 
-THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
+THEME_IDS = ("system", "light", "dark")
 BRAND_ICON_NAME = "dev.flx.linux.panel"
 SYMBOLIC_ICON_NAME = "flx-symbolic"
 YOUKUN_MOTION_DURATION_MS = 420
@@ -46,19 +56,14 @@ YOUKUN_MOTION_THROTTLE_S = 1.2
 
 
 class YoukunLinuxMotionController:
-    """SSOT §5 420ms Youkun click micro-motion for KDE Wayland (xdg-toplevel-icon-v1),
-    X11 (_NET_WM_ICON), StatusNotifierItem tray, and GNOME Wayland topbar fallback."""
+    """SSOT 420ms Youkun click micro-motion for Wayland/X11/StatusNotifierItem tray."""
 
     def __init__(self) -> None:
         self._last_trigger_monotonic = -YOUKUN_MOTION_THROTTLE_S
 
     @staticmethod
     def is_reduce_motion_enabled() -> bool:
-        if os.environ.get("FLX_REDUCE_MOTION") == "1":
-            return True
-        if os.environ.get("GTK_ENABLE_ANIMATIONS") == "0":
-            return True
-        return False
+        return os.environ.get("FLX_REDUCE_MOTION") == "1" or os.environ.get("GTK_ENABLE_ANIMATIONS") == "0"
 
     def try_trigger(self, now: float | None = None) -> bool:
         if self.is_reduce_motion_enabled():
@@ -69,76 +74,53 @@ class YoukunLinuxMotionController:
         self._last_trigger_monotonic = ts
         return True
 
+
 PALETTES: Dict[str, Dict[str, str]] = {
     "light": {
-        "bgCanvas": "#FFFFFF",
-        "bgSidebar": "#F7F8FA",
-        "bgSubtle": "#F2F3F5",
+        "bgOuter": "#E2E2E2",
+        "bgCanvas": "#ECECEC",
+        "bgSidebar": "#F8F8F8",
+        "bgSidebarActive": "#E9E9E9",
+        "bgSubtle": "#F5F5F5",
+        "bgExpand": "#F5F5F5",
         "bgElevated": "#FFFFFF",
-        "bgRaised": "#ECEEF2",
-        "textPrimary": "#111316",
-        "textSecondary": "#4B515E",
-        "accent": "#2F6FEB",
+        "bgRaised": "#E9E9E9",
+        "bgInput": "rgba(0, 0, 0, 0.045)",
+        "bgTrack": "rgba(0, 0, 0, 0.08)",
+        "bgSegActive": "#FFFFFF",
+        "borderHairline": "rgba(0, 0, 0, 0.145)",
+        "borderStrong": "rgba(0, 0, 0, 0.24)",
+        "textPrimary": "#111111",
+        "textSecondary": "#474747",
+        "textMuted": "#666666",
+        "accent": "#111111",
         "accentContrast": "#FFFFFF",
-        "statusSuccess": "#15803D",
-        "statusDanger": "#C93137",
-        "statusAmber": "#B45309",
+        "statusSuccess": "#157A4B",
+        "statusDanger": "#C92A2A",
+        "statusAmber": "#A85400",
     },
     "dark": {
-        "bgCanvas": "#111316",
-        "bgSidebar": "#16181D",
-        "bgSubtle": "#1C1F26",
-        "bgElevated": "#1C1F26",
-        "bgRaised": "#272B35",
-        "textPrimary": "#F2F4F8",
-        "textSecondary": "#9FA7B5",
-        "accent": "#58A6FF",
-        "accentContrast": "#0C1118",
-        "statusSuccess": "#3FB950",
-        "statusDanger": "#F87171",
-        "statusAmber": "#F59E0B",
-    },
-    "midnight": {
-        "bgCanvas": "#000000",
-        "bgSidebar": "#090B0E",
-        "bgSubtle": "#12151B",
-        "bgElevated": "#141820",
-        "bgRaised": "#1E2430",
-        "textPrimary": "#F2F4F8",
-        "textSecondary": "#8C93A1",
-        "accent": "#58A6FF",
-        "accentContrast": "#0C1118",
-        "statusSuccess": "#3FB950",
-        "statusDanger": "#E5484D",
-        "statusAmber": "#F59E0B",
-    },
-    "warm-paper": {
-        "bgCanvas": "#FAF7F2",
-        "bgSidebar": "#F3EFE6",
-        "bgSubtle": "#ECE6DA",
-        "bgElevated": "#FFFFFF",
-        "bgRaised": "#E5DEC9",
-        "textPrimary": "#1E1B18",
-        "textSecondary": "#625B53",
-        "accent": "#2F6FEB",
-        "accentContrast": "#FFFFFF",
-        "statusSuccess": "#15803D",
-        "statusDanger": "#E5484D",
-        "statusAmber": "#D97706",
-    },
-    "high-contrast": {
-        "bgCanvas": "#000000",
-        "bgSidebar": "#0A0A0A",
-        "bgSubtle": "#141414",
-        "bgElevated": "#1A1A1A",
-        "bgRaised": "#262626",
-        "textPrimary": "#FFFFFF",
-        "textSecondary": "#E5E7EB",
-        "accent": "#79B8FF",
-        "accentContrast": "#000000",
-        "statusSuccess": "#56D364",
-        "statusDanger": "#FF6B6B",
-        "statusAmber": "#FFB84D",
+        "bgOuter": "#080808",
+        "bgCanvas": "#0A0A0A",
+        "bgSidebar": "#131313",
+        "bgSidebarActive": "#222222",
+        "bgSubtle": "#111111",
+        "bgExpand": "#111111",
+        "bgElevated": "#171717",
+        "bgRaised": "#222222",
+        "bgInput": "#121212",
+        "bgTrack": "#131313",
+        "bgSegActive": "#2C2C2C",
+        "borderHairline": "rgba(255, 255, 255, 0.15)",
+        "borderStrong": "rgba(255, 255, 255, 0.25)",
+        "textPrimary": "#F5F5F5",
+        "textSecondary": "#B2B2B2",
+        "textMuted": "#8C8C8C",
+        "accent": "#F5F5F5",
+        "accentContrast": "#0B0B0B",
+        "statusSuccess": "#3DD68C",
+        "statusDanger": "#F56565",
+        "statusAmber": "#F5B82E",
     },
 }
 
@@ -152,13 +134,21 @@ def resolve_palette(theme_id: str, system_dark: bool = True) -> Dict[str, str]:
 def build_gtk_css(theme_id: str, system_dark: bool = True) -> str:
     p = resolve_palette(theme_id, system_dark=system_dark)
     return (
-        f"window {{ background-color: {p['bgCanvas']}; color: {p['textPrimary']}; }}\n"
-        f".flx-cta {{ background-color: {p['accent']}; color: {p['accentContrast']}; "
-        f"border-radius: 10px; font-weight: 600; padding: 12px 18px; }}\n"
-        f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; "
-        f"border-radius: 8px; padding: 6px 10px; }}\n"
+        f"window {{ background-color: {p['bgCanvas']}; color: {p['textPrimary']}; box-shadow: none; }}\n"
+        f".flx-sidebar {{ background-color: {p['bgSidebar']}; border-right: 0.5px solid {p['borderHairline']}; }}\n"
+        f".flx-nav-item {{ background: transparent; color: {p['textSecondary']}; border-radius: 7px; padding: 6px 10px; box-shadow: none; }}\n"
+        f".flx-nav-active {{ background-color: {p['bgSidebarActive']}; color: {p['textPrimary']}; font-weight: 500; }}\n"
+        f".flx-card {{ background-color: {p['bgElevated']}; border: 0.5px solid {p['borderHairline']}; border-radius: 10px; box-shadow: none; }}\n"
+        f".flx-expand {{ background-color: {p['bgExpand']}; border: 0.5px solid {p['borderHairline']}; border-radius: 8px; }}\n"
+        f".flx-input {{ background-color: {p['bgInput']}; border: 0.5px solid {p['borderHairline']}; color: {p['textPrimary']}; border-radius: 7px; }}\n"
+        f".flx-track {{ background-color: {p['bgTrack']}; border-radius: 8px; padding: 3px; }}\n"
+        f".flx-seg-active {{ background-color: {p['bgSegActive']}; color: {p['textPrimary']}; border-radius: 6px; font-weight: 500; }}\n"
+        f".flx-cta {{ background-color: {p['accent']}; color: {p['accentContrast']}; border-radius: 8px; font-weight: 600; padding: 8px 14px; box-shadow: none; }}\n"
+        f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; border-radius: 8px; padding: 6px 10px; }}\n"
         f".flx-active {{ background-color: {p['bgRaised']}; color: {p['textPrimary']}; }}\n"
         f".flx-amber {{ color: {p['statusAmber']}; font-weight: 600; }}\n"
+        f".flx-success {{ color: {p['statusSuccess']}; }}\n"
+        f".flx-danger {{ color: {p['statusDanger']}; }}\n"
         "@keyframes flxSurge { 0% { transform: scale(1); } 38% { transform: translate(1px,-1px) rotate(-3.5deg) scale(1.028); } 100% { transform: scale(1); } }\n"
         ".flx-brand-playing { animation: flxSurge 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }\n"
     )
@@ -212,6 +202,7 @@ def build_feedback_panel_model(locale: str, preview: FeedbackPreview | None, use
     return {
         "title": copy["feedback_title"],
         "subtitle": copy["feedback_subtitle"],
+        "zero_tab_modal": True,
         "schema_version": FEEDBACK_SCHEMA_VERSION,
         "has_verified_preview": verified,
         "user_consented": bool(user_consented),
@@ -232,6 +223,33 @@ def build_l1_summary_panel_model(summary: L1Summary | None, sample_rtt_ms: int |
         "utun_roam_target_ms": summary.utun_self_heal.roam_target_ms if summary else None,
         "nat_zero_sec_p2p": bool(summary and summary.nat_traversal.relay_zero_sec_p2p_upgrade),
         "latency_label": format_latency_ms(sample_rtt_ms),
+    }
+
+
+def build_desktop_shell_model(
+    active_nav: str = "home",
+    settings_open: bool = False,
+    settings_tab: str = "general",
+    proxy_enabled: bool = False,
+    routing_mode: str = "rule",
+    virtual_nic_enabled: bool = True,
+) -> Dict[str, Any]:
+    """Declarative V1 GTK4 desktop shell model (3-nav sidebar + pushed 6-tab Settings + tray)."""
+    return {
+        "scope": dict(V1_RELEASE_SCOPE),
+        "primary_nav": list(DESKTOP_PRIMARY_NAV),
+        "footer_nav": list(DESKTOP_FOOTER_NAV),
+        "active_nav": active_nav,
+        "settings_open": settings_open,
+        "settings_tabs": list(V1_SETTINGS_TABS),
+        "settings_tab": settings_tab,
+        "takeover_mode": "tun" if virtual_nic_enabled else "sysproxy",
+        "home_summary": [
+            {"id": c.cell_id, "l1": c.line1_label, "l2": c.line2_value, "l3": c.line3_detail}
+            for c in build_home_summary_cells(proxy_enabled, routing_mode, AUTO_FASTEST_OUTBOUND, None, 0, 1)
+        ],
+        "permissions": list(LINUX_SYSTEM_PERMISSIONS),
+        "tray_menu": build_tray_menu_model(proxy_enabled, routing_mode, virtual_nic_enabled, AUTO_FASTEST_OUTBOUND),
     }
 
 
@@ -257,64 +275,59 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
 
         win = Gtk.ApplicationWindow(application=application, title="flx")
         win.set_icon_name(BRAND_ICON_NAME)
-        win.set_default_size(460, 560)
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        root.set_margin_top(20)
-        root.set_margin_bottom(20)
-        root.set_margin_start(20)
-        root.set_margin_end(20)
+        win.set_default_size(860, 600)
 
-        headline = Gtk.Label(label=f"Auto Select (Fastest) · {AUTO_FASTEST_OUTBOUND}")
-        headline.set_xalign(0.0)
-        root.append(headline)
+        shell = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        sidebar.add_css_class("flx-sidebar")
+        sidebar.set_size_request(156, -1)
+        sidebar.set_margin_top(10)
+        sidebar.set_margin_bottom(10)
+        sidebar.set_margin_start(8)
+        sidebar.set_margin_end(8)
 
-        # Pure 2-mode segmented toggle: Rule | Global
-        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        stack = Gtk.Stack()
+        for nav_id, label in (("home", "Home"), ("proxy", "Proxy"), ("mesh", "Mesh")):
+            btn = Gtk.Button(label=label)
+            btn.add_css_class("flx-nav-item")
+            btn.connect("clicked", lambda _b, n=nav_id: stack.set_visible_child_name(n))
+            sidebar.append(btn)
+
+        spacer = Gtk.Box()
+        spacer.set_vexpand(True)
+        sidebar.append(spacer)
+
+        for foot_id, label in (("feedback", "Feedback"), ("settings", "Settings")):
+            btn = Gtk.Button(label=label)
+            btn.add_css_class("flx-nav-item")
+            btn.connect("clicked", lambda _b, n=foot_id: stack.set_visible_child_name(n))
+            sidebar.append(btn)
+
+        home_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        home_box.set_margin_top(18)
+        home_box.set_margin_bottom(18)
+        home_box.set_margin_start(22)
+        home_box.set_margin_end(22)
+        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        mode_row.add_css_class("flx-track")
         for m in UI_ROUTING_MODES:
-            btn = Gtk.Button(label="Rule" if m == "rule" else "Global")
-            btn.add_css_class("flx-pill")
-            btn.connect("clicked", lambda _b, mode_val=m: rpc.set_routing_mode(mode_val, locale=locale))
-            mode_row.append(btn)
-        root.append(mode_row)
+            b = Gtk.Button(label="Rule" if m == "rule" else "Global")
+            b.connect("clicked", lambda _b, mv=m: rpc.set_routing_mode(mv, locale=locale))
+            mode_row.append(b)
+        home_box.append(mode_row)
+        takeover_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        takeover_row.append(Gtk.Button(label="System Proxy"))
+        takeover_row.append(Gtk.Button(label="Virtual NIC (/dev/net/tun)"))
+        home_box.append(takeover_row)
+        stack.add_named(home_box, "home")
+        stack.add_named(Gtk.Label(label="Proxy · Nodes, Subs & Rules (Rule DB / Remote Rule-Sets)"), "proxy")
+        stack.add_named(Gtk.Label(label="Mesh · Private Circles, Stealth Mode, Exit Node & Local Subnets"), "mesh")
+        stack.add_named(Gtk.Label(label="Feedback · Zero-Tab Modal (Diagnostics Preview & Redaction)"), "feedback")
+        stack.add_named(Gtk.Label(label="Settings · General / Open Access / Permissions / Logs / Advanced / About"), "settings")
 
-        auto_btn = Gtk.Button(label="Use Auto Select (Fastest)")
-        auto_btn.add_css_class("flx-cta")
-        auto_btn.connect("clicked", lambda _b: rpc.select_auto_fastest(locale=locale))
-        root.append(auto_btn)
-
-        # Permanent pairing & firewall retest controls (relay URL hidden behind Advanced)
-        pair_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        pair_btn = Gtk.Button(label="Show Permanent Pair Code")
-        pair_btn.connect("clicked", lambda _b: rpc.create_permanent_pair(locale=locale))
-        regen_btn = Gtk.Button(label="Regenerate Code")
-        regen_btn.connect("clicked", lambda _b: rpc.regenerate_pair(locale=locale))
-        pair_row.append(pair_btn)
-        pair_row.append(regen_btn)
-        root.append(pair_row)
-
-        fw_btn = Gtk.Button(label="Firewall Guide & Retest")
-        fw_btn.connect("clicked", lambda _b: rpc.run_firewall_retest(locale=locale))
-        root.append(fw_btn)
-
-        w31_copy = resolve_wave3031_copy(locale)
-        w31_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        grp_btn = Gtk.Button(label=w31_copy["groups_title"])
-        grp_btn.connect("clicked", lambda _b: rpc.group_list(locale=locale))
-        fb_btn = Gtk.Button(label=w31_copy["feedback_title"])
-        fb_btn.connect("clicked", lambda _b: rpc.feedback_crash_pending(locale=locale))
-        w31_row.append(grp_btn)
-        w31_row.append(fb_btn)
-        root.append(w31_row)
-
-        preempt = Gtk.Button(label="Preempt & Rollback AI Leases")
-        preempt.add_css_class("flx-amber")
-        preempt.connect(
-            "clicked",
-            lambda _b: rpc.call("human.preempt", {"actor_id": "linux-gtk4", "reason": "gtk4 panel preempt"}, locale=locale),
-        )
-        root.append(preempt)
-
-        win.set_child(root)
+        shell.append(sidebar)
+        shell.append(stack)
+        win.set_child(shell)
         win.present()
 
     app.connect("activate", on_activate)

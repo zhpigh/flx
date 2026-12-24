@@ -12,19 +12,31 @@ import android.view.Window;
 import android.view.WindowInsetsController;
 
 /**
- * Strategy B monochrome minimalist palette with pure porcelain white / matte obsidian dark canvas.
- * Supports all 6 canonical theme IDs (`system`, `light`, `dark`, `midnight`, `warm-paper`, `high-contrast`).
+ * Unified V1 pure-neutral R===G===B mirrored dual-theme palette (`system | light | dark`)
+ * aligned byte-for-byte with `design/tokens/tokens.json` and `FlxTokens.kt` (zero dual-source drift).
+ * Zero shadows; 0.5dp Retina hairline borders.
  */
 public final class FlxPalette {
+    public static final String[] THEME_IDS = {"system", "light", "dark"};
+
     public final String themeId;
     public final boolean isLightSurface;
+    public final int bgOuter;
     public final int bgCanvas;
+    public final int bgSidebar;
+    public final int bgSidebarActive;
     public final int bgCard;
     public final int bgSubtle;
+    public final int bgExpand;
     public final int bgRaised;
+    public final int bgInput;
+    public final int bgTrack;
+    public final int bgSegActive;
     public final int borderHairline;
+    public final int borderStrong;
     public final int textPrimary;
     public final int textSecondary;
+    public final int textMuted;
     public final int accent;
     public final int accentSoft;
     public final int accentContrast;
@@ -36,13 +48,22 @@ public final class FlxPalette {
     private FlxPalette(
         String themeId,
         boolean isLightSurface,
+        int bgOuter,
         int bgCanvas,
+        int bgSidebar,
+        int bgSidebarActive,
         int bgCard,
         int bgSubtle,
+        int bgExpand,
         int bgRaised,
+        int bgInput,
+        int bgTrack,
+        int bgSegActive,
         int borderHairline,
+        int borderStrong,
         int textPrimary,
         int textSecondary,
+        int textMuted,
         int accent,
         int accentSoft,
         int accentContrast,
@@ -53,13 +74,22 @@ public final class FlxPalette {
     ) {
         this.themeId = themeId;
         this.isLightSurface = isLightSurface;
+        this.bgOuter = bgOuter;
         this.bgCanvas = bgCanvas;
+        this.bgSidebar = bgSidebar;
+        this.bgSidebarActive = bgSidebarActive;
         this.bgCard = bgCard;
         this.bgSubtle = bgSubtle;
+        this.bgExpand = bgExpand;
         this.bgRaised = bgRaised;
+        this.bgInput = bgInput;
+        this.bgTrack = bgTrack;
+        this.bgSegActive = bgSegActive;
         this.borderHairline = borderHairline;
+        this.borderStrong = borderStrong;
         this.textPrimary = textPrimary;
         this.textSecondary = textSecondary;
+        this.textMuted = textMuted;
         this.accent = accent;
         this.accentSoft = accentSoft;
         this.accentContrast = accentContrast;
@@ -71,55 +101,31 @@ public final class FlxPalette {
 
     public static final FlxPalette LIGHT = new FlxPalette(
         "light", true,
-        0xFFFFFFFF, 0xFFFFFFFF, 0xFFF5F6F8, 0xFFEBEEF2, 0x1A111316,
-        0xFF111316, 0xFF5A6170,
-        0xFF141414, 0x14141414, 0xFFFFFFFF,
-        0xFF16A34A, 0x1A16A34A,
-        0xFFDC2626, 0xFFD97706
+        0xFFE2E2E2, 0xFFECECEC, 0xFFF8F8F8, 0xFFE9E9E9,
+        0xFFFFFFFF, 0xFFF5F5F5, 0xFFF5F5F5, 0xFFE9E9E9,
+        0x0B000000, 0x14000000, 0xFFFFFFFF,
+        0x25000000, 0x3D000000,
+        0xFF111111, 0xFF474747, 0xFF666666,
+        0xFF111111, 0x14000000, 0xFFFFFFFF,
+        0xFF157A4B, 0x1F157A4B,
+        0xFFC92A2A, 0xFFA85400
     );
 
     public static final FlxPalette DARK = new FlxPalette(
         "dark", false,
-        0xFF0A0A0A, 0xFF151515, 0xFF1A1A1A, 0xFF212121, 0x1EFFFFFF,
-        0xFFEFEFEF, 0xFF9E9E9E,
-        0xFFEFEFEF, 0x1FEFEFEF, 0xFF0A0A0A,
-        0xFF22C55E, 0x2222C55E,
-        0xFFF87171, 0xFFF59E0B
-    );
-
-    public static final FlxPalette MIDNIGHT = new FlxPalette(
-        "midnight", false,
-        0xFF000000, 0xFF0C0F14, 0xFF141820, 0xFF1F2530, 0x22FFFFFF,
-        0xFFF2F4F8, 0xFF8C93A1,
-        0xFFEFEFEF, 0x1FEFEFEF, 0xFF0A0A0A,
-        0xFF22C55E, 0x2222C55E,
-        0xFFE5484D, 0xFFF59E0B
-    );
-
-    public static final FlxPalette WARM_PAPER = new FlxPalette(
-        "warm-paper", true,
-        0xFFFAF7F2, 0xFFFFFFFF, 0xFFF1ECE2, 0xFFE6DFD1, 0x1F1E1B18,
-        0xFF1E1B18, 0xFF625B53,
-        0xFF141414, 0x14141414, 0xFFFFFFFF,
-        0xFF16A34A, 0x1A16A34A,
-        0xFFDC2626, 0xFFD97706
-    );
-
-    public static final FlxPalette HIGH_CONTRAST = new FlxPalette(
-        "high-contrast", false,
-        0xFF000000, 0xFF0E0E0E, 0xFF191919, 0xFF2A2A2A, 0x66FFFFFF,
-        0xFFFFFFFF, 0xFFE5E7EB,
-        0xFFFFFFFF, 0x2EFFFFFF, 0xFF000000,
-        0xFF22C55E, 0x2E22C55E,
-        0xFFFF6B6B, 0xFFFFB84D
+        0xFF080808, 0xFF0A0A0A, 0xFF131313, 0xFF222222,
+        0xFF171717, 0xFF111111, 0xFF111111, 0xFF222222,
+        0xFF121212, 0xFF131313, 0xFF2C2C2C,
+        0x26FFFFFF, 0x40FFFFFF,
+        0xFFF5F5F5, 0xFFB2B2B2, 0xFF8C8C8C,
+        0xFFF5F5F5, 0x16FFFFFF, 0xFF0B0B0B,
+        0xFF3DD68C, 0x243DD68C,
+        0xFFF56565, 0xFFF5B82E
     );
 
     public static FlxPalette resolve(String themeId, boolean systemDark) {
         if ("light".equals(themeId)) return LIGHT;
         if ("dark".equals(themeId)) return DARK;
-        if ("midnight".equals(themeId)) return MIDNIGHT;
-        if ("warm-paper".equals(themeId)) return WARM_PAPER;
-        if ("high-contrast".equals(themeId)) return HIGH_CONTRAST;
         return systemDark ? DARK : LIGHT;
     }
 

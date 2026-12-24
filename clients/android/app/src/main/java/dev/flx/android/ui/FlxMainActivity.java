@@ -23,6 +23,8 @@ import android.widget.Toast;
 import dev.flx.android.mesh.MeshLocalServer;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.model.FlxV1Models;
+import dev.flx.android.model.FlxV1Models.V1RuntimeState;
 import dev.flx.android.model.FlxWave3031Store;
 import dev.flx.android.vpn.FlxVpnService;
 import java.io.File;
@@ -31,32 +33,34 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Unified native Android Activity for flx:
- * - Zero-FOUC system bar synchronization in `onCreate`.
- * - 4-tab minimalist navigation (Home | Nodes | Mesh | Settings).
- * - Real `VpnService` authorization, SAF file picker, QR scanner intent, and `MeshLocalServer`.
+ * Unified native Android Activity for flx V1:
+ * - Pure-neutral dual-theme (`system | light | dark`) zero-FOUC system bar sync.
+ * - Responsive Tablet sidebar (`Home / Proxy / Mesh` + footer `Feedback / Settings`)
+ *   and Phone 5-tab bottom bar (`Home / Proxy / Mesh / Feedback / Settings`).
+ * - Real `VpnService`, SAF `.flxbackup` export/import, QR scanner, and `MeshLocalServer`.
  */
 public final class FlxMainActivity extends Activity {
     private static final int REQ_VPN_PREPARE = 1001;
     private static final int REQ_PICK_FILE = 1002;
     private static final int REQ_SCAN_QR = 1003;
+    private static final int REQ_SAF_EXPORT_BACKUP = 1004;
+    private static final int REQ_SAF_IMPORT_BACKUP = 1005;
 
     private FlxStateStore store;
     private MeshLocalServer localServer;
     private FlxMeshController meshController;
     private FlxWave3031Controller wave3031Controller;
+    private final V1RuntimeState v1State = new V1RuntimeState();
     private final ExecutorService io = Executors.newCachedThreadPool();
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private int currentTab = 0;
+    private int currentTab = 0; // 0=home, 1=proxy, 2=mesh, 3=feedback, 4=settings
     private String pendingSendEndpoint = "";
     private String pendingSendPin = "";
 
     private final BroadcastReceiver vpnReceiver = new BroadcastReceiver() {
         @Override
-        public void onReceive(Context context, Intent intent) {
-            renderUi();
-        }
+        public void onReceive(Context context, Intent intent) { renderUi(); }
     };
 
     @Override
@@ -116,9 +120,10 @@ public final class FlxMainActivity extends Activity {
         if (intent == null) return;
         String tab = intent.getStringExtra("tab");
         if ("home".equals(tab)) currentTab = 0;
-        else if ("nodes".equals(tab)) currentTab = 1;
+        else if ("nodes".equals(tab) || "proxy".equals(tab)) currentTab = 1;
         else if ("mesh".equals(tab)) currentTab = 2;
-        else if ("settings".equals(tab)) currentTab = 3;
+        else if ("feedback".equals(tab)) currentTab = 3;
+        else if ("settings".equals(tab)) currentTab = 4;
 
         if (intent.getBooleanExtra("start_local_server", false)) {
             meshController.startLocalPairingServer();
@@ -128,20 +133,6 @@ public final class FlxMainActivity extends Activity {
         if (autoPeer != null && !autoPeer.isEmpty()) {
             currentTab = 2;
             meshController.probeAndPair(autoPeer, autoPin == null ? "" : autoPin);
-        }
-        if (intent.getBooleanExtra("auto_recv", false) && autoPeer != null && !autoPeer.isEmpty()) {
-            currentTab = 2;
-            meshController.receiveFileFromPeer(autoPeer, autoPin == null ? "" : autoPin);
-        }
-        String probeText = intent.getStringExtra("auto_send_probe_text");
-        if (probeText != null && !probeText.isEmpty() && autoPeer != null && !autoPeer.isEmpty()) {
-            currentTab = 2;
-            String fname = intent.getStringExtra("auto_send_filename");
-            boolean fxt1 = intent.getBooleanExtra("auto_send_fxt1", false);
-            meshController.sendProbeBytesToPeer(
-                autoPeer, autoPin == null ? "" : autoPin,
-                (fname == null || fname.isEmpty()) ? "oppo-probe.txt" : fname, probeText, fxt1
-            );
         }
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
             String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
@@ -167,56 +158,95 @@ public final class FlxMainActivity extends Activity {
         return FlxPalette.resolve(store.getThemeId(), FlxPalette.isSystemDark(this));
     }
 
+    private boolean isTabletLayout() {
+        return getResources().getConfiguration().smallestScreenWidthDp >= 600;
+    }
+
     private void renderUi() {
         FlxPalette p = resolvePalette();
         FlxStrings s = FlxStrings.resolve(store.getLocaleId());
         FlxPalette.syncSystemBars(this, p);
 
+        if (isTabletLayout()) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setBackgroundColor(p.bgCanvas);
+            row.addView(FlxV1Panels.buildTabletSidebar(this, p, s, currentTab, idx -> { currentTab = idx; renderUi(); }));
+            View div = new View(this);
+            div.setBackgroundColor(p.borderHairline);
+            div.setLayoutParams(new LinearLayout.LayoutParams(1, LinearLayout.LayoutParams.MATCH_PARENT));
+            row.addView(div);
+            row.addView(buildMainPane(p, s, true));
+            setContentView(row);
+            return;
+        }
+
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackgroundColor(p.bgCanvas);
+        shell.addView(buildMainPane(p, s, false));
+        View div = new View(this);
+        div.setBackgroundColor(p.borderHairline);
+        div.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        shell.addView(div);
+        shell.addView(FlxV1Panels.buildPhoneBottomNav(this, p, s, currentTab, idx -> { currentTab = idx; renderUi(); }));
+        setContentView(shell);
+    }
+
+    private View buildMainPane(FlxPalette p, FlxStrings s, boolean tablet) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(tablet
+            ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 16), FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 12));
+        topBar.setPadding(FlxUiKit.dp(this, 18), FlxUiKit.dp(this, 14), FlxUiKit.dp(this, 18), FlxUiKit.dp(this, 10));
 
         ImageView brandIcon = new ImageView(this);
         brandIcon.setImageResource(p.isLightSurface ? dev.flx.android.R.drawable.ic_launcher_light : dev.flx.android.R.drawable.ic_launcher);
-        LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(FlxUiKit.dp(this, 24), FlxUiKit.dp(this, 24));
+        LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(FlxUiKit.dp(this, 22), FlxUiKit.dp(this, 22));
         biLp.rightMargin = FlxUiKit.dp(this, 8);
         brandIcon.setLayoutParams(biLp);
         topBar.addView(brandIcon);
 
-        TextView brand = FlxUiKit.heading(this, p, "flx", 22);
+        TextView brand = FlxUiKit.heading(this, p, "flx", 20);
         brand.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         topBar.addView(brand);
 
         boolean active = FlxVpnService.isTunnelActive();
-        TextView badge = FlxUiKit.monoBadge(
+        topBar.addView(FlxUiKit.monoBadge(
             this, p, active ? s.t("home.connected") : s.t("home.disconnected"),
             active ? p.statusSuccessSoft : p.bgSubtle, active ? p.statusSuccess : p.textSecondary
-        );
-        topBar.addView(badge);
-        shell.addView(topBar);
+        ));
+        col.addView(topBar);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout contentWrap = new LinearLayout(this);
         contentWrap.setOrientation(LinearLayout.VERTICAL);
-        contentWrap.setPadding(FlxUiKit.dp(this, 18), FlxUiKit.dp(this, 4), FlxUiKit.dp(this, 18), FlxUiKit.dp(this, 18));
+        contentWrap.setPadding(FlxUiKit.dp(this, 16), FlxUiKit.dp(this, 4), FlxUiKit.dp(this, 16), FlxUiKit.dp(this, 16));
         contentWrap.addView(buildCurrentTab(p, s));
         scroll.addView(contentWrap);
-        shell.addView(scroll);
+        col.addView(scroll);
+        return col;
+    }
 
-        View div = new View(this);
-        div.setBackgroundColor(p.borderHairline);
-        div.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, FlxUiKit.dp(this, 1))));
-        shell.addView(div);
-
-        shell.addView(buildBottomNav(p, s));
-        setContentView(shell);
+    private FlxV1Panels.V1Callbacks v1Callbacks() {
+        return new FlxV1Panels.V1Callbacks() {
+            @Override public void onExportBackupSaf() { launchSafBackupExport(); }
+            @Override public void onImportBackupSaf() { launchSafBackupImport(); }
+            @Override public void onResetPreferences() {
+                store.setRoutingMode("rule");
+                store.setThemeId("system");
+                v1State.lastBackupStatus = "Preferences reset (config.reset)";
+                renderUi();
+            }
+            @Override public void onStateChanged() { renderUi(); }
+        };
     }
 
     private View buildCurrentTab(FlxPalette p, FlxStrings s) {
@@ -246,49 +276,13 @@ public final class FlxMainActivity extends Activity {
                 @Override public void onReceiveFromPeer(String ep, String pin) { meshController.receiveFileFromPeer(ep, pin); }
             });
         }
-        return SettingsTabView.build(this, p, s, store, wave3031Controller, new SettingsTabView.Callbacks() {
+        if (currentTab == 3) {
+            return FlxV1Panels.buildZeroTabFeedbackView(this, p, v1State, v1Callbacks());
+        }
+        return SettingsTabView.build(this, p, s, store, wave3031Controller, v1State, v1Callbacks(), new SettingsTabView.Callbacks() {
             @Override public void onSelectLocale(String localeId) { store.setLocaleId(localeId); renderUi(); }
             @Override public void onSelectTheme(String themeId) { store.setThemeId(themeId); renderUi(); }
         });
-    }
-
-    private View buildBottomNav(FlxPalette p, FlxStrings s) {
-        LinearLayout nav = new LinearLayout(this);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(p.bgCard);
-        nav.setPadding(FlxUiKit.dp(this, 8), FlxUiKit.dp(this, 8), FlxUiKit.dp(this, 8), FlxUiKit.dp(this, 10));
-
-        FlxIcons.Kind[] icons = {FlxIcons.Kind.HOME, FlxIcons.Kind.NODES, FlxIcons.Kind.MESH, FlxIcons.Kind.SETTINGS};
-        String[] labels = {s.t("tab.home"), s.t("tab.nodes"), s.t("tab.mesh"), s.t("tab.settings")};
-
-        for (int i = 0; i < 4; i++) {
-            final int idx = i;
-            int color = (currentTab == i) ? p.accent : p.textSecondary;
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER);
-            item.setMinimumHeight(FlxUiKit.dp(this, 52));
-            item.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            item.setOnClickListener(v -> { currentTab = idx; renderUi(); });
-
-            ImageView iv = new ImageView(this);
-            iv.setImageDrawable(FlxIcons.create(icons[i], color, FlxUiKit.dp(this, 22)));
-            iv.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(this, 22), FlxUiKit.dp(this, 22)));
-            item.addView(iv);
-
-            TextView tv = new TextView(this);
-            tv.setText(labels[i]);
-            tv.setTextColor(color);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            tLp.topMargin = FlxUiKit.dp(this, 3);
-            tv.setLayoutParams(tLp);
-            item.addView(tv);
-            nav.addView(item);
-        }
-        return nav;
     }
 
     private void toggleVpn() {
@@ -299,11 +293,8 @@ public final class FlxMainActivity extends Activity {
             return;
         }
         Intent prep = VpnService.prepare(this);
-        if (prep != null) {
-            startActivityForResult(prep, REQ_VPN_PREPARE);
-        } else {
-            startVpnService();
-        }
+        if (prep != null) startActivityForResult(prep, REQ_VPN_PREPARE);
+        else startVpnService();
     }
 
     private void startVpnService() {
@@ -312,23 +303,32 @@ public final class FlxMainActivity extends Activity {
         start.setAction(FlxVpnService.ACTION_START);
         start.putExtra(FlxVpnService.EXTRA_MODE, store.getRoutingMode());
         start.putExtra(FlxVpnService.EXTRA_NODE_NAME, active != null ? active.name : "flx");
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(start);
-        } else {
-            startService(start);
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
+        else startService(start);
+    }
+
+    private void launchSafBackupExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(FlxV1Models.BACKUP_MIME_TYPE);
+        intent.putExtra(Intent.EXTRA_TITLE, "flx-backup." + FlxV1Models.BACKUP_EXTENSION);
+        startActivityForResult(intent, REQ_SAF_EXPORT_BACKUP);
+    }
+
+    private void launchSafBackupImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        startActivityForResult(intent, REQ_SAF_IMPORT_BACKUP);
     }
 
     private void importNodesOrSubscription(String raw) {
         io.submit(() -> {
             try {
-                List<FlxNode> imported;
-                if (raw.startsWith("http://") || raw.startsWith("https://")) {
-                    imported = FlxNode.fetchSubscription(raw, "");
-                    if (!imported.isEmpty()) store.addSubscriptionUrl(raw);
-                } else {
-                    imported = FlxNode.parseNodesPayload(raw, "Manual");
-                }
+                List<FlxNode> imported = (raw.startsWith("http://") || raw.startsWith("https://"))
+                    ? FlxNode.fetchSubscription(raw, "")
+                    : FlxNode.parseNodesPayload(raw, "Manual");
+                if (raw.startsWith("http") && !imported.isEmpty()) store.addSubscriptionUrl(raw);
                 if (!imported.isEmpty()) store.addNodes(imported);
                 int count = imported.size();
                 main.post(() -> {
@@ -346,9 +346,7 @@ public final class FlxMainActivity extends Activity {
             List<FlxNode> nodes = store.getNodes();
             String selId = store.getSelectedNodeId();
             for (FlxNode n : nodes) {
-                if (!onlySelected || n.id.equals(selId)) {
-                    n.rttMs = FlxNode.measureTcpRttMs(n.server, n.port, 2500);
-                }
+                if (!onlySelected || n.id.equals(selId)) n.rttMs = FlxNode.measureTcpRttMs(n.server, n.port, 2500);
             }
             store.saveNodes(nodes);
             main.post(this::renderUi);
@@ -383,9 +381,15 @@ public final class FlxMainActivity extends Activity {
             meshController.sendUriToPeer(data.getData(), pendingSendEndpoint, pendingSendPin);
         } else if (requestCode == REQ_SCAN_QR && resultCode == RESULT_OK && data != null) {
             String scanned = data.getStringExtra("SCAN_RESULT");
-            if (scanned != null && !scanned.trim().isEmpty()) {
-                importNodesOrSubscription(scanned.trim());
-            }
+            if (scanned != null && !scanned.trim().isEmpty()) importNodesOrSubscription(scanned.trim());
+        } else if (requestCode == REQ_SAF_EXPORT_BACKUP && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            String rpc = FlxV1Models.buildBackupExportRpc(data.getData().toString());
+            v1State.lastBackupStatus = "SAF Export queued: " + rpc;
+            renderUi();
+        } else if (requestCode == REQ_SAF_IMPORT_BACKUP && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            String rpc = FlxV1Models.buildBackupImportRpc(data.getData().toString());
+            v1State.lastBackupStatus = "SAF Import queued: " + rpc;
+            renderUi();
         }
     }
 }

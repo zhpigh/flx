@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<Window
+    x:Class="Flx.Windows.Shell.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="flx">
+    <Grid Background="{ThemeResource FlxBgCanvas}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="156" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Full-bleed V1 3-nav Desktop Sidebar (Home / Proxy / Mesh + Footer Feedback / Settings) -->
+        <Grid Grid.Column="0" Background="{ThemeResource FlxBgSidebar}" Padding="8,12,8,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="8,4,8,12">
+                <TextBlock Text="flx" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="1" Spacing="2">
+                <Button x:Name="NavHomeBtn" Content="Home" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                <Button x:Name="NavProxyBtn" Content="Proxy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                <Button x:Name="NavMeshBtn" Content="Mesh" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel Grid.Row="2" Spacing="2">
+                <Button x:Name="NavFeedbackBtn" Content="Feedback" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                <Button x:Name="NavSettingsBtn" Content="Settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+            </StackPanel>
+        </Grid>
+
+        <!-- 0.5px Retina Hairline Divider -->
+        <Border Grid.Column="1" Width="0.5" Background="{ThemeResource FlxBorderHairline}" />
+
+        <!-- Primary Stage: Home 4-Column 3-Line Summary + Desktop Takeover Switch + Pushed 6-Tab Settings -->
+        <ScrollViewer Grid.Column="2" Padding="22,18,22,18">
+            <StackPanel MaxWidth="720" Spacing="13">
+                <Grid>
+                    <TextBlock Text="flx" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button x:Name="TakeoverSysProxyBtn" Content="System Proxy" />
+                        <Button x:Name="TakeoverTunBtn" Content="Virtual NIC (Wintun)" />
+                        <Button x:Name="MasterToggleBtn" Content="Connect"
+                                Background="{ThemeResource FlxPrimaryCtaBg}"
+                                Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Home 4-Column 3-Line Summary Card (Zero Shadows, 0.5px Hairline) -->
+                <Border Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Padding="12" Spacing="3">
+                            <TextBlock Text="Proxy Mode" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                            <TextBlock x:Name="CellModeVal" Text="Rule" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                            <TextBlock x:Name="CellModeSub" Text="Routing rules active" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
+                            <TextBlock Text="Exit Scope" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                            <TextBlock x:Name="CellScopeVal" Text="All Nodes" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                            <TextBlock x:Name="CellScopeSub" Text="Auto select pool" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
+                            <TextBlock Text="Node Strategy" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                            <TextBlock x:Name="CellStratVal" Text="Fastest" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                            <TextBlock x:Name="CellStratSub" Text="Lowest RTT" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
+                            <TextBlock Text="Active Exit" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                            <TextBlock x:Name="CellExitVal" Text="Off" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                            <TextBlock x:Name="CellExitSub" Text="Enable proxy to route" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Pushed Settings Container (6 V1 Tabs: General / Open Access / Permissions / Logs / Advanced / About) -->
+                <Border x:Name="SettingsContainer" Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="14">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Settings · General / Open Access / Permissions / Logs / Advanced / About" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                        <TextBlock Text="Wintun Virtual NIC · Windows Defender Firewall · Open Access (stdio + HTTP + CLI) · .flxbackup Export/Import" FontSize="11.5" Foreground="{ThemeResource FlxTextSecondary}" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>
