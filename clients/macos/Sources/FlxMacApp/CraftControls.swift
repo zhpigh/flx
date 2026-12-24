@@ -4,10 +4,9 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Crisp tactile Strategy B pure-monochrome switch rendering consistently in live windows and offscreen captures:
-/// - Dark ON: solid `#EFEFEF` track + crisp `#0A0A0A` circular knob (`3pt` inset, zero stroke/halo)
-/// - Dark OFF: matte `#2A2A2A` track + soft `#9A9A9A` circular knob (never glaring `#FFFFFF`)
-/// - Light ON/OFF: neutral `#141414` / `#D8D8D8` track + `#FFFFFF` circular knob (`R=G=B`)
+/// Pure-neutral V1 toggle switch (ZERO shadows, 0.5pt hairline OFF trough):
+/// - Dark ON: `#F5F5F5` track + `#0B0B0B` circular knob; Dark OFF: `#131313` track + `white@0.12` border + soft knob
+/// - Light ON: `#111111` track + `#FFFFFF` circular knob; Light OFF: `black@0.08` track + `black@0.065` border + `#FFFFFF` knob
 @inline(never)
 func CraftToggleSwitch(
     isOn: Bool,
@@ -19,17 +18,15 @@ func CraftToggleSwitch(
     onToggle: @escaping (Bool) -> Void
 ) -> AnyView {
     let _ = activeColor
-    let trackW: CGFloat = compact ? 36 : 40
-    let trackH: CGFloat = compact ? 20 : 22
-    let knob: CGFloat = compact ? 14 : 16
-    let trackFill: Color = isOn
-        ? (palette.isDark ? Color(hex: 0xEFEFEF) : Color(hex: 0x141414))
-        : (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD8D8D8))
+    let trackW: CGFloat = compact ? 28 : 34
+    let trackH: CGFloat = compact ? 16 : 19
+    let knob: CGFloat = compact ? 12 : 13
+    let inset: CGFloat = compact ? 2 : 3
+    let trackFill: Color = isOn ? palette.accent : palette.trackFill
     let knobColor: Color = isOn
-        ? (palette.isDark ? Color(hex: 0x0A0A0A) : Color.white)
-        : (palette.isDark ? Color(hex: 0x9A9A9A) : Color.white)
-    let knobShadow: Color = (palette.isDark && isOn) ? .clear : Color.black.opacity(0.14)
-    let trackStroke: Color = (palette.isDark && !isOn) ? Color.white.opacity(0.08) : .clear
+        ? palette.textOnAccent
+        : (palette.isDark ? Color(hex: 0xB2B2B2) : Color.white)
+    let trackStroke: Color = isOn ? .clear : palette.trackBorder
     return _flxPlainBtn(
         flxZList(alignment: isOn ? .trailing : .leading, [
             Capsule()
@@ -39,10 +36,9 @@ func CraftToggleSwitch(
             Circle()
                 .fill(knobColor)
                 .flxFrame(width: knob, height: knob)
-                .shadow(color: knobShadow, radius: 1.2, x: 0, y: 0.6)
-                .flxPad(3)
+                .flxPad(inset)
         ])
-        .animation(.easeInOut(duration: 0.16), value: isOn)
+        .animation(.easeInOut(duration: 0.15), value: isOn)
         .flxOpacity(disabled ? 0.45 : 1.0)
         .contentShape(Capsule()).flxAny()
     ) { onToggle(!isOn) }
@@ -50,7 +46,9 @@ func CraftToggleSwitch(
     .flxA11yToggle(accessibilityLabel, isOn: isOn)
 }
 
-/// Non-generic segmented control entry point (zero generic specialization bloat).
+/// Non-generic V1 segmented control (ZERO shadows, 0.5pt Retina hairlines):
+/// - Trough: `palette.trackFill` + `0.5pt` `palette.trackBorder`
+/// - Active pill: `#2C2C2C` in dark (`white@0.12` hairline) / `#FFFFFF` in light (`black@0.09` hairline)
 @MainActor @inline(never)
 func flxSegmented(
     labels: [String],
@@ -69,18 +67,16 @@ func flxSegmented(
             let isHovered = (hoveredIdx == idx)
             return _flxPlainBtn(
                 Text(labels[idx])
-                    .flxSetFont(flxFont(compact ? 11.5 : 12, isSelected ? .semibold : .regular))
+                    .flxSetFont(flxFont(compact ? 11 : 12, isSelected ? .medium : .regular))
                     .flxFg(isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
                     .flxLineLimit(1)
                     .flxNoWrap()
                     .flxPadH(compact ? 8 : 11)
                     .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
-                    .flxFrame(height: compact ? 22 : 24)
+                    .flxFrame(height: compact ? 20 : 24)
                     .background {
                         if isSelected {
-                            flxRR(6)
-                                .fill(palette.thumbFill)
-                                .shadow(color: Color.black.opacity(palette.isDark ? 0.28 : 0.07), radius: 2, x: 0, y: 1)
+                            flxRR(6).fill(palette.thumbFill)
                         } else if isHovered {
                             flxRR(6).fill(palette.rowHoverFill)
                         }
@@ -88,7 +84,7 @@ func flxSegmented(
                     .overlay {
                         if isSelected {
                             flxRR(6)
-                                .strokeBorder(palette.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.08), lineWidth: 0.5)
+                                .strokeBorder(palette.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.09), lineWidth: 0.5)
                         }
                     }
                     .flxShapeRR(6)
@@ -98,8 +94,8 @@ func flxSegmented(
                 st.wrappedValue = hovering ? idx : (st.wrappedValue == idx ? -1 : st.wrappedValue)
             }
         })
-        .flxPad(3)
-        .flxBox(palette, 19, 6, 8)
+        .flxPad(compact ? 2 : 3)
+        .craftBoxSurface(fill: palette.trackFill, border: palette.trackBorder, radius: compact ? 7 : 8, lineWidth: 0.5)
     }
 }
 

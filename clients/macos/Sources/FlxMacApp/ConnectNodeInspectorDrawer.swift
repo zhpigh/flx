@@ -56,6 +56,9 @@ func ConnectNodeDetailCard(
         })
     }
     if !node.isBuiltin {
+        actionButtons.append(palette.b("编辑", "pencil", _bf(28, 10, 24, false, false)) {
+            viewModel.openNodeEditModal(editing: node)
+        })
         actionButtons.append(flxSpacer(4))
         actionButtons.append(palette.ubt(localeStore, _Uk.nodes_ctx_delete, "trash", _bf(28, 10, 24, true, false)) { await viewModel.removeNode(name: node.name) })
     }

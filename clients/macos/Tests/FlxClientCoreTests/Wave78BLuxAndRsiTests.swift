@@ -134,7 +134,7 @@ final class Wave78BLuxAndRsiTests: XCTestCase {
 
         let settingsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
         XCTAssertTrue(settingsSrc.contains("rtlSidebarWidth: CGFloat = 212"))
-        XCTAssertTrue(settingsSrc.contains("Color(hex: 0x0F0F0F)"), "Dark Settings sidebar must sink to #0F0F0F")
+        XCTAssertTrue(settingsSrc.contains(".flxFillBg(p.rail)"), "Settings sidebar must use pure-neutral p.rail (#131313 dark / #F8F8F8 light)")
         XCTAssertTrue(settingsSrc.contains("SilentPopUpButton: NSPopUpButton"), "Language dropdown must expose native AXPopUpButton/AXValue")
         XCTAssertTrue(settingsSrc.contains("override func accessibilityValue()"))
 
@@ -142,9 +142,11 @@ final class Wave78BLuxAndRsiTests: XCTestCase {
         let attrs: [NSAttributedString.Key: Any] = [.font: font]
         let all12 = ["en", "zh-Hans", "zh-Hant", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
         for loc in all12 {
-            let maxTextWidth: CGFloat = (loc == "ar") ? (212.0 - 59.0) : (196.0 - 59.0)
-            for section in SettingsSection.allCases {
-                let label = UiCopyCatalog.translate(key: section.titleKey, chain: [loc])
+            let maxTextWidth: CGFloat = (loc == "ar") ? (212.0 - 59.0) : (184.0 - 44.0)
+            for section in SettingsSection.v1Sections {
+                let label = UiCopyCatalog.hasDirectTranslation(key: section.titleKey, locale: "en")
+                    ? UiCopyCatalog.translate(key: section.titleKey, chain: [loc])
+                    : section.fallbackLabel
                 let width = (label as NSString).size(withAttributes: attrs).width
                 XCTAssertLessThanOrEqual(
                     width,

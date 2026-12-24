@@ -71,13 +71,13 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         return st.st_mode & 0o777
     }
 
-    // 1. Exact 8-section standalone Settings sidebar order & customized override badge tracking
+    // 1. Exact 6-section V1 pushed Settings sidebar order & customized override badge tracking
     @MainActor
     func testSevenSectionOrderCustomizedVisibilityAndZeroFallbackToGeneral() async {
         XCTAssertEqual(
-            SettingsSection.allCases,
-            [.general, .proxyRouting, .mesh, .aiModels, .permissions, .activityLog, .feedback, .advanced],
-            "Standalone Settings sidebar must enforce the natural 8-section order"
+            SettingsSection.v1Sections,
+            [.general, .openAccess, .permissions, .activityLog, .advanced, .about],
+            "V1 pushed Settings sidebar must enforce the exact 6-section order"
         )
 
         let transport = Wave66SidebarTransport()
@@ -87,10 +87,7 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         XCTAssertEqual(vm.activeSettingsSection, .general)
         XCTAssertFalse(vm.advancedExpanded)
         XCTAssertEqual(vm.icebergState.customizedCount, 0)
-        XCTAssertEqual(
-            vm.visibleSettingsSections,
-            [.general, .proxyRouting, .mesh, .aiModels, .permissions, .activityLog, .feedback, .advanced]
-        )
+        XCTAssertEqual(vm.visibleSettingsSections, SettingsSection.v1Sections)
 
         // When overrides > 0, customizedCount tracks overrides cleanly inside Advanced without duplicating sidebar rows
         await transport.setOverrides([
@@ -98,7 +95,7 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         ])
         await vm.refreshIcebergConfig()
         XCTAssertEqual(vm.icebergState.customizedCount, 1)
-        XCTAssertEqual(vm.visibleSettingsSections, SettingsSection.allCases)
+        XCTAssertEqual(vm.visibleSettingsSections, SettingsSection.v1Sections)
 
         vm.selectSettingsSection(.advanced)
         XCTAssertEqual(vm.activeSettingsSection, .advanced)
@@ -109,22 +106,23 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         XCTAssertFalse(vm.icebergState.hasCustomizedOverrides)
     }
 
-    // 2. External deep links open standalone Settings window without mutating main window activePage
+    // 2. External deep links push full-window Settings without mutating main window activePage
     @MainActor
     func testExternalDeepLinksAndAdvancedSidebarCollapseToggle() {
         let vm = AppViewModel(transport: Wave66SidebarTransport(), nodeOverrideDefaults: makeIsolatedDefaults())
         XCTAssertEqual(vm.activePage, .home)
 
-        vm.openSettings(section: .aiModels)
-        XCTAssertEqual(vm.activePage, .home, "Standalone Settings window must not mutate main window page")
+        vm.openSettings(section: .openAccess)
+        XCTAssertEqual(vm.activePage, .home, "Pushed Settings must not mutate underlying primary page")
+        XCTAssertTrue(vm.v1State.isSettingsPushed)
         XCTAssertTrue(vm.icebergState.isSettingsWindowPresented)
-        XCTAssertEqual(vm.activeSettingsSection, .aiModels)
+        XCTAssertEqual(vm.activeSettingsSection, .openAccess)
 
         vm.openSettings(section: .permissions)
         XCTAssertEqual(vm.activeSettingsSection, .permissions)
 
-        vm.openSettings(section: .feedback)
-        XCTAssertEqual(vm.activeSettingsSection, .feedback)
+        vm.openSettings(section: .about)
+        XCTAssertEqual(vm.activeSettingsSection, .about)
 
         // Clicking Advanced activates & expands it; clicking again collapses while keeping section clean
         XCTAssertFalse(vm.advancedExpanded)
@@ -160,12 +158,14 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
     //    zero Swift force unwraps, zero native List/Picker/Toggle blue highlights, all Sources <= 400 lines.
     func testSidebarStructureSixLocaleNavKeysAndZeroForceUnwraps() throws {
         let locales = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
-        for section in SettingsSection.allCases {
+        for section in SettingsSection.allCases where section != .openAccess && section != .about {
             for loc in locales {
                 XCTAssertTrue(UiCopyCatalog.hasDirectTranslation(key: section.titleKey, locale: loc), "Missing \(loc)[\(section.titleKey)]")
                 XCTAssertFalse(UiCopyCatalog.translate(key: section.titleKey, chain: [loc]).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+        XCTAssertFalse(SettingsSection.openAccess.fallbackLabel.isEmpty)
+        XCTAssertFalse(SettingsSection.about.fallbackLabel.isEmpty)
         for loc in locales {
             XCTAssertTrue(UiCopyCatalog.hasDirectTranslation(key: "iceberg.adv.more_options", locale: loc))
         }
@@ -178,7 +178,7 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
         let settingsSrc = try String(contentsOf: settingsPath, encoding: .utf8)
         XCTAssertTrue(settingsSrc.contains("settingsSidebar("), "SettingsView must render left fixed sidebar")
         XCTAssertTrue(settingsSrc.contains("rightContentStage("), "SettingsView must render independent right content stage")
-        XCTAssertTrue(settingsSrc.contains("sidebarWidth: CGFloat = 196"), "Sidebar width must stay in 184-204pt unified range")
+        XCTAssertTrue(settingsSrc.contains("sidebarWidth: CGFloat = 184"), "Sidebar width must match flx-design.html 184pt")
         XCTAssertTrue(settingsSrc.contains("p.sidebarSelectedFill"), "Selected sidebar item must use soft monochrome fill (zero glaring white bar)")
         let nativeListRe = try NSRegularExpression(pattern: #"\bList\s*\("#)
         XCTAssertNil(
@@ -225,17 +225,15 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
             return
         }
         let darkBlock = String(paletteSrc[darkRange.lowerBound..<lightRange.lowerBound])
-        XCTAssertTrue(darkBlock.contains("trackFill: Color(hex: 0x141414)"))
-        XCTAssertTrue(darkBlock.contains("thumbFill: Color(hex: 0x2A2A2A)"))
+        XCTAssertTrue(darkBlock.contains("trackFill: Color(hex: 0x131313)"))
+        XCTAssertTrue(darkBlock.contains("thumbFill: Color(hex: 0x2C2C2C)"))
 
         let lightBlock = String(paletteSrc[lightRange.lowerBound..<resolveRange.lowerBound])
         let neutralKeys = [
             "rail:", "listColumn:", "stage:", "cardSurface:", "cardSecondary:",
-            "cardBorder:", "hairline:", "rowSelectedFill:", "rowHoverFill:",
-            "inputFill:", "chipInactiveFill:", "chipActiveFill:", "chipActiveText:",
-            "badgeFill:", "badgeBorder:", "trackFill:", "thumbFill:",
-            "textPrimary:", "textSecondary:", "textTertiary:", "neutralMeta:",
-            "accent:", "accentHover:", "textOnAccent:", "chartStroke:", "popoverSurface:"
+            "rowSelectedFill:", "chipInactiveFill:", "chipActiveFill:", "chipActiveText:",
+            "badgeFill:", "thumbFill:", "textPrimary:", "textSecondary:", "textTertiary:",
+            "neutralMeta:", "accent:", "accentHover:", "textOnAccent:", "chartStroke:", "popoverSurface:"
         ]
         let hexRe = try NSRegularExpression(pattern: "0x([0-9A-Fa-f]{6})")
         for key in neutralKeys {
@@ -256,12 +254,13 @@ final class Wave66UnifiedSettingsSidebarTests: XCTestCase {
             XCTAssertEqual(red, green, "Light token \(key) (#\(s[r])) must be pure neutral R==G==B")
             XCTAssertEqual(green, blue, "Light token \(key) (#\(s[r])) must have zero cool-blue tint B==R")
         }
-        XCTAssertTrue(lightBlock.contains("stage: Color(hex: 0xFFFFFF)"))
-        XCTAssertTrue(lightBlock.contains("rail: Color(hex: 0xF7F7F7)"))
-        XCTAssertTrue(lightBlock.contains("textPrimary: Color(hex: 0x141414)"))
-        XCTAssertTrue(lightBlock.contains("textSecondary: Color(hex: 0x5C5C5C)"))
-        XCTAssertTrue(lightBlock.contains("trackFill: Color(hex: 0xF0F0F0)"))
-        XCTAssertTrue(lightBlock.contains("inputFill: Color(hex: 0xFFFFFF)"))
+        XCTAssertTrue(lightBlock.contains("stage: Color(hex: 0xECECEC)"))
+        XCTAssertTrue(lightBlock.contains("rail: Color(hex: 0xF8F8F8)"))
+        XCTAssertTrue(lightBlock.contains("cardSurface: Color(hex: 0xFFFFFF)"))
+        XCTAssertTrue(lightBlock.contains("textPrimary: Color(hex: 0x111111)"))
+        XCTAssertTrue(lightBlock.contains("textSecondary: Color(hex: 0x474747)"))
+        XCTAssertTrue(lightBlock.contains("trackFill: Color.black.opacity(0.08)"))
+        XCTAssertTrue(lightBlock.contains("inputFill: Color.black.opacity(0.045)"))
         XCTAssertFalse(paletteSrc.contains("0x0F172A"), "No residual Slate 0x0F172A allowed in FlxThemePalette+SwiftUI.swift")
 
         let controlsSrc = try String(

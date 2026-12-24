@@ -268,6 +268,6 @@ final class Wave89AutoEvolveUxTests: XCTestCase {
 
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
         XCTAssertFalse(homeSrc.contains("quickNodesCard"))
-        XCTAssertEqual(AppPage.sidebarPrimaryPages, [.home, .connect, .rules, .devices])
+        XCTAssertEqual(AppPage.sidebarPrimaryPages, [.home, .connect, .devices])
     }
 }

@@ -141,7 +141,7 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
             XCTAssertLessThanOrEqual(red, 0x3A, "Dark \(token) luminance must be soft charcoal, never blinding white")
         }
 
-        for token in ["sidebarSelectedFill:", "sidebarSelectedText:", "tileSelectedFill:", "tileSelectedBorder:"] {
+        for token in ["sidebarSelectedFill:", "sidebarSelectedText:", "tileSelectedFill:"] {
             guard let line = lightBlock.split(separator: "\n").first(where: { $0.contains(token) }),
                   let m = hexRe.firstMatch(in: String(line), range: NSRange(String(line).startIndex..., in: String(line))),
                   let r = Range(m.range(at: 1), in: String(line)),
@@ -152,6 +152,7 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
             XCTAssertEqual(red, green, "Light \(token) must be pure neutral R==G==B")
             XCTAssertEqual(green, blue, "Light \(token) must have zero cool-blue tint")
         }
+        XCTAssertTrue(lightBlock.contains("tileSelectedBorder: Color.black.opacity(0.24)"))
 
         let settingsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
         XCTAssertTrue(settingsSrc.contains("p.sidebarSelectedFill"))
@@ -159,7 +160,7 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
         XCTAssertFalse(settingsSrc.contains("p.chipActiveFill"), "Settings sidebar must not use glaring chipActiveFill")
 
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
-        XCTAssertTrue(homeSrc.contains("craftElevatedCard(palette: p, cornerRadius: 12)"))
+        XCTAssertTrue(homeSrc.contains("craftElevatedCard(palette: p, cornerRadius: 10)"))
         XCTAssertFalse(homeSrc.contains("p.chipActiveFill"), "Home must not invert to glaring chipActiveFill")
 
         let mainSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"), encoding: .utf8)

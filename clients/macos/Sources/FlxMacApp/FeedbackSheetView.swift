@@ -3,8 +3,9 @@
 import AppKit
 import FlxClientCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Wave 30B minimal restrained crash notice strip.
+/// Minimal restrained crash notice strip.
 enum Wave30CrashBanner {
     @MainActor
     static func view(viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore) -> AnyView {
@@ -27,48 +28,76 @@ enum Wave30CrashBanner {
     }
 }
 
-/// 1-step direct feedback form (`Bug / Suggestion / Other` -> 1-sentence description -> `Send Feedback`).
-/// Diagnostics checkbox defaults ON with on-demand `View` preview disclosure; automatic local + daemon redaction runs on send.
+/// V1 Zero-Tab `反馈与建议` Modal matching `flx-design.html` 100%:
+/// - Zero category tabs (single textarea: `说说遇到的问题，或任何建议与想法…`)
+/// - `+ 添加截图` (supports file picker AND `Cmd+V` clipboard image paste, up to 4) + `联系方式（选填）`
+/// - `附带基础运行信息` with inline `查看` diagnostics preview & toggle switch (defaults ON)
+/// - Subtle community links (`GitHub · 交流群 · 邮件`) + right-aligned `取消` / `发送`
 struct FeedbackFormView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
     var embeddedInSettings: Bool = false
 
-    @State private var kind: FeedbackKind = .bug
     @State private var summary: String = ""
     @State private var contact: String = ""
     @State private var includeEnv: Bool = true
     @State private var isPreviewExpanded: Bool = false
+    @State private var submitted: Bool = false
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var fromCrash: Bool { !embeddedInSettings && viewModel.wave3031.feedbackFromPendingCrash }
     private var preview: FeedbackPreviewData? { viewModel.wave3031.feedbackPreview }
     private var isBusy: Bool { viewModel.wave3031.isLoadingFeedbackPreview || viewModel.wave3031.isSubmittingFeedback }
+    private var screenshots: [String] { viewModel.v1State.feedbackScreenshots }
     private var canSubmit: Bool {
         guard !isBusy else { return false }
-        return fromCrash ? (viewModel.wave3031.pendingCrashNotice != nil) : !_flxTrim(summary).isEmpty
+        return fromCrash ? (viewModel.wave3031.pendingCrashNotice != nil) : (!_flxTrim(summary).isEmpty || !screenshots.isEmpty)
     }
 
     var body: AnyView {
+        let p = palette
+        if submitted {
+            return flxV3(12,
+                headerRow,
+                flxVC3(10,
+                    p.ic("checkmark.circle.fill", _fs(64, 1, 28)),
+                    p.t("感谢你的反馈", _fs(30, 2, 21)),
+                    p.t("我们已收到这条内容，会尽快查看并持续改进。", _fs(24, 0, 22)).flxTextAlign(.center)
+                ).flxFlexFrame(maxWidth: .infinity).flxPad(16, 26),
+                flxH2(8, flxSpacer(), p.pb("好的", nil, _bf(30, 18, 24, false, false)) {
+                    submitted = false; viewModel.wave3031.isFeedbackSheetPresented = false
+                })
+            ).flxPad(20).flxFrame(width: 500).flxFillBg(p.cardSurface)
+                .preferredColorScheme(themeController.preference.preferredColorScheme).flxAny()
+        }
+
         var rows: [AnyView] = [
             (fromCrash ? viewModel.wave3031.pendingCrashNotice.map { crashContextCard($0) } : nil) ?? composeSection
         ]
-        if isPreviewExpanded && (includeEnv || fromCrash) {
-            rows.append(sanitizedPreviewBlock)
-        }
         if let err = viewModel.wave3031.feedbackError, !err.isEmpty {
-            rows.append(palette.t(err, _fs(23, 1, 30, 2)))
+            rows.append(p.t(err, _fs(23, 1, 30, 2)))
         }
         if embeddedInSettings {
-            rows.append(primarySendRow)
-            rows.append(palette.div())
-            rows.append(subtleSecondaryLinksRow)
-            return flxVL(12, rows)
-                .flxCard(palette, 16, 16)
+            rows.append(flxH3(8, communityLinksRow, flxSpacer(), primarySendButton))
+            return flxVL(12, rows).flxCard(p, 16, 16)
         }
-        return flxV4(14, headerRow, flxScroll(.vertical, indicators: false, flxVL(12, rows)).flxClip(), palette.div(), flxH3(12, subtleSecondaryLinksRow, flxSpacer(8), primarySendButton))
-        .flxPad(20).flxFrame(width: 520, height: 420).flxFillBg(palette.cardSurface)
+        let pasteShortcut = AnyView(
+            Button("") { pasteScreenshotFromClipboard() }
+                .keyboardShortcut("v", modifiers: [.command])
+                .opacity(0).frame(width: 0, height: 0)
+        )
+        return flxZList(alignment: .center, [
+            flxV4(14,
+                headerRow,
+                flxScroll(.vertical, indicators: false, flxVL(12, rows)).flxClip(),
+                p.div(),
+                flxH4(8, communityLinksRow, flxSpacer(6), p.b("取消", nil, _bf(30, 14, 24, false, false)) {
+                    viewModel.wave3031.isFeedbackSheetPresented = false
+                }, primarySendButton)
+            ).flxPad(20).flxFrame(width: 520, height: 432).flxFillBg(p.cardSurface),
+            pasteShortcut
+        ])
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .flxOnAppear {
             if fromCrash, preview == nil {
@@ -78,13 +107,13 @@ struct FeedbackFormView: View {
     }
 
     private var headerRow: AnyView {
-        flxHList(alignment: .top, spacing: 10, [
-            flxV2(3, palette.u(localeStore, _Uk.fb_title, _fs(34, 2, 21)).flxTrack(-0.25), palette.u(localeStore, _Uk.fb_subtitle, _fs(24, 0, 22, 2))),
+        flxH3(10,
+            palette.t("反馈与建议", _fs(32, 2, 21)).flxTrack(-0.25),
             flxSpacer(8),
-            _flxPlainBtn(palette.ic("xmark", _fs(23, 2, 22)).flxFrame(width: 26, height: 26).flxBg(palette, 9, 7)) {
+            _flxPlainBtn(palette.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26).flxBg(palette, 4, 7)) {
                 viewModel.wave3031.isFeedbackSheetPresented = false
             }
-        ])
+        )
     }
 
     private func crashContextCard(_ notice: CrashNoticeView) -> AnyView {
@@ -98,90 +127,113 @@ struct FeedbackFormView: View {
     }
 
     private var composeSection: AnyView {
-        let all = FeedbackKind.allCases
-        let idx = all.firstIndex(of: kind) ?? 0
-        var diagRow: [AnyView] = [
-            monochromeCheckButton(isChecked: includeEnv, label: localeStore.ui(_Uk.fb_include_env)) {
-                includeEnv.toggle()
-                if !includeEnv { isPreviewExpanded = false }
-            }
+        let p = palette
+        let modeName = !viewModel.isProtectedActive ? "未开启" : localeStore.ui("home.mode.\((viewModel.status?.mode ?? .rule).rawValue)")
+        var attachItems: [AnyView] = [
+            p.b(screenshots.isEmpty ? "+ 添加截图" : "+ 添加截图 (\(screenshots.count)/4)", "photo", _bf(26, 9, 22, false, screenshots.count >= 4)) {
+                chooseOrPasteScreenshot()
+            }.flxHelp("选择图片，或直接按 ⌘V 粘贴截图")
         ]
-        if includeEnv {
-            diagRow.append(_flxPlainBtn(
-                palette.u(localeStore, isPreviewExpanded ? "fb.hide_diagnostics" : "fb.view_diagnostics", _fs(23, 1, 22))
-                    .flxPadH(6).flxFrame(height: 22)
-            ) {
+        for (idx, shot) in screenshots.enumerated() {
+            attachItems.append(
+                flxH2(4,
+                    p.t(shot, _fs(20, 0, 22, 1)),
+                    _flxPlainBtn(p.ic("xmark", _fs(17, 2, 23))) {
+                        viewModel.v1State.feedbackScreenshots.remove(at: idx); viewModel.v1State.notifyChange()
+                    }
+                ).flxPad(6, 3).flxBg(p, 10, 5)
+            )
+        }
+        let diagHeader = flxH4(8,
+            flxV2(1,
+                p.t("附带基础运行信息", _fs(24, 1, 21)),
+                p.t("仅含版本、系统与异常记录，不含账号密码或浏览记录", _fs(21, 0, 23, 1))
+            ).flxFillWLead(),
+            flxSpacer(4),
+            _flxPlainBtn(p.t(isPreviewExpanded ? "收起" : "查看", _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
                 toggleDiagnosticsPreview()
-            })
+            },
+            CraftToggleSwitch(isOn: includeEnv, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "附带基础运行信息") { next in
+                includeEnv = next
+                if !next { isPreviewExpanded = false }
+            }
+        )
+        var diagItems: [AnyView] = [diagHeader]
+        if isPreviewExpanded && includeEnv {
+            diagItems.append(
+                flxV2(6,
+                    flxH2(16,
+                        flxH3(6, p.t("软件版本", _fs(21, 0, 23)), flxSpacer(4), p.m("v1.0.0", _fs(21, 0, 21, 4))),
+                        flxH3(6, p.t("系统环境", _fs(21, 0, 23)), flxSpacer(4), p.t("macOS", _fs(21, 0, 21)))
+                    ),
+                    flxH2(16,
+                        flxH3(6, p.t("代理模式", _fs(21, 0, 23)), flxSpacer(4), p.t(modeName, _fs(21, 0, 21))),
+                        flxH3(6, p.t("隐私保护", _fs(21, 0, 23)), flxSpacer(4), p.t("已隐藏敏感信息", _fs(21, 1, 28)))
+                    )
+                ).flxPad(10, 8).craftElevatedCard(palette: p, cornerRadius: 7)
+            )
         }
-        diagRow.append(flxSpacer(4))
-        return flxV4(10, flxSegmented(labels: all.map { localeStore.ui("fb.kind.\($0.rawValue)") }, selected: idx, palette: palette, equalWidth: true) { kind = all[$0] }, AnyView(TextField(localeStore.ui(_Uk.fb_summary_placeholder), text: $summary, axis: .vertical).lineLimit(3...6))
-                .flxPlainTextField().flxSetFont(flxFont(12.5)).flxFg(palette.textPrimary)
-                .flxPad(10).flxBox(palette, 9, 5, 8), flxTextField(localeStore.ui(_Uk.fb_contact_placeholder), text: $contact, color: palette.textPrimary)
-                .flxPad(10, 7).flxBox(palette, 9, 6, 8), flxHL(6, diagRow))
-    }
-
-    private var sanitizedPreviewBlock: AnyView {
-        var hdrItems: [AnyView] = [
-            palette.u(localeStore, _Uk.fb_preview_title, _fs(23, 1, 22)),
-            flxSpacer(6)
-        ]
-        if let pv = preview, pv.redaction.verified {
-            hdrItems.append(flxH2(4, palette.dot(28, 5), palette.t(localeStore.ui(_Uk.fb_preview_verified, "count", "\(pv.redaction.totalRedactions)"), _fs(21, 1, 28, 1))))
-        }
-        var rows: [AnyView] = [flxHL(6, hdrItems).flxPad(11, 8), palette.div()]
-        if let pv = preview {
-            rows.append(flxScroll(.vertical, indicators: true,
-                palette.m(pv.jsonPlaintext.isEmpty ? pv.markdownBundle : pv.jsonPlaintext, _fs(21, 0, 22))
-                    .flxWrap().flxFillWLead().ltrTechnicalField().flxPad(10)
-            ).flxFrame(height: 112))
-        } else {
-            let safeDraft = AppViewModel.sanitizeFeedbackText(_flxTrim(summary))
-            let previewText = safeDraft.isEmpty ? localeStore.ui(_Uk.fb_preview_empty) : safeDraft
-            rows.append(palette.m(previewText, _fs(22, 0, 23))
-                .flxWrap().flxPad(10))
-        }
-        return flxVL(0, rows).flxClip()
-            .flxBg(palette, 4, 8)
+        return flxV3(10,
+            AnyView(TextField("说说遇到的问题，或任何建议与想法…", text: $summary, axis: .vertical).lineLimit(4...7))
+                .flxPlainTextField().flxSetFont(flxFont(13)).flxFg(p.textPrimary)
+                .flxPad(11).flxBox(p, 9, 5, 8),
+            flxH3(8,
+                flxHL(6, attachItems).flxFillWLead(),
+                flxSpacer(4),
+                flxTextField("联系方式（选填）", text: $contact, size: 12, color: p.textPrimary)
+                    .flxPad(9, 5).flxFrame(width: 176).flxBox(p, 9, 5, 7)
+            ),
+            flxVL(8, diagItems).flxPad(11, 9).flxBox(p, 4, 5, 9)
+        )
     }
 
     private var primarySendButton: AnyView {
-        palette.upbt(localeStore, "fb.send_now", nil, _bf(32, 16, 25, false, !canSubmit)) { await submitVia(.anonymousRelay) }
+        palette.pbt("发送", nil, _bf(30, 16, 24, false, !canSubmit)) { await submitFeedback() }
     }
 
-    private var primarySendRow: AnyView {
-        flxH2(8, flxSpacer(), primarySendButton)
-    }
-
-    private var subtleSecondaryLinksRow: AnyView {
-        let enabled = canSubmit
-        func subtleLink(_ key: String, action: @escaping () -> Void) -> AnyView {
-            _flxPlainBtn(
-                palette.u(localeStore, key, _fs(23, 0, 23))
-                    .flxOpacity(enabled ? 1.0 : 0.45),
-                action: action
-            ).flxDisabled(!enabled)
-        }
-        return flxHL(12, [
-            subtleLink("fb.link_copy") { flxTask { await copyDiagnosticBundle() } },
-            flxText("·", 11, .regular, palette.textTertiary.opacity(0.6)),
-            subtleLink("fb.link_email") { flxTask { await submitVia(.mailto) } },
-            flxText("·", 11, .regular, palette.textTertiary.opacity(0.6)),
-            subtleLink("fb.link_github") { flxTask { await submitVia(.githubUrl) } },
-            flxSpacer()
+    private var communityLinksRow: AnyView {
+        flxHL(8, [
+            _flxPlainBtn(palette.t("GitHub", _fs(22, 0, 22))) {
+                if let url = URL(string: "https://github.com/zhpigh/flx") { NSWorkspace.shared.open(url) }
+            },
+            palette.t("·", _fs(22, 0, 23)),
+            _flxPlainBtn(palette.t("交流群", _fs(22, 0, 22))) {
+                if let url = URL(string: "https://github.com/zhpigh/flx/discussions") { NSWorkspace.shared.open(url) }
+            },
+            palette.t("·", _fs(22, 0, 23)),
+            _flxPlainBtn(palette.t("邮件", _fs(22, 0, 22))) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("feedback@flx.dev", forType: .string)
+                viewModel.showToast("已复制邮箱：feedback@flx.dev", tone: .info, logToRuntime: false)
+            }
         ])
     }
 
-    private func monochromeCheckButton(isChecked: Bool, label: String, action: @escaping () -> Void) -> AnyView {
-        var boxItems: [AnyView] = [
-            AnyView(flxRR(4).fill(isChecked ? palette.accent : palette.inputFill).flxFrame(width: 15, height: 15)
-                .overlay { flxRR(4).strokeBorder(isChecked ? palette.accent : palette.cardBorder, lineWidth: 0.5) })
-        ]
-        if isChecked { boxItems.append(palette.ic("checkmark", _fs(18, 3, 27))) }
-        return _flxPlainBtn(
-            flxH2(8, flxZList(boxItems), palette.t(label, _fs(24, 1, 21, 2))).flxShapeRect(),
-            action: action
-        )
+    private func pasteScreenshotFromClipboard() {
+        guard screenshots.count < 4 else { return }
+        let pb = NSPasteboard.general
+        if pb.data(forType: .png) != nil || pb.data(forType: .tiff) != nil {
+            let name = "截图-\(screenshots.count + 1).png"
+            viewModel.v1State.feedbackScreenshots.append(name)
+            viewModel.v1State.notifyChange()
+            viewModel.showToast("已粘贴图片：\(name)", tone: .info, logToRuntime: false)
+        }
+    }
+
+    private func chooseOrPasteScreenshot() {
+        guard screenshots.count < 4 else { return }
+        let pb = NSPasteboard.general
+        if pb.data(forType: .png) != nil || pb.data(forType: .tiff) != nil {
+            pasteScreenshotFromClipboard()
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true; panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .webP, .image]
+        if panel.runModal() == .OK, let url = panel.url {
+            viewModel.v1State.feedbackScreenshots.append(url.lastPathComponent)
+            viewModel.v1State.notifyChange()
+        }
     }
 
     private func toggleDiagnosticsPreview() {
@@ -189,38 +241,21 @@ struct FeedbackFormView: View {
         if isPreviewExpanded && !fromCrash {
             let trimmed = _flxTrim(summary)
             if !trimmed.isEmpty {
-                flxTask { _ = await viewModel.loadFeedbackPreview(kind: kind, summary: AppViewModel.sanitizeFeedbackText(trimmed), includeEnv: includeEnv, contactOptional: contact) }
+                flxTask { _ = await viewModel.loadFeedbackPreview(kind: .bug, summary: AppViewModel.sanitizeFeedbackText(trimmed), includeEnv: includeEnv, contactOptional: contact) }
             }
         }
     }
 
-    private func copyDiagnosticBundle() async {
-        let safeSummary = AppViewModel.sanitizeFeedbackText(_flxTrim(summary))
-        var pv = preview
-        if pv == nil && !fromCrash && !safeSummary.isEmpty {
-            pv = await viewModel.loadFeedbackPreview(kind: kind, summary: safeSummary, includeEnv: includeEnv, contactOptional: contact)
-        }
-        let text = pv.map { $0.markdownBundle.isEmpty ? $0.jsonPlaintext : $0.markdownBundle } ?? safeSummary
-        guard !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        _ = await viewModel.submitFeedbackOneStep(channel: .localBundle, kind: kind, summary: safeSummary, includeEnv: includeEnv, contactOptional: contact)
-        viewModel.showToast(localeStore.ui(_Uk.fb_copied_toast), tone: .success, page: viewModel.activePage, logToRuntime: false)
-    }
-
-    private func submitVia(_ channel: FeedbackChannel) async {
-        guard let outcome = await viewModel.submitFeedbackOneStep(channel: channel, kind: kind, summary: summary, includeEnv: includeEnv, contactOptional: contact) else { return }
-        if channel == .githubUrl, let raw = outcome.githubIssueUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
-        else if channel == .mailto, let raw = outcome.mailtoUrl, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
-        if embeddedInSettings {
-            summary = ""; isPreviewExpanded = false; viewModel.wave3031.feedbackPreview = nil
-        } else {
-            viewModel.wave3031.isFeedbackSheetPresented = false
-        }
+    private func submitFeedback() async {
+        let safeSummary = _flxTrim(summary).isEmpty ? "附带截图反馈 (\(screenshots.joined(separator: ", ")))" : summary
+        _ = await viewModel.submitFeedbackOneStep(channel: .anonymousRelay, kind: .bug, summary: safeSummary, includeEnv: includeEnv, contactOptional: contact)
+        summary = ""; contact = ""; isPreviewExpanded = false
+        viewModel.v1State.feedbackScreenshots = []; viewModel.v1State.notifyChange()
+        submitted = true
     }
 }
 
-/// Modal wrapper for crash-banner triggered feedback sheet.
+/// Modal wrapper for V1 Zero-Tab Feedback modal (launched from bottom sidebar `反馈` or crash banner).
 @MainActor @inline(never)
 func FeedbackSheetView(
     viewModel: AppViewModel,

@@ -39,8 +39,10 @@ struct SubscriptionManagerSheetView: View {
 
     @inline(never)
     private func subscriptionRow(_ sub: SubscriptionMetaView, _ p: FlxCraftPalette) -> AnyView {
-        var rows: [AnyView] = [flxH4(8, flxV2(2, flxH2(6, p.t(sub.group, _fs(26, 2, 21, 1)), p.m(localeStore.ui(_Uk.subs_node_count, "count", "\(sub.nodeCount)"), _fs(21, 0, 22))
-                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(p.badgeFill).ltrTechnicalField()), p.m(sub.urlHost, _fs(22, 0, 23, 5))), flxSpacer(8), p.ubt(localeStore, _Uk.subs_refresh_one, "arrow.triangle.2.circlepath", _bf(26, 8, 24, false, viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription)) { await viewModel.refreshSingleSubscription(group: sub.group) }, p.ub(localeStore, "subs.delete", "trash", _bf(26, 8, 24, true, viewModel.isMutatingSubscription)) {
+        var rows: [AnyView] = [flxH5(8, flxV2(2, flxH2(6, p.t(sub.group, _fs(26, 2, 21, 1)), p.m(localeStore.ui(_Uk.subs_node_count, "count", "\(sub.nodeCount)"), _fs(21, 0, 22))
+                        .flxPadH(6).flxFrame(height: 18).craftCapsuleBg(p.badgeFill).ltrTechnicalField()), p.m(sub.urlHost, _fs(22, 0, 23, 5))), flxSpacer(8), p.b("编辑", "pencil", _bf(26, 8, 22, false, false)) {
+                dismiss(); viewModel.openSubEditModal(editing: sub)
+            }, p.ubt(localeStore, _Uk.subs_refresh_one, "arrow.triangle.2.circlepath", _bf(26, 8, 24, false, viewModel.isRefreshingSubscriptions || viewModel.isMutatingSubscription)) { await viewModel.refreshSingleSubscription(group: sub.group) }, p.ub(localeStore, "subs.delete", "trash", _bf(26, 8, 24, true, viewModel.isMutatingSubscription)) {
                 if CraftConfirmDialog.confirmDestructive(
                     title: localeStore.ui(_Uk.subs_delete_confirm_title),
                     message: localeStore.ui(_Uk.subs_delete_confirm_body, "group", sub.group, "count", "\(sub.nodeCount)"),

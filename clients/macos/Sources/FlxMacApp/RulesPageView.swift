@@ -12,14 +12,23 @@ import UniformTypeIdentifiers
 func RulesPageView(
     viewModel: AppViewModel,
     themeController: ThemeController,
-    localeStore: GlobalLocaleStore
+    localeStore: GlobalLocaleStore,
+    embeddedInProxy: Bool = false
 ) -> AnyView {
     let palette = FlxCraftPalette.resolve(themeController.resolvedTheme)
-    let pageHeader = flxH4(12, flxV2(3, palette.u(localeStore, _Uk.rules_page_title, _fs(40, 2, 21)).flxTrack(-0.35), palette.u(localeStore, _Uk.rules_page_subtitle, _fs(24, 0, 22, 1))), flxSpacer(8), palette.ub(localeStore, _Uk.brain_ondemand_ask_rule, "sparkles", _bf(32, 12, 24, false, false)) {
-        if viewModel.requestOnDemandAiFeature() { viewModel.openCommandPalette() }
-    }, palette.upb(localeStore, _Uk.rules_add_btn, "plus", _bf(32, 14, 24, false, false)) {
+    var headerItems: [AnyView] = [
+        flxV2(3, palette.u(localeStore, _Uk.rules_page_title, _fs(40, 2, 21)).flxTrack(-0.35), palette.u(localeStore, _Uk.rules_page_subtitle, _fs(24, 0, 22, 1))),
+        flxSpacer(8)
+    ]
+    if viewModel.releaseScope.showsBuiltinAi {
+        headerItems.append(palette.ub(localeStore, _Uk.brain_ondemand_ask_rule, "sparkles", _bf(32, 12, 24, false, false)) {
+            if viewModel.requestOnDemandAiFeature() { viewModel.openCommandPalette() }
+        })
+    }
+    headerItems.append(palette.upb(localeStore, _Uk.rules_add_btn, "plus", _bf(32, 14, 24, false, false)) {
         viewModel.openAddRuleSheet()
     })
+    let pageHeader = flxHL(12, headerItems)
 
     let autoEvolveSummaryCard: AnyView? = {
         guard let snap = viewModel.autoEvolveStatus, snap.shouldDisplayCard else { return nil }
@@ -63,7 +72,24 @@ func RulesPageView(
             hintItems.append(flxSpacer())
             rows.append(flxHL(6, hintItems))
         }
-        if let geo = viewModel.geoPackStatus, let geoText = geo.formattedStatusHint(localeStore: localeStore) {
+        if viewModel.v1State.isDefaultRuleGroupActive {
+            let rsCount = viewModel.v1State.remoteRuleSets.count
+            let rsSuffix = rsCount > 0 ? " · 已关联 \(rsCount) 个远程集" : ""
+            rows.append(
+                flxH4(8,
+                    palette.n("内置规则库（GeoSite / GeoIP）· \(viewModel.v1State.geoVersion)\(rsSuffix)", _fs(22, 0, 23, 1)).flxFillWLead(),
+                    flxSpacer(4),
+                    _flxPlainBtn(palette.t("管理", _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
+                        viewModel.v1State.isRuleDbSheetPresented = true
+                        viewModel.v1State.notifyChange()
+                        flxTask { await viewModel.refreshRemoteRuleSets() }
+                    },
+                    _flxPlainTask(palette.t("检查更新", _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
+                        await viewModel.triggerGeoSiteUpdate()
+                    }
+                )
+            )
+        } else if let geo = viewModel.geoPackStatus, let geoText = geo.formattedStatusHint(localeStore: localeStore) {
             let dotColor: Color = geo.recoveredFromBackup ? palette.statusAmber : (geo.isHotReloaded ? palette.statusGreen : palette.textTertiary)
             rows.append(flxH3(6, CraftStatusDot(color: dotColor, size: 5), palette.n(geoText, _fs(22, 0, 23, 1)), flxSpacer()))
         }
@@ -99,8 +125,8 @@ func RulesPageView(
         }
         for app in _flxCachedInstalledApps.prefix(16) where seen.insert(app.matchIdentifier).inserted { quickTestAppNames.append(app.matchIdentifier) }
 
-        var items: [AnyView] = [
-            pageHeader,
+        var items: [AnyView] = embeddedInProxy ? [] : [pageHeader]
+        items.append(
             RuleTesterCardView(
                 viewModel: viewModel, palette: palette, localeStore: localeStore,
                 testInput: testInputBinding, selectedTestApp: selectedAppBinding,
@@ -111,7 +137,26 @@ func RulesPageView(
                 guard !trimmed.isEmpty || app != nil else { return }
                 flxTask { await viewModel.testRule(target: trimmed.isEmpty ? "https://github.com" : trimmed, app: app) }
             }
-        ]
+        )
+        if let quick = viewModel.instantRuleMatchPreview(for: b.s0) {
+            let actColor: Color = quick.action == "direct" ? palette.statusGreen : (quick.action == "block" ? palette.statusRed : palette.accent)
+            let actText = quick.action == "direct" ? "直连" : (quick.action == "block" ? "拦截" : "代理")
+            let exitSuffix = quick.outboundLabel.map { " · \($0)" } ?? ""
+            items.append(
+                flxH5(8,
+                    palette.t("域名命中预演", _fs(22, 0, 23)),
+                    palette.m(quick.query, _fs(22, 1, 21, 5)),
+                    palette.t("→", _fs(22, 0, 23)),
+                    flxText("\(quick.matchedRuleName) · \(actText)\(exitSuffix)", 11, .medium, actColor)
+                        .flxPadH(7).flxFrame(height: 20).craftBg(actColor.opacity(palette.isDark ? 0.14 : 0.10), radius: 5),
+                    flxH2(6, flxSpacer(4), palette.b("+ 建规则", nil, _bf(22, 8, 22, false, false)) {
+                        viewModel.openAddRuleSheet()
+                    })
+                )
+                .flxPad(11, 7)
+                .craftElevatedCard(palette: palette, cornerRadius: 9)
+            )
+        }
         if let fb = viewModel.ruleFeedbackMessage, !fb.isEmpty {
             let isErr = viewModel.isRuleFeedbackError
             items.append(flxH3(6, CraftStatusDot(color: isErr ? palette.statusRed : palette.statusGreen, size: 5.5), flxText(fb, 11.5, .medium, isErr ? palette.statusRed : palette.textPrimary).flxLineLimit(1), flxSpacer()).flxPadH(12).flxFrame(height: 30).craftElevatedCard(palette: palette, cornerRadius: 8))
@@ -145,7 +190,7 @@ func RulesPageView(
         if let footer = rulesFooterStrip { items.append(footer) }
 
         return AnyView(
-            flxScroll(.vertical, indicators: false, flxVL(14, items).flxPad(.top, 38).flxPadH(24).flxPad(.bottom, 24))
+            flxScroll(.vertical, indicators: false, flxVL(14, items).flxPad(.top, embeddedInProxy ? 16 : 38).flxPadH(24).flxPad(.bottom, 24))
                 .flxClip().flxFill().flxFillBg(palette.stage)
                 .overlay {
                     if isDropTargeted {

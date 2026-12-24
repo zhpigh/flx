@@ -3,144 +3,203 @@
 import FlxClientCore
 import SwiftUI
 
-/// Card 1 of `HomeOverviewView`: sole visual focus for connection status, master switch,
-/// current default exit + latency, and connected-only live throughput.
+/// V1 Home Proxy Card matching `flx-design.html` 100%:
+/// - 2-row aligned header grid:
+///   Row 1: `代理已开启` + live speed (`↓ X · ↑ Y`) <-> refined medium toggle switch
+///   Row 2: mode subtitle (`按分流规则自动决定代理或直连`) <-> `[系统代理 | 虚拟网卡]` segmented pill with exact tooltips
+/// - First-run Virtual NIC permission inline hairline banner when `enhanceMode == true` and permission missing
+/// - 4-column 3-line summary strip (`代理模式` | `出口范围` | `节点策略` | `当前出口节点`) with `0.5pt` hairlines
+/// - Unmeasured latency strictly neutral gray `—` (NEVER fake `0 ms`, tabular sans-serif digits)
 @MainActor @inline(never)
 func HomeHeroControlCard(
     viewModel: AppViewModel,
-    palette: FlxCraftPalette,
+    palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
-    let p = palette
     let isConnected = viewModel.isProtectedActive
+    let currentMode = viewModel.status?.mode ?? .rule
     let activeNode = viewModel.effectiveDefaultExitNode
-    let dotColor = craftConnectionDotColor(
-        phase: viewModel.connectionPhase,
-        isSysProxyEnabled: viewModel.isSysProxyEnabled,
-        palette: p
-    )
-    let headline = isConnected ? localeStore.ui(_Uk.status_connected)
-        : (viewModel.connectionPhase == .offline ? localeStore.ui(_Uk.status_offline)
-            : (viewModel.connectionPhase == .connected ? localeStore.ui(_Uk.status_disconnected) : localeStore.ui(_Uk.status_reconnecting)))
 
-    var topRow: [AnyView] = [
-        CraftStatusDot(color: dotColor, size: 7.5),
-        p.t(headline, _fs(42, 2, 21)).flxTrack(-0.35).flxLineLimit(1)
+    // Row 1: status headline + live speed <-> medium master switch
+    var row1Left: [AnyView] = [
+        p.t(isConnected ? "代理已开启" : "代理已关闭", _fs(29, 2, 21)).flxTrack(-0.2).flxLineLimit(1)
     ]
-    if viewModel.isModeOverriddenByNode {
-        topRow.append(CraftProtocolBadge(label: localeStore.ui(_Uk.inspector_override_active_pill), palette: p))
+    if isConnected {
+        let down = TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps)
+        let up = TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps)
+        row1Left.append(
+            p.n("↓ \(down) · ↑ \(up)", _fs(23, 0, 22)).flxLineLimit(1).flxNoWrap().ltrTechnicalField()
+        )
     }
-    topRow.append(flxSpacer(8))
-    topRow.append(CraftToggleSwitch(
+    let masterSwitch = CraftToggleSwitch(
         isOn: viewModel.isSysProxyEnabled,
         activeColor: p.accent,
         palette: p,
+        compact: false,
         disabled: viewModel.isTogglingSysProxy,
         accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
-    ) {
-        viewModel.requestHeroMasterSwitchFromUI($0)
-    }.flxHelp(localeStore.ui(_Uk.help_master_switch)))
+    ) { viewModel.requestHeroMasterSwitchFromUI($0) }
+    .flxHelp(isConnected ? "关闭代理" : "开启代理")
 
-    let bottomSection: AnyView
-    if isConnected {
-        let hasLive = TrafficFormatter.hasLiveSparklineSignal(samples: viewModel.trafficHistory, isActive: isConnected)
-        var trafficRows: [AnyView] = [
-            flxHList(alignment: .firstTextBaseline, spacing: 12, [
-                p.n("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))", _fs(36, 2, 21))
-                    .flxTrack(-0.3).flxLineLimit(1).flxNoWrap().ltrTechnicalField(),
-                p.n("↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", _fs(24, 1, 22))
-                    .flxLineLimit(1).flxNoWrap().ltrTechnicalField(),
-                flxSpacer(6),
-                p.n("↓ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalDownBytes)) · ↑ \(TrafficFormatter.formatBytes(viewModel.trafficStats.totalUpBytes))", _fs(23, 0, 22))
-                .flxLineLimit(1).ltrTechnicalField()
-            ])
-        ]
-        if hasLive {
-            trafficRows.append(
-                AnyView(SpeedSparklineView(samples: viewModel.trafficHistory, isActive: isConnected, palette: p).flxFrame(height: 30).transition(.opacity))
+    // Row 2: subtitle <-> mutually exclusive [系统代理 | 虚拟网卡] segmented pill
+    let modeSub: String = {
+        guard isConnected else { return "当前不经过代理，全部流量走系统原生直连" }
+        switch currentMode {
+        case .rule: return "按分流规则自动决定代理或直连"
+        case .global: return "全部流量经代理转发"
+        case .direct: return "全部流量直连，不经过代理"
+        }
+    }()
+    let takeoverModes = TrafficTakeoverMode.allCases
+    let takeoverIdx = takeoverModes.firstIndex(of: viewModel.v1State.trafficTakeover) ?? 1
+    let takeoverSeg = flxSegmented(
+        labels: ["系统代理", "虚拟网卡"],
+        selected: takeoverIdx,
+        helps: ["接管经过系统代理的应用流量", "接管全部包括不遵循系统代理的应用流量"],
+        palette: p,
+        compact: true
+    ) { idx in
+        flxTask { await viewModel.setTrafficTakeoverMode(takeoverModes[idx]) }
+    }
+    .flxOpacity(isConnected ? 1.0 : 0.45)
+
+    let headerGrid = flxV2(4,
+        flxH3(12, flxHL(8, row1Left).flxFillWLead(), flxSpacer(4), masterSwitch.flxFrame(width: 124, alignment: .center)),
+        flxH3(12, p.t(modeSub, _fs(23, 0, 23, 1)).flxFillWLead(), flxSpacer(4), takeoverSeg.flxFrame(width: 124, alignment: .center))
+    ).flxPad(16, 15)
+
+    // Optional inline hairline banners (first-run Virtual NIC permission / missing nodes / all timed out)
+    var cardRows: [AnyView] = [headerGrid]
+    if viewModel.shouldShowTunPermissionBanner {
+        cardRows.append(p.div())
+        cardRows.append(
+            flxH5(8,
+                p.dot(29, 6),
+                p.t("首次启用虚拟网卡需授予系统网络扩展权限", _fs(23, 0, 22, 1)).flxFillWLead(),
+                flxSpacer(4),
+                p.b("暂用系统代理", nil, _bf(24, 8, 22, false, false)) {
+                    flxTask { await viewModel.setTrafficTakeoverMode(.systemProxy) }
+                },
+                p.pb("一键授权", nil, _bf(24, 10, 22, false, false)) {
+                    viewModel.grantVirtualNicPermissionFromBanner()
+                }
             )
-        }
-        bottomSection = AnyView(flxVL(8, trafficRows).animation(.easeInOut(duration: 0.18), value: hasLive))
-    } else {
-        bottomSection = p.u(localeStore, "home.disconnected_ready_hint", _fs(25, 0, 22)).flxLineLimit(1)
-    }
-
-    let hintBar: AnyView? = viewModel.masterSwitchInlineHint.map {
-        _heroInlineHintBar($0, viewModel: viewModel, localeStore: localeStore, palette: p)
-    } ?? (viewModel.allRoutableNodesTimedOut && !viewModel.isTestingLatency
-        ? _heroAllTimedOutBar(viewModel: viewModel, localeStore: localeStore, palette: p)
-        : nil)
-
-    return _flxIntState(0) { st in
-        let isExitHovered = (st.wrappedValue & 1) != 0
-        let isConcurrentExpanded = (st.wrappedValue & 2) != 0
-        var exitRowItems: [AnyView] = [
-            _heroDefaultExitControl(activeNode: activeNode, isExitHovered: isExitHovered, viewModel: viewModel, palette: p, localeStore: localeStore) { _flxSetBit(st, 1, $0) },
-            flxSpacer(8)
-        ]
-        if !viewModel.routableUserNodes.isEmpty {
-            exitRowItems.append(p.bt(localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.speed_test"), viewModel.isTestingLatency ? "hourglass" : "speedometer", _bf(28, 12, 24, false, viewModel.isTestingLatency || viewModel.connectionPhase == .offline)) { await viewModel.testLatency() }.flxHelp(localeStore.ui(_Uk.help_speed_test)))
-        }
-        var cardItems: [AnyView] = [flxHL(8, topRow)]
-        if let hintBar { cardItems.append(hintBar) }
-        cardItems.append(flxHL(8, exitRowItems))
-        cardItems.append(
-            Wave31NodeGroupViews.homeConcurrentCapsule(
-                viewModel: viewModel, palette: p, localeStore: localeStore, isExpanded: isConcurrentExpanded
-            ) {
-                withAnimation(.easeInOut(duration: 0.15)) { _flxSetBit(st, 2, !isConcurrentExpanded) }
-            }
+            .flxPad(16, 9)
+            .flxFillBg(p.cardSecondary)
         )
-        cardItems.append(p.div())
-        cardItems.append(bottomSection)
-        return flxVL(14, cardItems).flxPad(20, 18).flxClip().flxCard(p)
+    } else if let hint = viewModel.masterSwitchInlineHint {
+        cardRows.append(p.div())
+        cardRows.append(
+            flxH5(8, p.ic(hint == .missingNodes ? "globe" : "shield", _fs(24, 1, 29)), p.u(localeStore, hint.messageKey, _fs(24, 1, 21)).flxLineLimit(2).flxWrap(), flxSpacer(6), p.pb(localeStore.ui(hint.actionKey), nil, _bf(24, 10, 22, false, false)) { viewModel.performMasterSwitchInlineHintAction() }, _flxPlainBtn(p.ic("xmark", _fs(20, 1, 23)).flxFrame(width: 22, height: 22)) { viewModel.dismissMasterSwitchInlineHint() })
+            .flxPad(16, 8).flxFillBg(p.cardSecondary)
+        )
     }
-}
 
-@MainActor @inline(never)
-private func _heroInlineHintBar(_ hint: MasterSwitchInlineHint, viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette p: FlxCraftPalette) -> AnyView {
-    flxH5(8, p.ic(hint == .missingNodes ? "globe" : "shield", _fs(24, 1, 29)), p.u(localeStore, hint.messageKey, _fs(24, 1, 21)).flxLineLimit(2).flxWrap(), flxSpacer(6), p.pb(localeStore.ui(hint.actionKey), nil, _bf(28, 12, 24, false, false)) { viewModel.performMasterSwitchInlineHintAction() }, _flxPlainBtn(p.ic("xmark", _fs(20, 1, 23)).flxFrame(width: 22, height: 22)) { viewModel.dismissMasterSwitchInlineHint() }.flxA11yLabel(localeStore.ui(_Uk.add_cancel))).flxPad(12, 8).flxBg(p, 4, 8)
-}
-
-@MainActor @inline(never)
-private func _heroAllTimedOutBar(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette p: FlxCraftPalette) -> AnyView {
-    flxH5(8, p.ic("bolt.slash", _fs(23, 1, 22)), p.u(localeStore, _Uk.nodes_all_timeout_hint, _fs(24, 0, 22)).flxLineLimit(2).flxWrap(), flxSpacer(6), p.ubt(localeStore, _Uk.nodes_retest_cta, "speedometer", _bf(26, 10, 24, false, viewModel.isTestingLatency || viewModel.connectionPhase == .offline)) { await viewModel.testLatency() }, p.upb(localeStore, _Uk.home_switch_hint_import_cta, nil, _bf(26, 10, 23, false, false)) {
-            viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
-        }).flxPad(12, 8).flxBox(p, 4, 6, 8)
-}
-
-@MainActor @inline(never)
-private func _heroDefaultExitControl(
-    activeNode: OutboundNode?, isExitHovered: Bool, viewModel: AppViewModel, palette: FlxCraftPalette, localeStore: GlobalLocaleStore, onHover: @escaping (Bool) -> Void
-) -> AnyView {
-    if viewModel.routableUserNodes.isEmpty {
-        return palette.upb(localeStore, _Uk.home_exit_import_cta, "plus", _bf(28, 12, 24, false, false)) {
-            viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
+    // 4-Column 3-line summary strip (代理模式 | 出口范围 | 节点策略 | 当前出口节点)
+    let enabledRules = viewModel.userRules.filter(\.enabled).count
+    let modeTitle = currentMode == .rule ? "规则 · 默认" : localeStore.ui("home.mode.\(currentMode.rawValue)")
+    let modeMetaSub = currentMode == .rule ? "\(enabledRules) 条分流规则" : (currentMode == .global ? "全部流量走代理" : "全部流量直连")
+    let modeMenuItems: [FlxMenuItem] = RoutingMode.allCases.map { m in
+        .item(localeStore.ui("home.mode.\(m.rawValue)"), icon: m == currentMode ? "checkmark" : nil) {
+            flxTask { await viewModel.setMode(m) }
         }
     }
-    let exitLabel = viewModel.homeExitDisplayName()
-    var items: [AnyView] = [
-        palette.ic("globe", _fs(24, 0, 22)),
-        palette.t(exitLabel, _fs(26, 1, 21)).flxLineLimit(1, trunc: .tail)
+
+    let routableCount = viewModel.routableUserNodes.count
+    let isSingleNode = !(viewModel.status?.selectedOutbound ?? "auto:fastest").hasPrefix("auto:") && viewModel.status?.selectedOutbound != nil
+    let scopeTitle: String = isSingleNode ? "单个指定节点" : (viewModel.v1State.exitScopeKey == "all" ? "全部节点" : viewModel.v1State.exitScopeKey)
+    let scopeSub: String = isSingleNode ? "已固定单节点" : "共 \(routableCount) 个可用节点"
+    var scopeItems: [FlxMenuItem] = [
+        .item("全部节点 (\(routableCount))", icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
+            viewModel.v1State.exitScopeKey = "all"; viewModel.v1State.notifyChange()
+            flxTask { await viewModel.selectNode("auto:fastest") }
+        }
     ]
-    if let activeNode, !activeNode.isBuiltin {
-        items.append(palette.t("·", _fs(24, 0, 23)))
-        if viewModel.isTestingLatency {
-            items.append(palette.u(localeStore, _Uk.action_testing, _fs(24, 1, 22)).flxLineLimit(1).flxNoWrap())
-        } else {
-            let base = viewModel.latencyDisplay(for: activeNode)
-            let lat: NodeLatencyDisplay = (base == .untested && (viewModel.status?.lastRttMs ?? 0) > 0) ? .measured(viewModel.status?.lastRttMs ?? 0) : base
-            items.append(flxNumericText(latencyText(for: lat, localeStore: localeStore), 12, .medium, craftLatencyColor(for: lat, palette: palette)).flxLineLimit(1).flxNoWrap().ltrTechnicalField())
+    for sub in viewModel.subscriptions.prefix(6) {
+        scopeItems.append(.item(sub.group, icon: viewModel.v1State.exitScopeKey == sub.group ? "checkmark" : nil) {
+            viewModel.v1State.exitScopeKey = sub.group; viewModel.v1State.notifyChange()
+        })
+    }
+    if !viewModel.routableUserNodes.isEmpty {
+        scopeItems.append(.divider)
+        for n in viewModel.routableUserNodes.prefix(8) {
+            let lbl = viewModel.humanizedNodeLabel(n)
+            scopeItems.append(.item(lbl, icon: viewModel.status?.selectedOutbound == n.name ? "checkmark" : nil) {
+                flxTask { await viewModel.selectNode(n.name) }
+            })
         }
     }
-    items.append(palette.ic("chevron.right", _fs(19, 2, 23)))
-    return AnyView(_flxPlainBtn(
-        flxHL(6, items).flxPadH(10).flxFrame(height: 30)
-            .craftBg(isExitHovered ? palette.rowHoverFill : palette.cardSecondary, radius: 8)
-            .flxShapeRR(8)
-    ) { viewModel.selectPage(.connect) }
-    .flxA11yLabel(exitLabel)
-    .flxHelp(localeStore.ui(_Uk.home_switch_node_help))
-    .flxHover(onHover)
-    .animation(.easeInOut(duration: 0.16), value: exitLabel))
+
+    let stratTitle: String = isSingleNode ? "手动固定" : (viewModel.v1State.exitStrategy == "failover" ? "故障转移" : "速度优先")
+    let stratSub: String = isSingleNode ? "固定走已指定的单节点" : (viewModel.v1State.exitStrategy == "failover" ? "主节点异常时自动切换" : "自动选择延迟最低节点")
+    let stratItems: [FlxMenuItem] = [
+        .item("速度优先", icon: viewModel.v1State.exitStrategy == "fastest" ? "checkmark" : nil) {
+            viewModel.v1State.exitStrategy = "fastest"; viewModel.v1State.notifyChange()
+            flxTask { await viewModel.selectNode("auto:fastest") }
+        },
+        .item("故障转移", icon: viewModel.v1State.exitStrategy == "failover" ? "checkmark" : nil) {
+            viewModel.v1State.exitStrategy = "failover"; viewModel.v1State.notifyChange()
+            flxTask { await viewModel.selectNode("auto:failover") }
+        }
+    ]
+
+    let exitLine2: String = isConnected ? (activeNode != nil ? viewModel.humanizedNodeLabel(activeNode ?? OutboundNode(name: "—", protocolName: "", server: "", port: 0)) : "—") : "已关闭"
+    let exitLatDisplay: NodeLatencyDisplay = {
+        guard isConnected, let node = activeNode, !node.isBuiltin else { return .untested }
+        let base = viewModel.latencyDisplay(for: node)
+        if base == .untested, let rtt = viewModel.status?.lastRttMs, rtt > 0 { return .measured(rtt) }
+        return base
+    }()
+    let exitLine3Text: String = {
+        guard isConnected else { return "开启代理后生效" }
+        guard let node = activeNode, !node.isBuiltin else { return "—" }
+        let lat = latencyText(for: exitLatDisplay, localeStore: localeStore)
+        let proto = node.protocolName.isEmpty ? "" : " · \(node.protocolName.uppercased())"
+        return "\(lat)\(proto)"
+    }()
+    let exitLine3Color: Color = isConnected ? craftLatencyColor(for: exitLatDisplay, palette: p) : p.textTertiary
+
+    func menuCell(label: String, value: String, sub: String, items: [FlxMenuItem], dimmed: Bool) -> AnyView {
+        let menuLabel = AnyView(
+            (Text(value).font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.textPrimary)
+             + Text(" ").font(.system(size: 11))
+             + Text(Image(systemName: "chevron.down")).font(.system(size: 8.5, weight: .semibold)).foregroundColor(p.textTertiary))
+                .lineLimit(1)
+                .frame(height: 22, alignment: .leading)
+        )
+        return flxV3(3,
+            p.t(label, _fs(21, 0, 23, 1)),
+            flxMenu(items, label: menuLabel, fixed: true),
+            p.n(sub, _fs(21, 0, 23, 1))
+        )
+        .flxFillWLead().flxPad(14, 11).flxOpacity(dimmed ? 0.78 : 1.0)
+    }
+
+    let exitCell = _flxPlainBtn(
+        flxV3(3,
+            p.t("当前出口节点", _fs(21, 0, 23, 1)),
+            p.t(exitLine2, _fs(25, 2, isConnected ? 21 : 22, 1)).flxFrame(height: 22, alignment: .leading),
+            flxNumericText(exitLine3Text, 10.5, .regular, exitLine3Color).flxLineLimit(1).ltrTechnicalField()
+        )
+        .flxFillWLead().flxPad(14, 11).flxOpacity(isConnected ? 1.0 : 0.55).flxShapeRect()
+    ) {
+        if isConnected { viewModel.openProxySubTab(.subs) }
+    }
+
+    let vSep = Rectangle().fill(p.hairline).flxFrame(width: 0.5)
+    let strip = flxHL(0, [
+        menuCell(label: "代理模式", value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected),
+        vSep,
+        menuCell(label: "出口范围", value: scopeTitle, sub: scopeSub, items: scopeItems, dimmed: !isConnected),
+        vSep,
+        isSingleNode
+            ? flxV3(3, p.t("节点策略", _fs(21, 0, 23, 1)), p.t(stratTitle, _fs(25, 2, 21, 1)).flxFrame(height: 22, alignment: .leading), p.t(stratSub, _fs(21, 0, 23, 1))).flxFillWLead().flxPad(14, 11).flxOpacity(isConnected ? 1.0 : 0.78)
+            : menuCell(label: "节点策略", value: stratTitle, sub: stratSub, items: stratItems, dimmed: !isConnected),
+        vSep,
+        exitCell
+    ]).flxFrame(height: 74)
+
+    cardRows.append(p.div())
+    cardRows.append(strip)
+    return flxVL(0, cardRows).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
 }

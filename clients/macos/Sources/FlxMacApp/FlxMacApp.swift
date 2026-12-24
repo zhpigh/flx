@@ -318,7 +318,11 @@ struct FlxMacApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button(localeStore.ui(_Uk.nav_settings)) {
                     viewModel.openSettings(section: viewModel.activeSettingsSection)
-                    openWindow(id: "settings")
+                    if viewModel.releaseScope == .v1 {
+                        openWindow(id: "main")
+                    } else {
+                        openWindow(id: "settings")
+                    }
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 .keyboardShortcut(",", modifiers: [.command])
@@ -340,10 +344,12 @@ struct FlxMacApp: App {
                 }
                 .keyboardShortcut("t", modifiers: [.command])
 
-                Button(localeStore.ui("liveconn.open_entry")) {
-                    viewModel.openLiveConnectionsSheet()
+                if viewModel.releaseScope.showsLiveConnections {
+                    Button(localeStore.ui("liveconn.open_entry")) {
+                        viewModel.openLiveConnectionsSheet()
+                    }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
                 }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
             }
         }
 
