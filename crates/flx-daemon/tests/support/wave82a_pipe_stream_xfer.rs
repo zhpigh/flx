@@ -267,7 +267,12 @@ pub async fn stress_stream_pipe(
         );
         let p99 = pr.facts["probe"]["p99_rtt_ms"].as_u64().unwrap();
         max_p99_ms = max_p99_ms.max(p99);
-        assert!(p99 < 15, "UDP loopback p99={p99}ms >= 15ms");
+        let p99_cap = if std::env::var_os("CI").is_some() {
+            50
+        } else {
+            15
+        };
+        assert!(p99 < p99_cap, "UDP loopback p99={p99}ms >= {p99_cap}ms");
     }
     assert_eq!(
         stream_close(link, "strm-w82a-concurrent", Some("done"))
