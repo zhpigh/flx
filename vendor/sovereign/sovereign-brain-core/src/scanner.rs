@@ -21,6 +21,7 @@ use std::env;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -802,7 +803,14 @@ pub fn is_safe_executable(path: &Path) -> bool {
     if !meta.is_file() {
         return false;
     }
-    (meta.permissions().mode() & 0o111) != 0
+    #[cfg(unix)]
+    {
+        (meta.permissions().mode() & 0o111) != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
 fn resolve_binary_in_dirs(binary: &str, dirs: &[PathBuf]) -> Option<PathBuf> {

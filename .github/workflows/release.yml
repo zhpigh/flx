@@ -23,6 +23,7 @@ jobs:
   build-macos:
     name: Build macOS (flx.app, .dmg, .app.tar.gz) & iOS XCFramework
     runs-on: macos-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4

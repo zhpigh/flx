@@ -1560,6 +1560,7 @@ fn write_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), ComposerStoreError
         file.set_permissions(fs::Permissions::from_mode(0o600))?;
         file.write_all(bytes)?;
         file.sync_all()?;
+        drop(file);
         fs::rename(&tmp_path, path)?;
         Ok(())
     })();

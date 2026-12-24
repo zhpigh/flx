@@ -1187,6 +1187,7 @@ dependencies = [
 name = "sovereign-brain-core"
 version = "1.0.0"
 dependencies = [
+ "getrandom 0.3.4",
  "libc",
  "serde",
  "serde_json",

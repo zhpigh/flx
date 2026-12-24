@@ -19,12 +19,16 @@ use sha2::{Digest, Sha256};
 use sovereign_proto::validate_no_duplicate_keys;
 use std::collections::BTreeMap;
 use std::env;
+#[cfg(unix)]
 use std::ffi::CString;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
+#[cfg(unix)]
 use std::os::unix::ffi::OsStrExt;
+#[cfg(unix)]
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+#[cfg(unix)]
 use std::os::unix::io::{AsRawFd, FromRawFd};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{compiler_fence, AtomicU64, Ordering};
@@ -210,10 +214,17 @@ pub(crate) fn hex_decode(input: &str) -> Result<Vec<u8>, BrainError> {
     Ok(out)
 }
 
-/// Returns current effective Unix UID.
+/// Returns current effective Unix UID (returns `0` on non-Unix platforms).
 pub fn current_euid() -> u32 {
-    // SAFETY: `geteuid` has no preconditions and cannot fail.
-    unsafe { libc::geteuid() }
+    #[cfg(unix)]
+    {
+        // SAFETY: `geteuid` has no preconditions and cannot fail.
+        unsafe { libc::geteuid() }
+    }
+    #[cfg(not(unix))]
+    {
+        0
+    }
 }
 
 /// Returns `true` if `path` resides under `/tmp` or `/private/tmp` (checked both lexically and
@@ -251,6 +262,16 @@ pub fn resolve_sovereign_config_dir() -> Result<PathBuf, BrainError> {
         }
     }
     let home = env::var_os("HOME")
+        .or_else(|| {
+            #[cfg(windows)]
+            {
+                env::var_os("USERPROFILE")
+            }
+            #[cfg(not(windows))]
+            {
+                None
+            }
+        })
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| BrainError::InsecurePermissions {
@@ -279,6 +300,7 @@ fn to_absolute_lexical(path: &Path) -> Result<PathBuf, BrainError> {
     }
 }
 
+#[cfg(unix)]
 fn validate_dir_component(cur: &Path, euid: u32) -> Result<(), BrainError> {
     let meta = fs::symlink_metadata(cur)?;
     let mode = meta.mode() & 0o7777;
@@ -362,6 +384,20 @@ fn validate_dir_component(cur: &Path, euid: u32) -> Result<(), BrainError> {
     }
 }
 
+#[cfg(not(unix))]
+fn validate_dir_component(cur: &Path, euid: u32) -> Result<(), BrainError> {
+    let meta = fs::symlink_metadata(cur)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(BrainError::InsecurePermissions {
+            path: cur.display().to_string(),
+            mode: 0,
+            owner_uid: 0,
+            expected_uid: euid,
+        });
+    }
+    Ok(())
+}
+
 /// Validates every ancestor directory of `path` up to `/` (rejects user symlinks, `0777`/group-writable
 /// parents, and foreign-owned directories).
 pub fn validate_secure_parent_dir(path: &Path) -> Result<(), BrainError> {
@@ -376,29 +412,58 @@ pub fn validate_secure_parent_dir(path: &Path) -> Result<(), BrainError> {
         });
     };
 
-    let mut normal_segments = Vec::new();
-    for comp in parent.components() {
-        match comp {
-            Component::RootDir | Component::CurDir => {}
-            Component::Normal(seg) => normal_segments.push(seg),
-            Component::ParentDir | Component::Prefix(_) => {
-                return Err(BrainError::InsecurePermissions {
-                    path: path.display().to_string(),
-                    mode: 0,
-                    owner_uid: 0,
-                    expected_uid: euid,
-                });
+    #[cfg(unix)]
+    {
+        let mut normal_segments = Vec::new();
+        for comp in parent.components() {
+            match comp {
+                Component::RootDir | Component::CurDir => {}
+                Component::Normal(seg) => normal_segments.push(seg),
+                Component::ParentDir | Component::Prefix(_) => {
+                    return Err(BrainError::InsecurePermissions {
+                        path: path.display().to_string(),
+                        mode: 0,
+                        owner_uid: 0,
+                        expected_uid: euid,
+                    });
+                }
             }
         }
+
+        validate_dir_component(Path::new("/"), euid)?;
+        let mut cur = PathBuf::from("/");
+        for seg in normal_segments {
+            cur.push(seg);
+            validate_dir_component(&cur, euid)?;
+        }
+        Ok(())
     }
 
-    validate_dir_component(Path::new("/"), euid)?;
-    let mut cur = PathBuf::from("/");
-    for seg in normal_segments {
-        cur.push(seg);
-        validate_dir_component(&cur, euid)?;
+    #[cfg(not(unix))]
+    {
+        let mut cur = PathBuf::new();
+        for comp in parent.components() {
+            match comp {
+                Component::ParentDir => {
+                    return Err(BrainError::InsecurePermissions {
+                        path: path.display().to_string(),
+                        mode: 0,
+                        owner_uid: 0,
+                        expected_uid: euid,
+                    });
+                }
+                Component::CurDir => {}
+                Component::Prefix(_) | Component::RootDir => {
+                    cur.push(comp.as_os_str());
+                }
+                Component::Normal(seg) => {
+                    cur.push(seg);
+                    validate_dir_component(&cur, euid)?;
+                }
+            }
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 /// Ensures `dir` exists as a non-symlink `0700` directory owned by current EUID with secure ancestors.
@@ -406,93 +471,144 @@ pub fn ensure_dir_0700(dir: &Path) -> Result<(), BrainError> {
     let euid = current_euid();
     let abs_dir = to_absolute_lexical(dir)?;
 
-    let mut normal_segments = Vec::new();
-    for comp in abs_dir.components() {
-        match comp {
-            Component::RootDir | Component::CurDir => {}
-            Component::Normal(seg) => normal_segments.push(seg),
-            Component::ParentDir | Component::Prefix(_) => {
-                return Err(BrainError::InsecurePermissions {
-                    path: dir.display().to_string(),
-                    mode: 0,
-                    owner_uid: 0,
-                    expected_uid: euid,
-                });
-            }
-        }
-    }
-
-    if normal_segments.is_empty() {
-        return Err(BrainError::InsecurePermissions {
-            path: dir.display().to_string(),
-            mode: 0,
-            owner_uid: 0,
-            expected_uid: euid,
-        });
-    }
-
-    validate_dir_component(Path::new("/"), euid)?;
-
-    let mut cur = PathBuf::from("/");
-    let total = normal_segments.len();
-    for (idx, seg) in normal_segments.into_iter().enumerate() {
-        cur.push(seg);
-        let is_leaf = idx + 1 == total;
-        match fs::symlink_metadata(&cur) {
-            Ok(meta) => {
-                if is_leaf {
-                    let mode = meta.mode() & 0o7777;
-                    let owner_uid = meta.uid();
-                    if meta.file_type().is_symlink()
-                        || !meta.file_type().is_dir()
-                        || owner_uid != euid
-                        || (mode & 0o022 != 0)
-                    {
-                        return Err(BrainError::InsecurePermissions {
-                            path: cur.display().to_string(),
-                            mode,
-                            owner_uid,
-                            expected_uid: euid,
-                        });
-                    }
-                } else {
-                    validate_dir_component(&cur, euid)?;
-                }
-            }
-            Err(e) if e.kind() == ErrorKind::NotFound => match fs::create_dir(&cur) {
-                Ok(()) => {
-                    fs::set_permissions(&cur, fs::Permissions::from_mode(0o700))?;
-                }
-                Err(create_err) if create_err.kind() == ErrorKind::AlreadyExists => {
-                    validate_dir_component(&cur, euid)?;
-                }
-                Err(create_err) => return Err(BrainError::Io(create_err)),
-            },
-            Err(e) => return Err(BrainError::Io(e)),
-        }
-    }
-
-    validate_secure_parent_dir(&abs_dir)?;
-    let leaf_meta = fs::symlink_metadata(&abs_dir)?;
-    let leaf_mode = leaf_meta.mode() & 0o7777;
-    if leaf_meta.file_type().is_symlink()
-        || !leaf_meta.file_type().is_dir()
-        || leaf_meta.uid() != euid
+    #[cfg(unix)]
     {
-        return Err(BrainError::InsecurePermissions {
-            path: abs_dir.display().to_string(),
-            mode: leaf_mode,
-            owner_uid: leaf_meta.uid(),
-            expected_uid: euid,
-        });
+        let mut normal_segments = Vec::new();
+        for comp in abs_dir.components() {
+            match comp {
+                Component::RootDir | Component::CurDir => {}
+                Component::Normal(seg) => normal_segments.push(seg),
+                Component::ParentDir | Component::Prefix(_) => {
+                    return Err(BrainError::InsecurePermissions {
+                        path: dir.display().to_string(),
+                        mode: 0,
+                        owner_uid: 0,
+                        expected_uid: euid,
+                    });
+                }
+            }
+        }
+
+        if normal_segments.is_empty() {
+            return Err(BrainError::InsecurePermissions {
+                path: dir.display().to_string(),
+                mode: 0,
+                owner_uid: 0,
+                expected_uid: euid,
+            });
+        }
+
+        validate_dir_component(Path::new("/"), euid)?;
+
+        let mut cur = PathBuf::from("/");
+        let total = normal_segments.len();
+        for (idx, seg) in normal_segments.into_iter().enumerate() {
+            cur.push(seg);
+            let is_leaf = idx + 1 == total;
+            match fs::symlink_metadata(&cur) {
+                Ok(meta) => {
+                    if is_leaf {
+                        let mode = meta.mode() & 0o7777;
+                        let owner_uid = meta.uid();
+                        if meta.file_type().is_symlink()
+                            || !meta.file_type().is_dir()
+                            || owner_uid != euid
+                            || (mode & 0o022 != 0)
+                        {
+                            return Err(BrainError::InsecurePermissions {
+                                path: cur.display().to_string(),
+                                mode,
+                                owner_uid,
+                                expected_uid: euid,
+                            });
+                        }
+                    } else {
+                        validate_dir_component(&cur, euid)?;
+                    }
+                }
+                Err(e) if e.kind() == ErrorKind::NotFound => match fs::create_dir(&cur) {
+                    Ok(()) => {
+                        fs::set_permissions(&cur, fs::Permissions::from_mode(0o700))?;
+                    }
+                    Err(create_err) if create_err.kind() == ErrorKind::AlreadyExists => {
+                        validate_dir_component(&cur, euid)?;
+                    }
+                    Err(create_err) => return Err(BrainError::Io(create_err)),
+                },
+                Err(e) => return Err(BrainError::Io(e)),
+            }
+        }
+
+        validate_secure_parent_dir(&abs_dir)?;
+        let leaf_meta = fs::symlink_metadata(&abs_dir)?;
+        let leaf_mode = leaf_meta.mode() & 0o7777;
+        if leaf_meta.file_type().is_symlink()
+            || !leaf_meta.file_type().is_dir()
+            || leaf_meta.uid() != euid
+        {
+            return Err(BrainError::InsecurePermissions {
+                path: abs_dir.display().to_string(),
+                mode: leaf_mode,
+                owner_uid: leaf_meta.uid(),
+                expected_uid: euid,
+            });
+        }
+        fs::set_permissions(&abs_dir, fs::Permissions::from_mode(0o700))?;
+        Ok(())
     }
-    fs::set_permissions(&abs_dir, fs::Permissions::from_mode(0o700))?;
-    Ok(())
+
+    #[cfg(not(unix))]
+    {
+        let mut cur = PathBuf::new();
+        let mut saw_normal = false;
+        for comp in abs_dir.components() {
+            match comp {
+                Component::ParentDir => {
+                    return Err(BrainError::InsecurePermissions {
+                        path: dir.display().to_string(),
+                        mode: 0,
+                        owner_uid: 0,
+                        expected_uid: euid,
+                    });
+                }
+                Component::CurDir => {}
+                Component::Prefix(_) | Component::RootDir => {
+                    cur.push(comp.as_os_str());
+                }
+                Component::Normal(seg) => {
+                    saw_normal = true;
+                    cur.push(seg);
+                    match fs::symlink_metadata(&cur) {
+                        Ok(_) => validate_dir_component(&cur, euid)?,
+                        Err(e) if e.kind() == ErrorKind::NotFound => match fs::create_dir(&cur) {
+                            Ok(()) => {}
+                            Err(create_err) if create_err.kind() == ErrorKind::AlreadyExists => {
+                                validate_dir_component(&cur, euid)?;
+                            }
+                            Err(create_err) => return Err(BrainError::Io(create_err)),
+                        },
+                        Err(e) => return Err(BrainError::Io(e)),
+                    }
+                }
+            }
+        }
+        if !saw_normal {
+            return Err(BrainError::InsecurePermissions {
+                path: dir.display().to_string(),
+                mode: 0,
+                owner_uid: 0,
+                expected_uid: euid,
+            });
+        }
+        validate_dir_component(&abs_dir, euid)?;
+        Ok(())
+    }
 }
 
 /// Opens an existing file atomically with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`,
 /// verifies `fstat` (`S_ISREG`, `uid == geteuid()`, `(mode & 0o7777) == 0o600`, `size <= max_bytes`),
 /// and reads its bounded contents. Returns `Ok(None)` if the file or parent directory does not exist.
+#[cfg(unix)]
 pub fn read_file_0600(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, BrainError> {
     let expected_uid = current_euid();
 
@@ -574,6 +690,65 @@ pub fn read_file_0600(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, Br
     Ok(Some(raw))
 }
 
+/// Non-Unix bounded file read that rejects symlinks and non-regular files.
+#[cfg(not(unix))]
+pub fn read_file_0600(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, BrainError> {
+    let expected_uid = current_euid();
+
+    match validate_secure_parent_dir(path) {
+        Ok(()) => {}
+        Err(BrainError::Io(e)) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    }
+
+    let meta = match fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(BrainError::Io(e)),
+    };
+
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(BrainError::InsecurePermissions {
+            path: path.display().to_string(),
+            mode: 0,
+            owner_uid: 0,
+            expected_uid,
+        });
+    }
+
+    if meta.len() > max_bytes {
+        return Err(BrainError::FileTooLarge {
+            path: path.display().to_string(),
+            size: meta.len(),
+            max: max_bytes,
+        });
+    }
+
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(BrainError::Io(e)),
+    };
+
+    let mut raw = Vec::with_capacity((meta.len() as usize).min(4096));
+    if let Err(e) = file.take(max_bytes + 1).read_to_end(&mut raw) {
+        zeroize_bytes(&mut raw);
+        return Err(BrainError::Io(e));
+    }
+
+    if (raw.len() as u64) > max_bytes {
+        let actual = raw.len() as u64;
+        zeroize_bytes(&mut raw);
+        return Err(BrainError::FileTooLarge {
+            path: path.display().to_string(),
+            size: actual,
+            max: max_bytes,
+        });
+    }
+
+    Ok(Some(raw))
+}
+
 /// Atomically writes `bytes` to `path` with strict `0600` file permissions and `0700` parent dir.
 pub fn write_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), BrainError> {
     static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -585,10 +760,14 @@ pub fn write_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), BrainError> {
     // Refuse overwriting a symlink at the target path itself.
     if let Ok(meta) = fs::symlink_metadata(path) {
         if meta.file_type().is_symlink() {
+            #[cfg(unix)]
+            let (mode, owner_uid) = (meta.mode() & 0o7777, meta.uid());
+            #[cfg(not(unix))]
+            let (mode, owner_uid) = (0, 0);
             return Err(BrainError::InsecurePermissions {
                 path: path.display().to_string(),
-                mode: meta.mode() & 0o7777,
-                owner_uid: meta.uid(),
+                mode,
+                owner_uid,
                 expected_uid: current_euid(),
             });
         }
@@ -603,13 +782,15 @@ pub fn write_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), BrainError> {
     let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{pid}.{seq}"));
 
     let write_res = (|| -> Result<(), BrainError> {
-        let mut file = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&tmp_path)?;
+        let mut opts = OpenOptions::new();
+        opts.create_new(true).write(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        let mut file = opts.open(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
+        drop(file);
+        #[cfg(unix)]
         fs::set_permissions(&tmp_path, fs::Permissions::from_mode(0o600))?;
         fs::rename(&tmp_path, path)?;
         Ok(())
@@ -640,19 +821,33 @@ pub fn quarantine_corrupt_file_0600(path: &Path) -> Result<Option<PathBuf>, Brai
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(BrainError::Io(e)),
     };
-    let mode = meta.mode() & 0o7777;
-    let owner_uid = meta.uid();
-    if meta.file_type().is_symlink()
-        || !meta.file_type().is_file()
-        || owner_uid != expected_uid
-        || mode != 0o600
+    #[cfg(unix)]
     {
-        return Err(BrainError::InsecurePermissions {
-            path: path.display().to_string(),
-            mode,
-            owner_uid,
-            expected_uid,
-        });
+        let mode = meta.mode() & 0o7777;
+        let owner_uid = meta.uid();
+        if meta.file_type().is_symlink()
+            || !meta.file_type().is_file()
+            || owner_uid != expected_uid
+            || mode != 0o600
+        {
+            return Err(BrainError::InsecurePermissions {
+                path: path.display().to_string(),
+                mode,
+                owner_uid,
+                expected_uid,
+            });
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(BrainError::InsecurePermissions {
+                path: path.display().to_string(),
+                mode: 0,
+                owner_uid: 0,
+                expected_uid,
+            });
+        }
     }
 
     let orig_name = path
@@ -667,7 +862,10 @@ pub fn quarantine_corrupt_file_0600(path: &Path) -> Result<Option<PathBuf>, Brai
     }
 
     fs::rename(path, &backup_path)?;
-    let _ = fs::set_permissions(&backup_path, fs::Permissions::from_mode(0o600));
+    #[cfg(unix)]
+    {
+        let _ = fs::set_permissions(&backup_path, fs::Permissions::from_mode(0o600));
+    }
     Ok(Some(backup_path))
 }
 
@@ -675,11 +873,18 @@ pub fn quarantine_corrupt_file_0600(path: &Path) -> Result<Option<PathBuf>, Brai
 // Pure-Rust Authenticated Encryption (HKDF-SHA256 + SHA256-CTR + HMAC-SHA256)
 // ============================================================================
 
-/// Fills `buf` strictly from OS CSPRNG (`/dev/urandom`).
+/// Fills `buf` strictly from OS CSPRNG (`/dev/urandom` on Unix, `getrandom` on Windows/other).
 pub fn fill_csprng(buf: &mut [u8]) -> Result<(), BrainError> {
-    let mut urandom = File::open("/dev/urandom")?;
-    urandom.read_exact(buf)?;
-    Ok(())
+    #[cfg(unix)]
+    {
+        let mut urandom = File::open("/dev/urandom")?;
+        urandom.read_exact(buf)?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        getrandom::fill(buf).map_err(|e| BrainError::Io(std::io::Error::other(e.to_string())))
+    }
 }
 
 /// Generates a human-readable share code (`SOV-XXXX-XXXX`, 40-bit unbiased OS CSPRNG entropy).
