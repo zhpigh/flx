@@ -100,10 +100,10 @@ enum V1OpenAccessSettingsView {
                 }
             }
             httpBlock.append(
-                flxV2(6,
-                    p.t("开放给虚拟局域网（按圈子白名单控制）", _fs(21, 1, 22)),
+                flxV2(7,
+                    p.t("按虚拟局域网白名单控制", _fs(21, 1, 22)),
                     flxHL(6, chips)
-                ).flxPad(10, 9).flxBox(p, 4, 5, 8)
+                ).flxPad(11, 9).flxFillWLead().flxBg(p, 4, 8)
             )
         }
         mcpRows.append(flxVL(9, httpBlock).flxPad(14, 11))

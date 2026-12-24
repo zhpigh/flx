@@ -32,9 +32,13 @@ enum FlxPermissionsUI {
             }
             rows.append(flxHL(12, rItems).flxPad(16, 11))
         }
-        return flxV2(8, flxSp2(8, palette.u(localeStore, _Uk.perm_section_title, _fs(23, 1, 22)).flxPad(.leading, 4), palette.ub(localeStore, _Uk.perm_recheck, "arrow.clockwise") {
-                    viewModel.refreshPermissions()
-                }), flxVC(0, rows).flxCard(palette))
+        let headerLead: AnyView = viewModel.releaseScope == .v1
+            ? palette.t("仅在使用对应功能时引导开启，启动时不打扰。", _fs(23, 0, 22, 2))
+            : palette.u(localeStore, _Uk.perm_section_title, _fs(23, 1, 22)).flxPad(.leading, 4)
+        let refreshBtn: AnyView = viewModel.releaseScope == .v1
+            ? palette.b("刷新状态", "arrow.clockwise") { viewModel.refreshPermissions() }
+            : palette.ub(localeStore, _Uk.perm_recheck, "arrow.clockwise") { viewModel.refreshPermissions() }
+        return flxV2(10, flxSp2(8, headerLead, refreshBtn), flxVC(0, rows).flxCard(palette))
     }
 
     @inline(never)

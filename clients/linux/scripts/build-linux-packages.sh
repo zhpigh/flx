@@ -182,7 +182,7 @@ EOF
     create_root_tar_gz "${deb_root}" "${deb_ar_dir}/data.tar.gz" .
     strip_macos_metadata "${deb_ar_dir}"
     rm -f "${deb_out}"
-    (cd "${deb_ar_dir}" && ar rc "${deb_out}" debian-binary control.tar.gz data.tar.gz)
+    (cd "${deb_ar_dir}" && ar rcS "${deb_out}" debian-binary control.tar.gz data.tar.gz)
 
     # Verify .deb structural integrity
     local members

@@ -336,7 +336,7 @@ with tarfile.open(bad_owner, "w:gz") as tf:
     ti = tarfile.TarInfo("./control")
     ti.uid = 501
     ti.gid = 20
-    ti.uname = "zhanping"
+    ti.uname = "devuser"
     ti.gname = "staff"
     ti.size = 4
     tf.addfile(ti, io.BytesIO(b"ctrl"))

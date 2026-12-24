@@ -14,18 +14,22 @@ enum FlxYoukunMark {
     }
 }
 
-/// Official dual-theme Youkun squircle emblem matching SSOT `app-icon-light.svg` (porcelain white +
-/// charcoal Youkun) and `app-icon-dark.svg` (matte obsidian + silver/white Youkun).
-/// Clicking triggers a single-shot 420ms "Breakwater Glide" micro-motion (1.2s throttle, Reduce Motion safe).
+/// Frameless pure-vector Youkun brand mark matching V1 `flx-design.html` (zero squircle tile box).
+/// Renders directly on the surface in `#F5F5F5/#A6A6A6` (Dark) or `#111111/#666666` (Light).
 @MainActor @inline(never)
 func FlxBrandMark(size: CGFloat = 24, isDark: Bool = false) -> AnyView {
-    let theme: SolidTheme = isDark ? .dark : .light
-    return _flxIntState(0) { st in
-        let progress = Double(st.wrappedValue) / 10000.0
-        return AnyView(Image(nsImage: FlxYoukunBrand.makeAnimatedApplicationIconImage(for: theme, pixelSize: 64, progress: progress))
-            .resizable().interpolation(.high).frame(width: size, height: size)
-            .onTapGesture { FlxYoukunMotion.runOnce(slot: 1) { p, _ in st.wrappedValue = Int((p * 10000.0).rounded()) } })
-    }
+    let primaryColor = isDark ? Color(hex: 0xF5F5F5) : Color(hex: 0x111111)
+    let secondaryColor = isDark ? Color(hex: 0xA6A6A6) : Color(hex: 0x666666)
+    return AnyView(
+        Canvas { ctx, canvasSize in
+            let s = min(canvasSize.width, canvasSize.height) / 512.0
+            ctx.scaleBy(x: s, y: s)
+            ctx.fill(Path(FlxYoukunMark.secondaryPath), with: .color(secondaryColor), style: FillStyle(eoFill: true))
+            ctx.fill(Path(FlxYoukunMark.primaryPath), with: .color(primaryColor), style: FillStyle(eoFill: true))
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("flx")
+    )
 }
 
 /// Crisp 6pt flat status indicator dot (zero glow halo, zero infinite animation).

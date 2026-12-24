@@ -19,7 +19,7 @@ enum V1AdvancedAndAboutViews {
         let takeoverIdx = takeoverAll.firstIndex(of: viewModel.v1State.trafficTakeover) ?? 1
         let livePortStr = viewModel.resolvedLiveListenPort.map(String.init)
             ?? (viewModel.icebergEffectiveValue(for: "inbound.mixed_port").uint64Value.map(String.init) ?? "7890")
-        let dnsOpts = [("auto", "自动（推荐）"), ("doh", "强制加密 (DoH)"), ("system", "系统")]
+        let dnsOpts = [("auto", "自动（推荐）"), ("doh", "强制加密（DoH）"), ("system", "系统")]
 
         return _flxBagState(_FlxBag(s0: livePortStr, s1: viewModel.v1State.customRelayServer)) { bag in
             let portBind = Binding<String>(get: { bag.wrappedValue.s0 }, set: { bag.wrappedValue.s0 = $0.filter(\.isNumber) })
@@ -146,7 +146,7 @@ enum V1AdvancedAndAboutViews {
     ) -> AnyView {
         let verStatus = viewModel.v1State.aboutUpdateStatus ?? "检查更新"
         let hero = flxVC3(8,
-            FlxBrandMark(size: 46, isDark: p.isDark).flxFrame(width: 56, height: 56).craftElevatedCard(palette: p, cornerRadius: 14),
+            FlxBrandMark(size: 48, isDark: p.isDark),
             p.t("flx", _fs(36, 2, 21)).flxTrack(-0.3),
             p.t("全平台代理与私密设备组网", _fs(24, 0, 22))
         ).flxFlexFrame(maxWidth: .infinity).flxPad(12, 14)
@@ -166,14 +166,13 @@ enum V1AdvancedAndAboutViews {
             p.div(),
             flxH3(8, p.t("开源协议", _fs(24, 0, 22)), flxSpacer(4), p.m("Apache-2.0", _fs(23, 0, 21, 4))).flxPad(14, 11),
             p.div(),
-            flxH4(8,
-                p.t("开源项目", _fs(24, 0, 22)),
+            flxH3(8,
+                p.t("项目主页", _fs(24, 0, 22)),
                 flxSpacer(4),
-                _flxPlainBtn(p.t("GitHub ↗", _fs(23, 1, 21))) {
+                _flxPlainBtn(
+                    flxH2(6, _githubMonochromeMark(size: 14, color: p.textPrimary), p.t("GitHub ↗", _fs(23, 1, 21)))
+                ) {
                     if let url = URL(string: "https://github.com/zhpigh/flx") { NSWorkspace.shared.open(url) }
-                },
-                _flxPlainBtn(p.t("Issues ↗", _fs(23, 0, 22))) {
-                    if let url = URL(string: "https://github.com/zhpigh/flx/issues") { NSWorkspace.shared.open(url) }
                 }
             ).flxPad(14, 11),
             p.div(),
@@ -187,5 +186,44 @@ enum V1AdvancedAndAboutViews {
         ]).craftElevatedCard(palette: p, cornerRadius: 10)
 
         return flxV2(12, hero, infoCard)
+    }
+
+    /// Pure-monochrome GitHub Octocat vector mark (16x16 viewBox scaled cleanly).
+    @inline(never)
+    private static func _githubMonochromeMark(size: CGFloat, color: Color) -> AnyView {
+        AnyView(
+            Canvas { ctx, sz in
+                let s = min(sz.width, sz.height) / 16.0
+                var path = Path()
+                path.move(to: CGPoint(x: 8.0 * s, y: 0.2 * s))
+                path.addCurve(to: CGPoint(x: 0.0 * s, y: 8.2 * s), control1: CGPoint(x: 3.58 * s, y: 0.2 * s), control2: CGPoint(x: 0.0 * s, y: 3.78 * s))
+                path.addCurve(to: CGPoint(x: 5.47 * s, y: 15.79 * s), control1: CGPoint(x: 0.0 * s, y: 11.74 * s), control2: CGPoint(x: 2.29 * s, y: 14.73 * s))
+                path.addCurve(to: CGPoint(x: 6.0 * s, y: 15.27 * s), control1: CGPoint(x: 5.87 * s, y: 15.86 * s), control2: CGPoint(x: 6.0 * s, y: 15.62 * s))
+                path.addLine(to: CGPoint(x: 6.0 * s, y: 13.57 * s))
+                path.addCurve(to: CGPoint(x: 2.75 * s, y: 12.71 * s), control1: CGPoint(x: 3.78 * s, y: 14.05 * s), control2: CGPoint(x: 3.31 * s, y: 12.63 * s))
+                path.addCurve(to: CGPoint(x: 1.86 * s, y: 11.55 * s), control1: CGPoint(x: 2.38 * s, y: 11.79 * s), control2: CGPoint(x: 1.86 * s, y: 11.55 * s))
+                path.addCurve(to: CGPoint(x: 2.02 * s, y: 11.39 * s), control1: CGPoint(x: 1.13 * s, y: 11.05 * s), control2: CGPoint(x: 1.92 * s, y: 11.39 * s))
+                path.addCurve(to: CGPoint(x: 3.32 * s, y: 12.27 * s), control1: CGPoint(x: 2.82 * s, y: 11.45 * s), control2: CGPoint(x: 3.24 * s, y: 12.22 * s))
+                path.addCurve(to: CGPoint(x: 6.05 * s, y: 12.82 * s), control1: CGPoint(x: 4.04 * s, y: 13.5 * s), control2: CGPoint(x: 5.21 * s, y: 13.15 * s))
+                path.addCurve(to: CGPoint(x: 6.66 * s, y: 11.69 * s), control1: CGPoint(x: 6.13 * s, y: 12.3 * s), control2: CGPoint(x: 6.34 * s, y: 11.94 * s))
+                path.addCurve(to: CGPoint(x: 3.01 * s, y: 7.73 * s), control1: CGPoint(x: 4.89 * s, y: 11.49 * s), control2: CGPoint(x: 3.01 * s, y: 10.8 * s))
+                path.addCurve(to: CGPoint(x: 3.84 * s, y: 5.58 * s), control1: CGPoint(x: 3.01 * s, y: 6.84 * s), control2: CGPoint(x: 3.33 * s, y: 6.12 * s))
+                path.addCurve(to: CGPoint(x: 3.92 * s, y: 3.45 * s), control1: CGPoint(x: 3.76 * s, y: 5.38 * s), control2: CGPoint(x: 3.48 * s, y: 4.56 * s))
+                path.addCurve(to: CGPoint(x: 6.12 * s, y: 4.28 * s), control1: CGPoint(x: 4.6 * s, y: 3.24 * s), control2: CGPoint(x: 6.12 * s, y: 4.28 * s))
+                path.addCurve(to: CGPoint(x: 9.88 * s, y: 4.28 * s), control1: CGPoint(x: 7.36 * s, y: 3.94 * s), control2: CGPoint(x: 8.64 * s, y: 3.94 * s))
+                path.addCurve(to: CGPoint(x: 12.08 * s, y: 3.45 * s), control1: CGPoint(x: 9.88 * s, y: 4.28 * s), control2: CGPoint(x: 11.4 * s, y: 3.24 * s))
+                path.addCurve(to: CGPoint(x: 12.16 * s, y: 5.58 * s), control1: CGPoint(x: 12.52 * s, y: 4.56 * s), control2: CGPoint(x: 12.24 * s, y: 5.38 * s))
+                path.addCurve(to: CGPoint(x: 12.99 * s, y: 7.73 * s), control1: CGPoint(x: 12.67 * s, y: 6.12 * s), control2: CGPoint(x: 12.99 * s, y: 6.84 * s))
+                path.addCurve(to: CGPoint(x: 9.33 * s, y: 11.69 * s), control1: CGPoint(x: 12.99 * s, y: 10.81 * s), control2: CGPoint(x: 11.11 * s, y: 11.48 * s))
+                path.addCurve(to: CGPoint(x: 10.0 * s, y: 13.17 * s), control1: CGPoint(x: 9.72 * s, y: 12.02 * s), control2: CGPoint(x: 10.0 * s, y: 12.66 * s))
+                path.addLine(to: CGPoint(x: 10.0 * s, y: 15.27 * s))
+                path.addCurve(to: CGPoint(x: 10.53 * s, y: 15.79 * s), control1: CGPoint(x: 10.0 * s, y: 15.62 * s), control2: CGPoint(x: 10.13 * s, y: 15.86 * s))
+                path.addCurve(to: CGPoint(x: 16.0 * s, y: 8.2 * s), control1: CGPoint(x: 13.71 * s, y: 14.73 * s), control2: CGPoint(x: 16.0 * s, y: 11.74 * s))
+                path.addCurve(to: CGPoint(x: 8.0 * s, y: 0.2 * s), control1: CGPoint(x: 16.0 * s, y: 3.78 * s), control2: CGPoint(x: 12.42 * s, y: 0.2 * s))
+                path.closeSubpath()
+                ctx.fill(path, with: .color(color))
+            }
+            .frame(width: size, height: size)
+        )
     }
 }

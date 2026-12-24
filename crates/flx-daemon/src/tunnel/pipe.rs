@@ -169,13 +169,21 @@ struct ActiveConnGuard(Arc<TunnelStats>);
 impl ActiveConnGuard {
     fn try_enter(stats: Arc<TunnelStats>, max: usize) -> Option<Self> {
         let max_u64 = max as u64;
-        stats
-            .active_conns
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
-                (cur < max_u64).then_some(cur + 1)
-            })
-            .ok()
-            .map(|_| Self(stats))
+        let mut cur = stats.active_conns.load(Ordering::Acquire);
+        loop {
+            if cur >= max_u64 {
+                return None;
+            }
+            match stats.active_conns.compare_exchange_weak(
+                cur,
+                cur + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(Self(stats)),
+                Err(actual) => cur = actual,
+            }
+        }
     }
 }
 

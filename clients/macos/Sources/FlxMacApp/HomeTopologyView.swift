@@ -27,21 +27,57 @@ func HomeTopologyView(
         let scale = CGFloat(zoomPct) / 100.0
         let selectedId = bag.wrappedValue.s0
 
+        let cardWidth: CGFloat = 212
+        let cardHeight: CGFloat = 54
+        let rowGap: CGFloat = 12
+
         func topoNodeCard(id: String, icon: String, title: String, subtitle: String, dot: Color, action: @escaping () -> Void) -> AnyView {
             let sel = selectedId == id
             return _flxPlainBtn(
                 flxH3(8,
                     p.ic(icon, _fs(28, 1, 21)).flxFrame(width: 28, height: 28).flxBox(p, 4, 5, 7),
                     flxV2(2,
-                        flxH2(5, p.t(title, _fs(25, 2, 21, 1)), CraftStatusDot(color: dot, size: 5.5)),
+                        flxH2(5, p.t(title, _fs(24, 2, 21, 1)), CraftStatusDot(color: dot, size: 5.5)),
                         p.n(subtitle, _fs(21, 0, 22, 1))
                     ),
                     flxSpacer(0)
                 )
-                .flxPad(10, 9).flxFrame(width: 176)
+                .flxPad(10, 9).flxFrame(width: cardWidth, height: cardHeight)
                 .craftBoxSurface(fill: p.cardSurface, border: sel ? p.textPrimary : p.cardBorder, radius: 10, lineWidth: sel ? 1.0 : 0.5)
                 .flxShapeRR(10),
                 action: action
+            )
+        }
+
+        func bezierBridge(count: Int, fanFromRight: Bool) -> AnyView {
+            let n = max(1, count)
+            let totalH = CGFloat(n) * cardHeight + CGFloat(max(0, n - 1)) * rowGap
+            let wireColor = p.borderStrong
+            return AnyView(
+                Canvas { ctx, sz in
+                    let midY = sz.height * 0.5
+                    for idx in 0..<n {
+                        let y = CGFloat(idx) * (cardHeight + rowGap) + cardHeight * 0.5
+                        var path = Path()
+                        if fanFromRight {
+                            path.move(to: CGPoint(x: 0, y: y))
+                            path.addCurve(
+                                to: CGPoint(x: sz.width, y: midY),
+                                control1: CGPoint(x: sz.width * 0.55, y: y),
+                                control2: CGPoint(x: sz.width * 0.45, y: midY)
+                            )
+                        } else {
+                            path.move(to: CGPoint(x: 0, y: midY))
+                            path.addCurve(
+                                to: CGPoint(x: sz.width, y: y),
+                                control1: CGPoint(x: sz.width * 0.55, y: midY),
+                                control2: CGPoint(x: sz.width * 0.45, y: y)
+                            )
+                        }
+                        ctx.stroke(path, with: .color(wireColor), style: StrokeStyle(lineWidth: 0.5, lineCap: .round))
+                    }
+                }
+                .frame(width: 44, height: totalH)
             )
         }
 
@@ -59,7 +95,7 @@ func HomeTopologyView(
                 ) { bag.wrappedValue.s0 = dev.id }
             })
 
-        let leftCol = flxVL(10, peerCards)
+        let leftCol = flxVL(rowGap, peerCards)
         let centerSelf = topoNodeCard(
             id: "self",
             icon: "laptopcomputer",
@@ -67,7 +103,7 @@ func HomeTopologyView(
             subtitle: "本机 · \(selfIp)",
             dot: p.statusGreen
         ) { bag.wrappedValue.s0 = "self" }
-        let rightExit = flxVL(10, [
+        let rightExit = flxVL(rowGap, [
             topoNodeCard(
                 id: "exit",
                 icon: "globe",
@@ -84,8 +120,9 @@ func HomeTopologyView(
             ) { bag.wrappedValue.s0 = "direct" }
         ])
 
-        let connector = Rectangle().fill(p.hairline).flxFrame(width: 36, height: 0.5)
-        let graph = flxH5(0, leftCol, connector, centerSelf, connector, rightExit)
+        let leftWire = bezierBridge(count: peerCards.count, fanFromRight: true)
+        let rightWire = bezierBridge(count: 2, fanFromRight: false)
+        let graph = flxH5(0, leftCol, leftWire, centerSelf, rightWire, rightExit)
             .scaleEffect(scale)
             .flxFill()
 

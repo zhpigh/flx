@@ -90,12 +90,12 @@ struct FeedbackFormView: View {
         return flxZList(alignment: .center, [
             flxV4(14,
                 headerRow,
-                flxScroll(.vertical, indicators: false, flxVL(12, rows)).flxClip(),
+                flxVL(12, rows),
                 p.div(),
                 flxH4(8, communityLinksRow, flxSpacer(6), p.b("取消", nil, _bf(30, 14, 24, false, false)) {
                     viewModel.wave3031.isFeedbackSheetPresented = false
                 }, primarySendButton)
-            ).flxPad(20).flxFrame(width: 520, height: 432).flxFillBg(p.cardSurface),
+            ).flxPad(20).flxFrame(width: 520).flxFillBg(p.cardSurface),
             pasteShortcut
         ])
         .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -110,7 +110,7 @@ struct FeedbackFormView: View {
         flxH3(10,
             palette.t("反馈与建议", _fs(32, 2, 21)).flxTrack(-0.25),
             flxSpacer(8),
-            _flxPlainBtn(palette.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26).flxBg(palette, 4, 7)) {
+            _flxPlainBtn(palette.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26)) {
                 viewModel.wave3031.isFeedbackSheetPresented = false
             }
         )

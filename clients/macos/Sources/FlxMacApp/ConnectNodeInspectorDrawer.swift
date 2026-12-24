@@ -64,17 +64,20 @@ func ConnectNodeDetailCard(
     }
 
     let detailRow: (String, AnyView) -> AnyView = { label, valueView in
-        flxH3(8, palette.t(label, _fs(24, 0, 22, 1)), flxSpacer(6), valueView).flxPad(.vertical, 8)
+        flxH3(8, palette.t(label, _fs(24, 0, 22, 1)), flxSpacer(6), valueView).flxPad(.vertical, 10)
     }
 
     return _flxIntState(0) { st in
         let showAdvancedDetails = (st.wrappedValue & 1) != 0
         let hoveredPolicyIdx = (st.wrappedValue >> 1) - 1
-        var detailRows: [AnyView] = [detailRow(localeStore.ui(_Uk.inspector_group), palette.t(groupTitle, _fs(24, 1, 21, 1)))]
+        var detailRows: [AnyView] = [
+            palette.div(),
+            detailRow(localeStore.ui(_Uk.inspector_group), palette.t(groupTitle, _fs(24, 1, 21, 1)))
+        ]
         if !node.server.isEmpty || !node.protocolShortBadge.isEmpty {
             detailRows.append(palette.div())
             detailRows.append(
-                _flxPlainBtn(flxSp2(5, palette.u(localeStore, _Uk.settings_advanced, _fs(23, 1, 22)), palette.ic(showAdvancedDetails ? "chevron.up" : "chevron.down", _fs(19, 2, 23))).flxPad(.vertical, 8).flxShapeRect()) {
+                _flxPlainBtn(flxSp2(5, palette.u(localeStore, _Uk.settings_advanced, _fs(23, 1, 22)), palette.ic(showAdvancedDetails ? "chevron.up" : "chevron.down", _fs(19, 2, 23))).flxPad(.vertical, 10).flxShapeRect()) {
                     withAnimation(.easeInOut(duration: 0.14)) { _flxSetBit(st, 1, !showAdvancedDetails) }
                 }
             )
@@ -89,7 +92,6 @@ func ConnectNodeDetailCard(
             }
         }
 
-        var cardItems: [AnyView] = [headerRow, flxHL(8, actionButtons), palette.div(), flxVL(0, detailRows)]
         if !node.isBuiltin && !node.isInfoPlaceholder {
             let customRuleCount = viewModel.nodePolicy(for: node.name)?.customConditionCount ?? 0
             let hasPolicyOverride = viewModel.overridePolicy(for: node.name) != .followGlobal
@@ -100,17 +102,22 @@ func ConnectNodeDetailCard(
             }
             rulesHdr.append(flxSpacer())
             rulesHdr.append(palette.ic(isRulesExpanded.wrappedValue ? "chevron.up" : "chevron.down", _fs(19, 2, 23)))
-            cardItems.append(palette.div())
-            cardItems.append(_flxPlainBtn(flxHL(7, rulesHdr).flxPad(.vertical, 2).flxShapeRect()) {
+            detailRows.append(palette.div())
+            detailRows.append(_flxPlainBtn(flxHL(7, rulesHdr).flxPad(.vertical, 10).flxShapeRect()) {
                 withAnimation(.easeInOut(duration: 0.15)) { isRulesExpanded.wrappedValue.toggle() }
             })
             if isRulesExpanded.wrappedValue {
-                cardItems.append(_nodeOverrideSection(for: node, hoveredIdx: hoveredPolicyIdx, viewModel: viewModel, palette: palette, localeStore: localeStore) { idx in
-                    st.wrappedValue = (st.wrappedValue & 1) | ((idx + 1) << 1)
-                })
-                cardItems.append(NodePolicyRulesSectionView(nodeName: node.name, viewModel: viewModel, palette: palette, localeStore: localeStore).flxAny())
+                detailRows.append(
+                    flxV2(12,
+                        _nodeOverrideSection(for: node, hoveredIdx: hoveredPolicyIdx, viewModel: viewModel, palette: palette, localeStore: localeStore) { idx in
+                            st.wrappedValue = (st.wrappedValue & 1) | ((idx + 1) << 1)
+                        },
+                        NodePolicyRulesSectionView(nodeName: node.name, viewModel: viewModel, palette: palette, localeStore: localeStore).flxAny()
+                    ).flxPad(.top, 4)
+                )
             }
         }
+        let cardItems: [AnyView] = [headerRow, flxHL(8, actionButtons), flxVL(0, detailRows)]
         return flxVL(12, cardItems).flxPad(20, 18).flxClip().flxCard(palette)
     }
 }

@@ -70,6 +70,42 @@ extension EvidenceScreenshotExporter {
                     }
                 }
             }
+            try renderMainWindow(filename: "v1-08d-settings-audit-logs-populated-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
+                EvidenceFixtures.configureHome(vm)
+                vm.v1State.isSettingsPushed = true
+                vm.selectSettingsSection(.activityLog)
+                let baseTs: UInt64 = 1_766_592_000_000
+                vm.icebergState.auditEntries = [
+                    IcebergAuditEntry(
+                        ts: baseTs + 3_420_000, id: "aud-1", app: "flx",
+                        actorKind: .human, actorDetail: "本机操作", kind: "config", action: "mode.set",
+                        summary: "切换代理分流模式为「规则分流」", risk: .R0, approval: "human",
+                        before: .string("global"), after: .string("rule"),
+                        status: .ok, latencyMs: 1.8, reversible: true, traceId: "tr-1", restoreTo: nil
+                    ),
+                    IcebergAuditEntry(
+                        ts: baseTs + 2_180_000, id: "aud-2", app: "flx",
+                        actorKind: .ai, actorDetail: "Claude Desktop (MCP)", kind: "ruleset", action: "ruleset.refresh",
+                        summary: "刷新远程规则集「AI 常用域名」（184 条规则）", risk: .R1, approval: "policy",
+                        before: .int(176), after: .int(184),
+                        status: .ok, latencyMs: 42.0, reversible: true, traceId: "tr-2", restoreTo: nil
+                    ),
+                    IcebergAuditEntry(
+                        ts: baseTs + 1_050_000, id: "aud-3", app: "flx",
+                        actorKind: .system, actorDetail: "系统守护", kind: "tunnel", action: "utun.verify",
+                        summary: "虚拟网卡路由变更通过防断网自检", risk: .R2, approval: "guard",
+                        before: .string("system_proxy"), after: .string("virtual_nic"),
+                        status: .ok, latencyMs: 14.5, reversible: false, traceId: "tr-3", restoreTo: nil
+                    ),
+                    IcebergAuditEntry(
+                        ts: baseTs + 320_000, id: "aud-4", app: "flx",
+                        actorKind: .ai, actorDetail: "Cursor (MCP)", kind: "config", action: "inbound.mixed_port",
+                        summary: "修改本机监听端口为 8080 未确认，已自动回滚", risk: .R2, approval: "deadman_timeout",
+                        before: .int(7890), after: .int(8080),
+                        status: .rolledBack, latencyMs: 15_000.0, reversible: false, traceId: "tr-4", restoreTo: "aud-1"
+                    )
+                ]
+            }
             try renderMenuBarPopover(filename: "v1-09-menubar-\(tag).png", to: outputDir, theme: theme)
         }
     }

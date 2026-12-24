@@ -88,67 +88,97 @@ enum IcebergSettingsUI {
                 flxTask { await viewModel.refreshIcebergAudit() }
             }
         )
-        var items: [AnyView] = [
-            flxSp2(8, p.u(localeStore, _Uk.iceberg_log_subtitle, _fs(22, 0, 23, 2)), p.b(localeStore.ui(st.exportAuditNotice != nil ? "iceberg.log.exported" : "iceberg.log.export")) {
+        let searchPlaceholder = viewModel.releaseScope == .v1 ? "搜索操作记录…" : localeStore.ui(_Uk.iceberg_log_search_placeholder)
+        let topBar = flxV2(10,
+            flxSp2(8,
+                p.u(localeStore, _Uk.iceberg_log_subtitle, _fs(23, 0, 22, 2)),
+                p.b(localeStore.ui(st.exportAuditNotice != nil ? "iceberg.log.exported" : "iceberg.log.export")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(viewModel.exportSanitizedIcebergAuditText(), forType: .string)
                     st.exportAuditNotice = "ok"; st.notifyChange()
                     flxTask { try? await Task.sleep(nanoseconds: 1_800_000_000); st.exportAuditNotice = nil; st.notifyChange() }
-                }),
-            flxSp2(8, flxSegmented(labels: filters.map { localeStore.ui($0.labelKey) }, selected: filters.firstIndex(of: st.auditFilter) ?? 0, palette: p, compact: true) { idx in
+                }
+            ),
+            flxSp2(8,
+                flxSegmented(labels: filters.map { localeStore.ui($0.labelKey) }, selected: filters.firstIndex(of: st.auditFilter) ?? 0, palette: p, compact: true) { idx in
                     st.auditFilter = filters[idx]; st.notifyChange()
                     flxTask { await viewModel.refreshIcebergAudit() }
-                }, flxTextField(localeStore.ui(_Uk.iceberg_log_search_placeholder), text: searchBind, size: 11.5, color: p.textPrimary)
-                    .flxPadH(10).flxFrame(width: 170, height: 28)
-                    .flxBox(p, 9, 5, 8))
-        ]
+                },
+                flxH2(6,
+                    p.ic("magnifyingglass", _fs(21, 0, 23)),
+                    flxTextField(searchPlaceholder, text: searchBind, size: 11.5, color: p.textPrimary)
+                ).flxPadH(9).flxFrame(width: 184, height: 28).flxBox(p, 9, 5, 7)
+            )
+        )
+
+        let listContainer: AnyView
         if st.auditEntries.isEmpty {
-            items.append(p.u(localeStore, _Uk.iceberg_log_empty, _fs(24, 0, 23)).flxPad(.vertical, 10))
+            listContainer = flxVC2(6,
+                p.ic("clock.arrow.circlepath", _fs(34, 0, 23)),
+                p.u(localeStore, _Uk.iceberg_log_empty, _fs(24, 0, 23))
+            )
+            .flxFlexFrame(maxWidth: .infinity, minHeight: 280)
+            .craftElevatedCard(palette: p, cornerRadius: 10)
         } else {
             var rows: [AnyView] = []
-            for entry in st.auditEntries.prefix(20) {
-                rows.append(auditEntryRow(entry: entry, vm: viewModel, loc: localeStore, p: p))
+            let slice = Array(st.auditEntries.prefix(30))
+            for idx in slice.indices {
+                if idx > 0 { rows.append(p.div()) }
+                rows.append(auditEntryRow(entry: slice[idx], vm: viewModel, loc: localeStore, p: p))
             }
-            items.append(flxVC(6, rows))
+            listContainer = flxScroll(.vertical, indicators: true, flxVL(0, rows))
+                .flxFlexFrame(maxWidth: .infinity, minHeight: 280, maxHeight: 390)
+                .craftElevatedCard(palette: p, cornerRadius: 10)
         }
-        return flxVL(10, items)
-            .flxCard(p, 14, 14)
+        return flxV2(12, topBar, listContainer)
     }
 
     @inline(never)
     private static func auditEntryRow(entry: IcebergAuditEntry, vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette) -> AnyView {
         let st = vm.icebergState
         let expanded = st.expandedAuditEntryId == entry.id
-        let badgeKey = entry.actorKind == .ai ? "iceberg.actor.ai" : (entry.actorKind == .system ? "iceberg.actor.system" : "iceberg.actor.human")
-        let badge: AnyView = entry.actorKind == .ai
-            ? flxH2(3, p.ic("sparkles", _fs(19, 1, 22)), p.u(loc, badgeKey, _fs(21, 1, 21)))
-                .flxFrame(width: 46, height: 20).flxBox(p, 7, 6, 5)
-            : flxUi(loc, badgeKey, 10.5, .medium, entry.actorKind == .system ? p.textTertiary : p.textPrimary)
-                .flxFrame(width: 46, height: 20)
-                .craftBoxSurface(fill: .clear, border: entry.actorKind == .human ? p.cardBorder : .clear, radius: 5)
+        let isAlert = entry.status == .failed || entry.status == .rolledBack || entry.risk >= .R2
+        let iconName: String = isAlert
+            ? "exclamationmark.triangle"
+            : (entry.actorKind == .ai ? "terminal" : (entry.actorKind == .system ? "gearshape" : "person"))
+        let iconColor: Color = entry.status == .failed ? p.statusRed : (isAlert ? p.statusAmber : p.textSecondary)
+        let sourceLabel: String = {
+            if !entry.actorDetail.isEmpty { return entry.actorDetail }
+            switch entry.actorKind {
+            case .ai: return "外部 AI (MCP)"
+            case .system: return "系统守护"
+            case .human: return "本机操作"
+            }
+        }()
 
         let tsDate = Date(timeIntervalSince1970: TimeInterval(entry.ts) / 1000.0)
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
+        let metaLine = "\(f.string(from: tsDate)) · \(sourceLabel)"
         var topRow: [AnyView] = [
-            badge,
-            flxV2(2, p.t(entry.summary, _fs(24, 1, 21, 1)), flxH2(6, p.m(f.string(from: tsDate), _fs(21, 0, 23)), entry.status == .failed ? p.dot(30, 5) : (entry.risk >= .R2 ? p.dot(29, 5) : AnyView(EmptyView())))),
-            flxSpacer()
+            flxIcon(iconName, 12.5, .medium, iconColor).flxFrame(width: 26, height: 26).flxBox(p, 4, 5, 7),
+            flxV2(2,
+                p.t(entry.summary, _fs(24, 1, 21, 1)),
+                flxH2(6,
+                    p.m(metaLine, _fs(21, 0, 23, 1)),
+                    entry.status == .failed ? p.dot(30, 5) : (isAlert ? p.dot(29, 5) : AnyView(EmptyView()))
+                )
+            ),
+            flxSpacer(4)
         ]
         if entry.status == .rolledBack {
-            topRow.append(p.u(loc, _Uk.iceberg_log_reverted, _fs(22, 0, 23)))
+            topRow.append(p.u(loc, _Uk.iceberg_log_reverted, _fs(21, 0, 23)).flxPadH(7).flxFrame(height: 20).flxBox(p, 17, 18, 5))
         } else if entry.reversible {
             topRow.append(p.ubt(loc, _Uk.iceberg_toast_undo, nil, _bf(22, 8, 24, false, false)) { await vm.undoIcebergAuditEntry(entry) })
         }
-        topRow.append(_flxPlainBtn(p.ic(expanded ? "chevron.up" : "chevron.down", _fs(20, 1, 23)).flxFrame(width: 22, height: 22)) {
+        topRow.append(_flxPlainBtn(p.ic(expanded ? "chevron.up" : "chevron.down", _fs(19, 1, 23)).flxFrame(width: 22, height: 22)) {
             st.expandedAuditEntryId = expanded ? nil : entry.id; st.notifyChange()
         })
-        var content: [AnyView] = [flxHL(8, topRow)]
+        var content: [AnyView] = [flxHL(10, topRow)]
         if expanded {
             content.append(p.div())
             content.append(flxSp2(8, flxV2(3, p.t("\(loc.ui(_Uk.iceberg_log_before)): \(vm.formatIcebergValue(entry.before))", _fs(22, 0, 22, 1)), p.t("\(loc.ui(_Uk.iceberg_log_after)): \(vm.formatIcebergValue(entry.after))", _fs(22, 0, 21, 1))), p.ubt(loc, _Uk.iceberg_log_restore_here, nil, _bf(24, 9, 24, false, false)) { await vm.restoreIcebergAuditTo(entry) }))
         }
-        return flxVL(6, content).flxPad(12, 9)
-            .flxBg(p, 4, 8)
+        return flxVL(6, content).flxPad(14, 11)
     }
 
     // MARK: - R2 / R3 Merged Confirmation Modal, 15s Dead-Man Banner, 5s AI Undo Toast

@@ -49,14 +49,19 @@ func flxMenu(
     fixed: Bool = false,
     accessibilityLabel: String? = nil
 ) -> AnyView {
-    let base = Menu {
+    let menuOverlay = Menu {
         _flxMenuList(items)
     } label: {
-        label
+        Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .menuStyle(.borderlessButton)
-    let ind = hiddenIndicator ? AnyView(base.menuIndicator(.hidden)) : AnyView(base)
-    let sized = fixed ? _flxFixed(ind, true, true) : ind
+    let ind = hiddenIndicator ? AnyView(menuOverlay.menuIndicator(.hidden)) : AnyView(menuOverlay)
+    let combined = AnyView(
+        label
+            .overlay(ind.frame(maxWidth: .infinity, maxHeight: .infinity))
+            .contentShape(Rectangle())
+    )
+    let sized = fixed ? _flxFixed(combined, true, true) : combined
     if let a = accessibilityLabel, !a.isEmpty {
         return _flxA11yLabel(sized, a)
     }
