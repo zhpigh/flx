@@ -1,5 +1,6 @@
+pub mod backup;
 pub mod clash;
-mod clash_dialer;
+pub(crate) mod clash_dialer;
 mod clash_group_types;
 pub mod clash_groups;
 pub mod clash_providers;
@@ -7,10 +8,12 @@ pub mod clash_rules;
 mod clash_yaml;
 pub mod import;
 pub mod legacy;
+pub mod open_access;
 pub mod persistence;
 pub mod placeholder;
 pub(crate) mod profile_parse;
 pub mod security;
+pub mod sub_opts;
 pub mod subscription;
 pub mod surge;
 pub mod uri;
@@ -323,7 +326,6 @@ impl Default for Profile {
 }
 
 impl Profile {
-    /// Validate and normalize a locale preference (`"system"` or canonical BCP-47 tag).
     pub fn validate_locale_pref(raw: &str) -> Result<String, ConfigError> {
         let trimmed = raw.trim();
         if trimmed.eq_ignore_ascii_case("system") {
@@ -331,18 +333,14 @@ impl Profile {
         }
         canonicalize_bcp47(trimmed).ok_or_else(|| ConfigError::InvalidLocale(raw.to_string()))
     }
-    /// Update theme preference strictly within `system | light | dark`.
     pub fn set_theme(&mut self, theme: ThemeMode) {
         self.theme = theme;
     }
-    /// Update locale preference after validating `"system"` or BCP-47 tag.
     pub fn set_locale(&mut self, raw: &str) -> Result<String, ConfigError> {
         let validated = Self::validate_locale_pref(raw)?;
         self.locale = validated.clone();
         Ok(validated)
     }
-
-    /// Remove an outbound node by name (refuses `"direct"`; resets `selected_outbound` to `"direct"` if removed).
     pub fn remove_node(&mut self, name: &str) -> Result<bool, ConfigError> {
         let trimmed = name.trim();
         if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("direct") {

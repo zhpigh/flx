@@ -221,6 +221,7 @@ async fn start_daemon_inner(
             *g = Some(wifi_path);
         }
         Box::pin(init_wave18_persistence(&runtime, base_dir)).await?;
+        Box::pin(crate::v1_state::init_v1_persistence(&runtime, base_dir)).await?;
     }
     let state_parent = if is_win_pipe {
         config.token_file.parent()

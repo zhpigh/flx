@@ -18,7 +18,6 @@ pub use crate::http_fetch::resolve_subscription_ips_with_resolver;
 pub(crate) use crate::sub_parse::validate_sub_url;
 use crate::sub_parse::{ValidatedSubUrl, parse_http_response, resolve_redirect_url};
 
-const MAX_SUB_BODY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const MAX_REDIRECT_HOPS: usize = 3;
 const MAX_SUB_IP_ATTEMPTS: usize = 2;
@@ -39,50 +38,6 @@ pub(crate) struct FetchedSubscription {
     pub userinfo: Option<SubscriptionUserinfo>,
 }
 
-/// Fetch subscription body and `Subscription-Userinfo` header using `BootstrapResolver::global()`.
-pub(crate) async fn fetch_subscription_body(
-    initial_url: &str,
-    timeout_secs: u64,
-    allow_loopback_initial: bool,
-) -> Result<FetchedSubscription, GuardrailError> {
-    let resolver = BootstrapResolver::global();
-    fetch_subscription_body_with_resolver(
-        initial_url,
-        timeout_secs,
-        allow_loopback_initial,
-        &resolver,
-    )
-    .await
-}
-
-/// Fetch subscription body using an explicit `BootstrapResolver` (enables zero-mock UDP DNS tests).
-pub(crate) async fn fetch_subscription_body_with_resolver(
-    initial_url: &str,
-    timeout_secs: u64,
-    allow_loopback_initial: bool,
-    resolver: &BootstrapResolver,
-) -> Result<FetchedSubscription, GuardrailError> {
-    let fetched = fetch_bytes_hardened(
-        initial_url,
-        MAX_SUB_BODY_BYTES,
-        timeout_secs,
-        allow_loopback_initial,
-        resolver,
-    )
-    .await?;
-    let body = String::from_utf8(fetched.body).map_err(|_| {
-        GuardrailError::sub_fetch_failed(
-            &fetched.initial_host,
-            "subscription response is not valid UTF-8",
-        )
-    })?;
-    Ok(FetchedSubscription {
-        initial_host: fetched.initial_host,
-        body,
-        userinfo: fetched.userinfo,
-    })
-}
-
 /// Hardened HTTP/HTTPS byte fetcher using `curl -q -g --noproxy * -K -` stdin URL config,
 /// `BootstrapResolver` IP pinning, manual 3-hop SSRF-guarded redirects, and streaming OOM cap.
 pub async fn fetch_bytes_hardened(
@@ -91,6 +46,26 @@ pub async fn fetch_bytes_hardened(
     timeout_secs: u64,
     allow_loopback_initial: bool,
     resolver: &BootstrapResolver,
+) -> Result<FetchedHttpBytes, GuardrailError> {
+    fetch_bytes_hardened_with_ua(
+        initial_url,
+        max_body_bytes,
+        timeout_secs,
+        allow_loopback_initial,
+        resolver,
+        None,
+    )
+    .await
+}
+
+/// Hardened HTTP/HTTPS byte fetcher with optional custom `User-Agent` header.
+pub async fn fetch_bytes_hardened_with_ua(
+    initial_url: &str,
+    max_body_bytes: usize,
+    timeout_secs: u64,
+    allow_loopback_initial: bool,
+    resolver: &BootstrapResolver,
+    user_agent: Option<&str>,
 ) -> Result<FetchedHttpBytes, GuardrailError> {
     let clamped = timeout_secs.clamp(1, 60);
     let mut current_url = initial_url.to_string();
@@ -116,6 +91,7 @@ pub async fn fetch_bytes_hardened(
             max_body_bytes,
             clamped,
             resolver,
+            user_agent,
         )
         .await?;
 
@@ -166,10 +142,19 @@ async fn fetch_hop_with_failover(
     max_body_bytes: usize,
     timeout_secs: u64,
     resolver: &BootstrapResolver,
+    user_agent: Option<&str>,
 ) -> Result<Vec<u8>, GuardrailError> {
     let mut last_err: Option<GuardrailError> = None;
     for &pinned_ip in candidate_ips.iter().take(MAX_SUB_IP_ATTEMPTS) {
-        match fetch_single_hop_pinned(url, validated, pinned_ip, max_body_bytes, timeout_secs).await
+        match fetch_single_hop_pinned(
+            url,
+            validated,
+            pinned_ip,
+            max_body_bytes,
+            timeout_secs,
+            user_agent,
+        )
+        .await
         {
             Ok(bytes) => {
                 if validated.host.parse::<IpAddr>().is_err() {
@@ -201,6 +186,7 @@ async fn fetch_single_hop_pinned(
     pinned_ip: IpAddr,
     max_body_bytes: usize,
     timeout_secs: u64,
+    user_agent: Option<&str>,
 ) -> Result<Vec<u8>, GuardrailError> {
     let max_time = timeout_secs.to_string();
     let max_size = max_body_bytes.to_string();
@@ -247,6 +233,9 @@ async fn fetch_single_hop_pinned(
         "-K",
         "-",
     ]);
+    if let Some(ua) = user_agent.filter(|s| !s.is_empty()) {
+        cmd.args(["-A", ua]);
+    }
     for var in [
         "HTTP_PROXY",
         "HTTPS_PROXY",

@@ -11,8 +11,9 @@ use flx_core::{
     save_subscriptions_atomic, upsert_subscription_meta,
 };
 
+use crate::handlers_sub_upsert::persist_sub_sync_error;
 use crate::runtime::DaemonRuntime;
-use crate::sub_fetch::fetch_subscription_body;
+use crate::sub_fetch_opts::{SubFetchOptions, fetch_subscription_body_with_opts};
 use crate::sub_parse::parse_subscription_body_with_opts;
 use crate::sub_scheduler::{
     SubScheduleView, SubTickItemOutcome, SubTickItemResult, SubTickReport,
@@ -140,16 +141,25 @@ async fn execute_one_silent_refresh(
 
     // 2. Fetch + parse with full SSRF defense (NO locks held across .await).
     let allow_lb = rt.allow_loopback_sub_fetch();
-    let fetched = match fetch_subscription_body(
+    let proxy_addr = rt.mixed.read().await.as_ref().map(|h| h.listen_addr);
+    let opts = SubFetchOptions {
+        fetch_via: meta.fetch_via,
+        user_agent: meta.user_agent.clone(),
+        proxy_addr,
+    };
+    let fetched = match fetch_subscription_body_with_opts(
         meta.fetch_url(),
         SILENT_REFRESH_TIMEOUT_SECS,
         allow_lb,
+        &opts,
     )
     .await
     {
         Ok(v) => v,
         Err(err) => {
             let code = map_guardrail_error_code(&err);
+            let msg = err.diagnostic.clone().unwrap_or_else(|| code.to_string());
+            persist_sub_sync_error(rt, sub_id, &msg).await;
             return record_preserved_error(rt, actor, ctx, sub_id, now_ms, code).await;
         }
     };
@@ -182,7 +192,9 @@ async fn execute_one_silent_refresh(
         fetched.userinfo,
         unix_now_secs(),
         sched.interval_secs,
-    ) {
+    )
+    .and_then(|m| m.with_fetch_options(live_meta.fetch_via, &live_meta.user_agent, None))
+    {
         Ok(e) => e,
         Err(err) => {
             drop(sub_guard);

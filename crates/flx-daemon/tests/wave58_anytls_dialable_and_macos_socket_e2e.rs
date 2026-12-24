@@ -194,7 +194,7 @@ async fn p0_non_dialable_protocols_excluded_from_health_default_and_latency() {
         make_node("US-Masque-01", P::Masque, "127.0.0.1", echo_addr.port()),
         make_node("JP-Snell-01", P::Snell, "198.51.100.2", 443),
         make_node("DE-OpenVPN-01", P::OpenVpn, "198.51.100.3", 1194),
-        make_node("SG-SSH-01", P::Ssh, "198.51.100.4", 22),
+        make_node("SG-Mieru-01", P::Mieru, "198.51.100.4", 443),
         make_node("UK-Tailscale-01", P::Tailscale, "198.51.100.5", 41641),
         make_node("HK-VLESS-01", P::Vless, "198.51.100.10", 443),
         make_node("TW-Trojan-01", P::Trojan, "198.51.100.11", 443),
@@ -364,10 +364,11 @@ async fn p0_protocols_list_and_enum_dialable_parity_is_honest() {
         "vmess_aead",
         "wireguard",
         "tuic",
+        "ssh",
     ] {
         assert!(is_dialable(p), "{p} must be dialable=true");
     }
-    for p in ["masque", "snell", "openvpn", "ssh", "tailscale"] {
+    for p in ["masque", "snell", "openvpn", "tailscale"] {
         assert!(!is_dialable(p), "{p} must be dialable=false");
     }
 

@@ -34,6 +34,7 @@ use crate::transfer_pipe::TransferPipeManager;
 use crate::transfer_runtime::TransferRuntime;
 use crate::tunnel::TunnelManager;
 use crate::utun_selfheal::UtunSelfHealCoordinator;
+use crate::v1_state::V1State;
 use crate::wave18_state::Wave18State;
 
 /// Result of toggling system proxy via `sysproxy.apply`.
@@ -92,6 +93,7 @@ pub struct DaemonRuntime {
     pub utun: Arc<UtunSelfHealCoordinator>,
     pub uds_socket_path: Arc<Mutex<Option<PathBuf>>>,
     pub wave18: Arc<Wave18State>,
+    pub v1: Arc<V1State>,
     pub wave31: Arc<crate::handlers_wave31_circle_group::Wave31State>,
     pub brain: Arc<crate::handlers_wave46_brain::BrainRuntimeState>,
     pub feedback: Arc<FeedbackRuntime>,
@@ -166,6 +168,7 @@ impl DaemonRuntime {
             utun: Arc::new(UtunSelfHealCoordinator::new()),
             uds_socket_path: Arc::new(Mutex::new(None)),
             wave18: Arc::new(Wave18State::default()),
+            v1: Arc::new(V1State::default()),
             wave31: Arc::new(crate::handlers_wave31_circle_group::Wave31State::default()),
             brain: Arc::new(crate::handlers_wave46_brain::BrainRuntimeState::default()),
             feedback: Arc::new(FeedbackRuntime::default()),

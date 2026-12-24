@@ -65,6 +65,8 @@ pub mod ss;
 pub mod ss2022;
 pub mod ss2022_server;
 pub mod ss_aead;
+pub mod ssh;
+pub mod ssh_wire;
 pub mod transport;
 pub mod trojan;
 pub mod tuic;
@@ -140,6 +142,7 @@ pub use ss2022::{
     SaltReplayCache, Ss2022Cipher, Ss2022Outbound, Ss2022Server, Ss2022ServerStats,
     decode_ss2022_psk, derive_ss2022_subkey,
 };
+pub use ssh::{SshDialer, SshOutbound};
 pub use transport::{
     BootstrapResolver, ClientHelloProfile, DEFAULT_WS_EARLY_DATA_HEADER, ECH_VERSION_DRAFT13_RFC,
     EchCipherSuite, EchConfig, GrpcStream, GrpcTransport, HttpUpgradeTransport,

@@ -1,20 +1,18 @@
 //! Subscription quota/expiry (`Subscription-Userinfo`) parser and bounded per-group metadata store.
 //!
 //! Security invariants:
-//! - RSI #06 (L-017): `SubscriptionUserinfo` and `SubscriptionMetaView` are strictly `Serialize`-only.
-//! - RSI #09: Atomic `0600` persistence via `write_atomic_restricted_file_checked` with validated
-//!   `.bak` dual-generation recovery and `O_NOFOLLOW` regular-file reads.
+//! - RSI #06 (L-017): `SubscriptionUserinfo`, `SubscriptionMeta`, and `SubscriptionMetaView` are strictly `Serialize`-only.
+//! - RSI #09: Atomic `0600` persistence via `save_subscriptions_atomic` with validated `.bak` recovery.
 //! - Zero token leakage: `SubscriptionMetaView` and `Debug` NEVER expose raw URLs or query tokens.
 
 use std::fmt;
-use std::path::Path;
 
 use serde::Serialize;
-use serde_json::Value;
 
-use crate::config::{
-    ConfigError, LoadRecoveryMeta, read_regular_file_nofollow, sanitize_control_text,
-    write_atomic_restricted_file_checked,
+use crate::config::sanitize_control_text;
+pub use crate::config::sub_opts::{
+    SubFetchVia, load_subscriptions_with_recovery, normalize_sub_user_agent, sanitize_sync_error,
+    save_subscriptions_atomic,
 };
 use crate::host::extract_canonical_host;
 use crate::safety::GuardrailError;
@@ -111,6 +109,10 @@ pub struct SubscriptionMeta {
     pub expire_unix_secs: Option<u64>,
     pub last_updated_unix_secs: u64,
     pub auto_refresh_secs: u64,
+    pub fetch_via: SubFetchVia,
+    pub user_agent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sync_error: Option<String>,
 }
 
 impl fmt::Debug for SubscriptionMeta {
@@ -120,12 +122,11 @@ impl fmt::Debug for SubscriptionMeta {
             .field("url_host", &self.url_host)
             .field("fetch_url", &"[REDACTED]")
             .field("node_count", &self.node_count)
-            .field("upload_bytes", &self.upload_bytes)
-            .field("download_bytes", &self.download_bytes)
-            .field("total_bytes", &self.total_bytes)
-            .field("expire_unix_secs", &self.expire_unix_secs)
             .field("last_updated_unix_secs", &self.last_updated_unix_secs)
             .field("auto_refresh_secs", &self.auto_refresh_secs)
+            .field("fetch_via", &self.fetch_via)
+            .field("user_agent", &self.user_agent)
+            .field("sync_error", &self.sync_error)
             .finish()
     }
 }
@@ -143,6 +144,9 @@ pub struct SubscriptionMetaView {
     pub expire_unix_secs: Option<u64>,
     pub last_updated_unix_secs: u64,
     pub auto_refresh_secs: u64,
+    pub fetch_via: SubFetchVia,
+    pub user_agent: String,
+    pub sync_error: Option<String>,
 }
 
 impl SubscriptionMeta {
@@ -174,7 +178,22 @@ impl SubscriptionMeta {
             expire_unix_secs: userinfo.and_then(|u| u.expire_unix_secs),
             last_updated_unix_secs,
             auto_refresh_secs: auto_refresh_secs.min(MAX_AUTO_REFRESH_SECS),
+            fetch_via: SubFetchVia::Auto,
+            user_agent: "flx".to_string(),
+            sync_error: None,
         })
+    }
+
+    pub fn with_fetch_options(
+        mut self,
+        fetch_via: SubFetchVia,
+        user_agent: &str,
+        sync_error: Option<&str>,
+    ) -> Result<Self, GuardrailError> {
+        self.fetch_via = fetch_via;
+        self.user_agent = normalize_sub_user_agent(user_agent)?;
+        self.sync_error = sanitize_sync_error(sync_error);
+        Ok(self)
     }
 
     pub fn fetch_url(&self) -> &str {
@@ -192,6 +211,9 @@ impl SubscriptionMeta {
             expire_unix_secs: self.expire_unix_secs,
             last_updated_unix_secs: self.last_updated_unix_secs,
             auto_refresh_secs: self.auto_refresh_secs,
+            fetch_via: self.fetch_via,
+            user_agent: self.user_agent.clone(),
+            sync_error: self.sync_error.clone(),
         }
     }
 }
@@ -240,129 +262,4 @@ pub fn upsert_subscription_meta(
     entries.push(entry);
     crate::compact_sort_by(entries, |a, b| a.group.cmp(&b.group));
     Ok(())
-}
-
-#[derive(Debug, Serialize)]
-struct PersistedSubscriptionsOut<'a> {
-    version: u32,
-    subscriptions: &'a [SubscriptionMeta],
-}
-
-#[derive(Debug)]
-struct UntrustedSubDiskRecord {
-    group: String,
-    url_host: String,
-    fetch_url: String,
-    node_count: usize,
-    upload_bytes: Option<u64>,
-    download_bytes: Option<u64>,
-    total_bytes: Option<u64>,
-    expire_unix_secs: Option<u64>,
-    last_updated_unix_secs: u64,
-    auto_refresh_secs: u64,
-}
-
-fn parse_subs_dto(raw: &[u8]) -> Result<Vec<UntrustedSubDiskRecord>, ConfigError> {
-    let val: Value = crate::parse_json_utf8(raw)?;
-    let me = |e: GuardrailError| ConfigError::ParseError(e.to_string());
-    let obj = crate::JsonObj::from_value(&val, false).map_err(me)?;
-    let _version = obj.req_u32("version").map_err(me)?;
-    let Some(arr) = obj.get("subscriptions").and_then(Value::as_array) else {
-        return Err(ConfigError::ParseError(
-            "missing subscriptions array".into(),
-        ));
-    };
-    let mut out = Vec::with_capacity(arr.len());
-    for item in arr {
-        let o = crate::JsonObj::from_value(item, false).map_err(me)?;
-        out.push(UntrustedSubDiskRecord {
-            group: o.req_str("group").map_err(me)?,
-            url_host: o.opt_str("url_host").map_err(me)?.unwrap_or_default(),
-            fetch_url: o.req_str("fetch_url").map_err(me)?,
-            node_count: o.opt_u64("node_count").map_err(me)?.unwrap_or(0) as usize,
-            upload_bytes: o.opt_u64("upload_bytes").map_err(me)?,
-            download_bytes: o.opt_u64("download_bytes").map_err(me)?,
-            total_bytes: o.opt_u64("total_bytes").map_err(me)?,
-            expire_unix_secs: o.opt_u64("expire_unix_secs").map_err(me)?,
-            last_updated_unix_secs: o
-                .opt_u64("last_updated_unix_secs")
-                .map_err(me)?
-                .unwrap_or(0),
-            auto_refresh_secs: o
-                .opt_u64("auto_refresh_secs")
-                .map_err(me)?
-                .unwrap_or(DEFAULT_AUTO_REFRESH_SECS),
-        });
-    }
-    Ok(out)
-}
-
-fn is_valid_subscriptions_bytes(raw: &[u8]) -> bool {
-    parse_subs_dto(raw).is_ok()
-}
-
-/// Atomically persist subscription metadata (`0600` + CSPRNG temp + `fsync` + `rename` + `.bak`).
-pub fn save_subscriptions_atomic(
-    path: &Path,
-    entries: &[SubscriptionMeta],
-) -> Result<(), ConfigError> {
-    let body = crate::to_pretty_json_string(&PersistedSubscriptionsOut {
-        version: 1,
-        subscriptions: entries,
-    })?;
-    write_atomic_restricted_file_checked(path, body.as_bytes(), is_valid_subscriptions_bytes)
-}
-
-/// Load persisted subscription metadata with RSI #09 `.bak` recovery and secondary sanitization.
-pub fn load_subscriptions_with_recovery(
-    path: &Path,
-) -> Result<(Vec<SubscriptionMeta>, LoadRecoveryMeta), ConfigError> {
-    crate::config::persistence::load_file_with_bak_recovery(
-        path,
-        "primary subscriptions file missing",
-        Vec::new,
-        parse_and_sanitize_subs_file,
-    )
-}
-
-fn parse_and_sanitize_subs_file(
-    path: &Path,
-) -> Result<(Vec<SubscriptionMeta>, usize), ConfigError> {
-    let raw = read_regular_file_nofollow(path)?;
-    let parsed_subs = parse_subs_dto(&raw)?;
-    let mut sanitized = 0usize;
-    let mut out = Vec::new();
-    for rec in parsed_subs {
-        let userinfo = SubscriptionUserinfo {
-            upload_bytes: rec.upload_bytes,
-            download_bytes: rec.download_bytes,
-            total_bytes: rec.total_bytes,
-            expire_unix_secs: rec.expire_unix_secs,
-        };
-        let has_any = userinfo.upload_bytes.is_some()
-            || userinfo.download_bytes.is_some()
-            || userinfo.total_bytes.is_some()
-            || userinfo.expire_unix_secs.is_some();
-        let Ok(meta) = SubscriptionMeta::new(
-            &rec.group,
-            &rec.fetch_url,
-            rec.node_count,
-            has_any.then_some(userinfo),
-            rec.last_updated_unix_secs,
-            rec.auto_refresh_secs,
-        ) else {
-            sanitized += 1;
-            continue;
-        };
-        if meta.group != rec.group
-            || meta.url_host != rec.url_host
-            || meta.auto_refresh_secs != rec.auto_refresh_secs
-        {
-            sanitized += 1;
-        }
-        if upsert_subscription_meta(&mut out, meta).is_err() {
-            sanitized += 1;
-        }
-    }
-    Ok((out, sanitized))
 }

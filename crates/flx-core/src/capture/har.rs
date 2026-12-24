@@ -26,7 +26,7 @@ pub fn export_har_1_2(entries: &[WaterfallEntry]) -> String {
         }
     });
     crate::to_compact_json_string(&root).unwrap_or_else(|_| {
-        r#"{"log":{"version":"1.2","creator":{"name":"flx","version":"0.1.0"},"entries":[]}}"#
+        r#"{"log":{"version":"1.2","creator":{"name":"flx","version":"1.0.0"},"entries":[]}}"#
             .to_string()
     })
 }

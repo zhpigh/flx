@@ -15,6 +15,7 @@ pub mod circle;
 pub mod derp_client;
 pub mod derp_relay;
 pub mod derp_state;
+pub mod device_meta;
 pub mod discovery;
 pub mod engine;
 pub mod fec;
@@ -77,6 +78,9 @@ pub use derp_relay::MeshRelayServer;
 pub use derp_state::{
     DERP_MAGIC, DerpClientState, DerpFrame, MAX_DERP_FRAME_BYTES, MeshRelayServerConfig,
     MeshRelayServerStats, open_derp_payload, seal_derp_payload,
+};
+pub use device_meta::{
+    MAX_DEVICE_NAME_LEN, MAX_DEVICE_SUBNET_CIDRS, MeshDevicePatch, MeshDeviceProfile,
 };
 pub use discovery::{
     DEFAULT_DISCOVERY_UDP_PORT, DEFAULT_MULTICAST_GROUP_V4, DEFAULT_PEER_TTL_MS, DiscoveredLanPeer,

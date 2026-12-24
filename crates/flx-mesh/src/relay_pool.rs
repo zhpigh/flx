@@ -89,6 +89,20 @@ impl RelayPool {
         self.upsert_entry(url.into(), region.into(), RelayEndpointKind::UserConfigured)
     }
 
+    /// Remove all user-configured custom relays so the pool falls back to automatic selection.
+    pub fn clear_custom_relays(&mut self) {
+        self.entries
+            .retain(|e| e.kind != RelayEndpointKind::UserConfigured);
+    }
+
+    /// Return the primary user-configured custom relay URL, if any.
+    pub fn custom_relay_url(&self) -> Option<String> {
+        self.entries
+            .iter()
+            .find(|e| e.kind == RelayEndpointKind::UserConfigured)
+            .map(|e| e.url.clone())
+    }
+
     /// Register a trust-circle peer with a public endpoint for automatic zero-cost fallback.
     pub fn register_trust_circle_node(
         &mut self,

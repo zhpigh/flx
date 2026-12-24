@@ -18,6 +18,7 @@ use crate::builder::{build_stream_transport, extract_reality_params, is_reality_
 pub use crate::registry_udp::{Hysteria2Dialer, TuicDialer, WireGuardDialer};
 use crate::ss::ShadowsocksOutbound;
 use crate::ss2022::{Ss2022Cipher, Ss2022Outbound, decode_ss2022_psk};
+use crate::ssh::SshDialer;
 use crate::transport::ValidatedRealityConfig;
 use crate::trojan::TrojanOutbound;
 use crate::vless::{VlessOutbound, parse_uuid};
@@ -35,6 +36,7 @@ pub fn default_dialer_registry() -> DialerRegistry {
     reg.register(Arc::new(Hysteria2Dialer));
     reg.register(Arc::new(TuicDialer));
     reg.register(Arc::new(WireGuardDialer));
+    reg.register(Arc::new(SshDialer));
 
     reg.register_alias("any_tls", "anytls");
     reg.register_alias("vmess_aead", "vmess");

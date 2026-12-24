@@ -37,6 +37,7 @@ pub mod rule_draft;
 pub mod rules_dto;
 pub mod rules_persist;
 pub mod rules_store;
+pub mod rulesets;
 mod serde_strict;
 pub mod service_packs;
 pub mod trie;
@@ -148,6 +149,11 @@ pub use rules_store::{
     load_user_rules_with_recovery, sanitize_and_filter_node_policies,
     sanitize_and_filter_user_rules, sanitize_user_rules, save_rules_document_atomic,
     save_user_rules_atomic, validate_rule_outbound_target,
+};
+pub use rulesets::{
+    DEFAULT_GEOSITE_URL, MAX_REMOTE_RULESETS, RemoteRuleSetEntry, RuleSetsStore, RulesetAutoUpdate,
+    RulesetBehavior, RulesetFormat, count_ruleset_entries, load_rulesets_with_recovery,
+    save_rulesets_atomic,
 };
 pub use service_packs::{
     ServicePackDef, ServicePackSummary, all_service_packs, list_service_pack_summaries,

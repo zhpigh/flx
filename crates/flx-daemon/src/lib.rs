@@ -20,8 +20,16 @@ mod handlers_rules_draft;
 mod handlers_rules_test;
 mod handlers_sub;
 mod handlers_sub_remove;
+mod handlers_sub_upsert;
 mod handlers_transfer;
 mod handlers_util;
+mod handlers_v1_backup;
+mod handlers_v1_mesh;
+mod handlers_v1_mesh_subnet;
+mod handlers_v1_nodes;
+mod handlers_v1_open_access;
+mod handlers_v1_router;
+mod handlers_v1_rulesets;
 mod handlers_wave10;
 mod handlers_wave11;
 mod handlers_wave12;
@@ -77,6 +85,7 @@ pub mod server_uds;
 mod server_uds_paths;
 pub mod stream_pipe;
 mod sub_fetch;
+mod sub_fetch_opts;
 mod sub_parse;
 pub mod sub_scheduler;
 pub mod sync_pipe;
@@ -84,6 +93,7 @@ pub mod transfer_pipe;
 pub mod transfer_runtime;
 pub mod tunnel;
 pub mod utun_selfheal;
+pub mod v1_state;
 pub mod wave18_state;
 pub mod web_share;
 mod web_share_http;
@@ -202,6 +212,7 @@ pub use tunnel::{
     TunnelOpenRequest, TunnelVia,
 };
 pub use utun_selfheal::{UtunSelfHealCoordinator, UtunSelfHealOutcome};
+pub use v1_state::V1State;
 pub use wave18_state::Wave18State;
 pub use web_share::{
     DEFAULT_WEB_SHARE_IDLE_SECS, MAX_WEB_SHARE_CONNS, MAX_WEB_SHARE_CONNS_PER_IP,

@@ -8,6 +8,7 @@ pub mod sub_ops;
 pub mod taint;
 pub mod taint_guards;
 pub mod tx;
+pub mod v1_ops;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};

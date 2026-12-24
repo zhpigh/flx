@@ -5,23 +5,23 @@
 //! - Emits only `SubscriptionMetaView` (`Serialize`-only, RSI #06) — ZERO URL/token leakage.
 //! - `sub.refresh` is strictly Human-only and preserves all independent `rules.json` user rules.
 
-use std::path::PathBuf;
-
 use flx_core::cjson as json;
 use flx_core::{
-    DEFAULT_AUTO_REFRESH_SECS, GuardrailError, MAX_SUBSCRIPTION_GROUP_LEN, MAX_SUBSCRIPTION_GROUPS,
-    SubscriptionMeta, SubscriptionMetaView, SubscriptionUserinfo, save_subscriptions_atomic,
-    upsert_subscription_meta,
+    GuardrailError, SubFetchVia, SubscriptionMeta, SubscriptionMetaView, save_subscriptions_atomic,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
 use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_sub_upsert::{
+    parse_and_validate_group, parse_sub_fetch_opts_params, persist_sub_sync_error,
+    prepare_and_save_subs, prevalidate_sub_fetch,
+};
 use crate::handlers_util::ok_connected;
-use crate::handlers_wave18_pair::now_unix_secs;
 use crate::runtime::DaemonRuntime;
-use crate::sub_fetch::{fetch_subscription_body, validate_sub_url};
+use crate::sub_fetch::validate_sub_url;
+use crate::sub_fetch_opts::{SubFetchOptions, fetch_subscription_body_with_opts};
 use crate::sub_parse::parse_subscription_body_with_opts;
 
 pub(crate) fn is_strict_human(actor: &flx_core::Actor, p: &Value) -> bool {
@@ -29,98 +29,6 @@ pub(crate) fn is_strict_human(actor: &flx_core::Actor, p: &Value) -> bool {
         .get("actor_kind")
         .is_some_and(|v| v.as_str().is_none_or(|s| !s.eq_ignore_ascii_case("human")));
     actor.is_human() && !explicit_non_human
-}
-
-fn parse_and_validate_group(p: &Value, default_host: &str) -> Result<String, GuardrailError> {
-    let raw = match p.get("group") {
-        None | Some(Value::Null) => default_host,
-        Some(Value::String(s)) => {
-            if s.chars().any(char::is_control) {
-                return Err(GuardrailError::invalid_argument(
-                    "group",
-                    "subscription group must not contain control characters",
-                ));
-            }
-            let trimmed = s.trim();
-            if trimmed.is_empty() {
-                default_host
-            } else {
-                trimmed
-            }
-        }
-        Some(_) => {
-            return Err(GuardrailError::invalid_argument(
-                "group",
-                "subscription group must be a string",
-            ));
-        }
-    };
-    if raw.is_empty() || raw.len() > MAX_SUBSCRIPTION_GROUP_LEN || raw.chars().any(char::is_control)
-    {
-        return Err(GuardrailError::invalid_argument(
-            "group",
-            "subscription group must be 1..=128 printable bytes",
-        ));
-    }
-    Ok(raw.to_string())
-}
-
-async fn prevalidate_sub_fetch(
-    rt: &DaemonRuntime,
-    group: &str,
-    url: &str,
-    auto_refresh_secs: Option<u64>,
-) -> Result<(), GuardrailError> {
-    let _ = SubscriptionMeta::new(
-        group,
-        url,
-        0,
-        None,
-        0,
-        auto_refresh_secs.unwrap_or(DEFAULT_AUTO_REFRESH_SECS),
-    )?;
-    let guard = rt.subscriptions.read().await;
-    if !guard.iter().any(|s| s.group == group) && guard.len() >= MAX_SUBSCRIPTION_GROUPS {
-        return Err(GuardrailError::invalid_argument(
-            "group",
-            "maximum subscription group capacity (64) reached",
-        ));
-    }
-    Ok(())
-}
-
-/// Build validated next subscriptions list under caller's write lock and persist `subscriptions.json`.
-fn prepare_and_save_subs(
-    rt: &DaemonRuntime,
-    current: &[SubscriptionMeta],
-    group: &str,
-    fetch_url: &str,
-    node_count: usize,
-    userinfo: Option<SubscriptionUserinfo>,
-    auto_refresh_secs: Option<u64>,
-) -> Result<(Vec<SubscriptionMeta>, SubscriptionMetaView, Option<PathBuf>), GuardrailError> {
-    let existing_auto = current
-        .iter()
-        .find(|s| s.group == group)
-        .map(|s| s.auto_refresh_secs)
-        .unwrap_or(DEFAULT_AUTO_REFRESH_SECS);
-    let entry = SubscriptionMeta::new(
-        group,
-        fetch_url,
-        node_count,
-        userinfo,
-        now_unix_secs(),
-        auto_refresh_secs.unwrap_or(existing_auto),
-    )?;
-    let view = entry.to_view();
-    let mut next = current.to_vec();
-    upsert_subscription_meta(&mut next, entry)?;
-    let path_opt = rt.subscriptions_path.lock().ok().and_then(|g| g.clone());
-    if let Some(ref path) = path_opt {
-        save_subscriptions_atomic(path, &next)
-            .map_err(|e| GuardrailError::invalid_argument("subscriptions_path", &e.to_string()))?;
-    }
-    Ok((next, view, path_opt))
 }
 
 pub(crate) async fn handle_sub_fetch(
@@ -166,9 +74,32 @@ async fn run_sub_fetch(
         .get("filter_info_nodes")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let (fetch_via, user_agent) = parse_sub_fetch_opts_params(p, SubFetchVia::Auto, "flx")?;
     prevalidate_sub_fetch(rt, &group, url, auto_refresh_secs).await?;
-
-    let fetched = fetch_subscription_body(url, timeout_secs, rt.allow_loopback_sub_fetch()).await?;
+    let proxy_addr = rt.mixed.read().await.as_ref().map(|h| h.listen_addr);
+    let opts = SubFetchOptions {
+        fetch_via,
+        user_agent: user_agent.clone(),
+        proxy_addr,
+    };
+    let fetched = match fetch_subscription_body_with_opts(
+        url,
+        timeout_secs,
+        rt.allow_loopback_sub_fetch(),
+        &opts,
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(err) => {
+            let msg = err
+                .diagnostic
+                .clone()
+                .unwrap_or_else(|| format!("{:?}", err.code));
+            persist_sub_sync_error(rt, &group, &msg).await;
+            return Err(err);
+        }
+    };
     let parsed = parse_subscription_body_with_opts(
         &fetched.body,
         &group,
@@ -176,7 +107,6 @@ async fn run_sub_fetch(
         rt.allow_loopback_sub_fetch(),
     )?;
 
-    // Sanitized audit reason: NEVER persist full subscription URL, path, or query tokens.
     let audit_reason = format!("sub.fetch host={}", validated.host);
     let mut sub_guard = rt.subscriptions.write().await;
     let (next_subs, sub_view, path_opt) = prepare_and_save_subs(
@@ -187,6 +117,8 @@ async fn run_sub_fetch(
         parsed.nodes.len(),
         fetched.userinfo,
         auto_refresh_secs,
+        fetch_via,
+        &user_agent,
     )?;
     let (imported_count, total_nodes) = match rt
         .cp
@@ -331,12 +263,43 @@ async fn run_sub_refresh(
         .ok_or_else(|| GuardrailError::not_found(group))?;
 
     let allow_lb = rt.allow_loopback_sub_fetch();
-    let fetched = fetch_subscription_body(meta.fetch_url(), timeout_secs, allow_lb).await?;
+    let (fetch_via, user_agent) = parse_sub_fetch_opts_params(p, meta.fetch_via, &meta.user_agent)?;
+    let proxy_addr = rt.mixed.read().await.as_ref().map(|h| h.listen_addr);
+    let opts = SubFetchOptions {
+        fetch_via,
+        user_agent: user_agent.clone(),
+        proxy_addr,
+    };
+    let fetched =
+        match fetch_subscription_body_with_opts(meta.fetch_url(), timeout_secs, allow_lb, &opts)
+            .await
+        {
+            Ok(v) => v,
+            Err(err) => {
+                let msg = err
+                    .diagnostic
+                    .clone()
+                    .unwrap_or_else(|| format!("{:?}", err.code));
+                persist_sub_sync_error(rt, group, &msg).await;
+                return Err(err);
+            }
+        };
     let filter_info = p
         .get("filter_info_nodes")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let parsed = parse_subscription_body_with_opts(&fetched.body, group, filter_info, allow_lb)?;
+    let parsed =
+        match parse_subscription_body_with_opts(&fetched.body, group, filter_info, allow_lb) {
+            Ok(v) => v,
+            Err(err) => {
+                let msg = err
+                    .diagnostic
+                    .clone()
+                    .unwrap_or_else(|| format!("{:?}", err.code));
+                persist_sub_sync_error(rt, group, &msg).await;
+                return Err(err);
+            }
+        };
 
     let audit_reason = format!("sub.refresh group={group} host={}", meta.url_host);
     let mut sub_guard = rt.subscriptions.write().await;
@@ -348,6 +311,8 @@ async fn run_sub_refresh(
         parsed.nodes.len(),
         fetched.userinfo,
         Some(meta.auto_refresh_secs),
+        fetch_via,
+        &user_agent,
     )?;
     let (imported_count, removed_count, total_nodes) = match rt
         .cp

@@ -367,7 +367,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flx-capture"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flx-core",
  "flx-i18n",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "flx-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flx-capture",
  "flx-core",
@@ -395,13 +395,14 @@ dependencies = [
 
 [[package]]
 name = "flx-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "blake3",
  "constant_time_eq",
  "flx-i18n",
  "getrandom 0.3.4",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
@@ -418,7 +419,7 @@ dependencies = [
 
 [[package]]
 name = "flx-daemon"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "blake3",
@@ -447,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "flx-ffi"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flx-core",
  "flx-daemon",
@@ -458,7 +459,7 @@ dependencies = [
 
 [[package]]
 name = "flx-heal"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flx-capture",
  "flx-core",
@@ -473,7 +474,7 @@ dependencies = [
 
 [[package]]
 name = "flx-i18n"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -483,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "flx-mesh"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "blake3",
@@ -503,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "flx-proto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aes",
  "base64",

@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::device_meta::{MeshDevicePatch, MeshDeviceProfile};
 use crate::identity::{MeshNetworkConfig, PeerIdentity, PublicPeerIdentity};
 use crate::ipam::VirtualIpAllocator;
 use crate::liquid::LiquidMeshEngine;
@@ -60,6 +61,9 @@ pub struct MeshStatusSnapshot {
     pub subnet_routes: Vec<SubnetRoute>,
     pub exit_node: Option<ExitNodeConfig>,
     pub companion_mode: MobileCompanionConfig,
+    pub shields_up: bool,
+    pub self_device_name: String,
+    pub custom_relay_url: Option<String>,
 }
 
 /// Stateful `flx-mesh` engine embedded in `flx-daemon` and standalone tools.
@@ -69,6 +73,9 @@ pub struct MeshEngine {
     pub(crate) network: MeshNetworkConfig,
     pub(crate) local_virtual_ip: IpAddr,
     pub(crate) peers: VecMap<String, MeshPeerRecord>,
+    pub shields_up: bool,
+    pub self_profile: MeshDeviceProfile,
+    pub peer_profiles: VecMap<String, MeshDeviceProfile>,
     pub acl: PortExposureAcl,
     pub subnets: SubnetRouterTable,
     pub subnet_guard: SubnetRouteGuard,
@@ -117,11 +124,15 @@ impl MeshEngine {
         let mut ipam = VirtualIpAllocator::new(&network.network_name);
         let _ = ipam.allocate_or_get(identity.node_id(), identity.pubkey_fingerprint());
         let subnet_guard = SubnetRouteGuard::new(identity.node_id());
+        let self_profile = MeshDeviceProfile::new_self(identity.node_id(), local_virtual_ip);
         Self {
             identity,
             network,
             local_virtual_ip,
             peers: VecMap::new(),
+            shields_up: false,
+            self_profile,
+            peer_profiles: VecMap::new(),
             acl: PortExposureAcl::default(),
             subnets: SubnetRouterTable::default(),
             subnet_guard,
@@ -199,6 +210,85 @@ impl MeshEngine {
             .allow_port(port, allowed_peers, label, allow_high_risk)
     }
 
+    /// Enable or disable Stealth Mode (`shields_up`) on the local self device.
+    /// Blocks all incoming peer-initiated connections while allowing outbound connections.
+    pub fn set_shields_up(&mut self, enabled: bool) {
+        self.shields_up = enabled;
+        self.self_profile.shields_up = enabled;
+    }
+
+    /// Evaluate inbound peer authorization enforcing Stealth Mode (`shields_up`) before ACL lookup.
+    pub fn authorize_inbound_peer(
+        &self,
+        port: u16,
+        peer_node_id: &str,
+    ) -> Result<&PortExposureRule, Error> {
+        if self.shields_up {
+            return Err(Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "stealth mode (shields_up) blocks incoming peer-initiated connections",
+            ));
+        }
+        self.acl.authorize(port, peer_node_id)
+    }
+
+    /// Update metadata, circle memberships, LAN IPs, exit-node, subnet sharing, or stealth mode
+    /// on the self device (`id == "self"` or local node ID) or a paired peer device.
+    pub fn update_device_profile(
+        &mut self,
+        id: &str,
+        patch: MeshDevicePatch,
+    ) -> Result<MeshDeviceProfile, Error> {
+        let trimmed = id.trim();
+        let is_self = trimmed.eq_ignore_ascii_case("self") || trimmed == self.identity.node_id();
+        if is_self {
+            self.self_profile.apply_patch(patch)?;
+            self.shields_up = self.self_profile.shields_up;
+            return Ok(self.self_profile.clone());
+        }
+        let known_peer = self.peers.contains_key(trimmed)
+            || self
+                .sovereign
+                .list_trusted()
+                .iter()
+                .any(|p| p.peer_id == trimmed);
+        if !known_peer && !self.peer_profiles.contains_key(trimmed) {
+            return Err(Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("mesh device '{trimmed}' not found"),
+            ));
+        }
+        let mut profile = self
+            .peer_profiles
+            .get(trimmed)
+            .cloned()
+            .unwrap_or_else(|| MeshDeviceProfile::new_peer(trimmed, trimmed));
+        profile.apply_patch(patch)?;
+        self.peer_profiles
+            .insert(trimmed.to_string(), profile.clone());
+        Ok(profile)
+    }
+
+    /// Set or clear the global custom relay URL in `RelayPool`.
+    pub fn set_custom_relay(
+        &mut self,
+        url: Option<&str>,
+        region: Option<&str>,
+    ) -> Result<Option<String>, Error> {
+        self.relay_pool.clear_custom_relays();
+        let cleaned = url.map(str::trim).filter(|s| !s.is_empty());
+        if let Some(u) = cleaned {
+            let reg = region
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("custom");
+            self.relay_pool.add_custom_relay(u, reg)?;
+            Ok(Some(u.to_string()))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub fn observe_interface(&mut self, iface: &str, now: Instant) -> LinkSwitchEvent {
         self.debouncer.observe(iface, now)
     }
@@ -268,6 +358,9 @@ impl MeshEngine {
             subnet_routes,
             exit_node: self.exit_node.clone(),
             companion_mode: self.companion.clone(),
+            shields_up: self.shields_up,
+            self_device_name: self.self_profile.name.clone(),
+            custom_relay_url: self.relay_pool.custom_relay_url(),
         }
     }
 }

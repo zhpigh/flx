@@ -42,7 +42,7 @@ pub(crate) fn try_route_wave90_diag_rpc<'a>(
         "conn.timeline" => Some(Box::pin(handle_conn_timeline(rt, cat, loc, p))),
         "conn.diagnose" => Some(Box::pin(handle_conn_diagnose(rt, cat, loc, p))),
         "conn.quick_rule" => Some(Box::pin(handle_conn_quick_rule(rt, cat, loc, p))),
-        _ => None,
+        other => crate::handlers_v1_router::try_route_v1_rpc(rt, cat, loc, other, p),
     }
 }
 

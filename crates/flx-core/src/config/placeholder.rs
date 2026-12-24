@@ -31,6 +31,7 @@ impl OutboundProtocol {
                 | Self::WireGuard
                 | Self::Vmess
                 | Self::AnyTls
+                | Self::Ssh
         )
     }
 }
