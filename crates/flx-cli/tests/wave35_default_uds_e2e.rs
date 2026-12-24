@@ -13,7 +13,11 @@ fn unique_xdg_dir() -> std::path::PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("flx-w35-xdg-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "f35-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff
+    ));
     fs::create_dir_all(&dir).unwrap();
     #[cfg(unix)]
     {
