@@ -4,8 +4,9 @@ import Foundation
 
 public extension AppPage {
     /// Clean, non-duplicated primary left-rail destinations for `MainControlWindow`.
-    /// Settings opens in a standard standalone macOS Settings window (`⌘,`).
-    static let sidebarPrimaryPages: [AppPage] = [.home, .connect, .rules, .devices]
+    /// V1 ships the 3 primary nav items (`首页`, `代理` [节点 | 规则], `组网`) + bottom `反馈` & pushed `设置`.
+    static let sidebarPrimaryPages: [AppPage] = [.home, .connect, .devices]
+    static let v2SidebarPrimaryPages: [AppPage] = [.home, .connect, .rules, .devices]
 }
 
 /// Humanizes raw outbound node names so users never see raw URLs, masked hosts,

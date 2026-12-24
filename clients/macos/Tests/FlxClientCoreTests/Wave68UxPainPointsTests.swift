@@ -61,22 +61,19 @@ final class Wave68UxPainPointsTests: XCTestCase {
             .deletingLastPathComponent()
     }
 
-    // 1. Standalone macOS Settings window (⌘, / Esc), 8-section single-level sidebar, strictly 3-item General, Sync in ⌘K
+    // 1. V1 full-window pushed Settings (`⌘,` / `Esc` / `← 返回`), 6-section V1 sidebar, strictly 3-item General, Sync in ⌘K
     @MainActor
     func testStandaloneSettingsWindowEightSectionsAndGeneralThreeItems() throws {
         XCTAssertEqual(
-            SettingsSection.allCases,
-            [.general, .proxyRouting, .mesh, .aiModels, .permissions, .activityLog, .feedback, .advanced]
+            SettingsSection.v1Sections,
+            [.general, .openAccess, .permissions, .activityLog, .advanced, .about]
         )
         let vm = AppViewModel(transport: Wave68MockTransport(), nodeOverrideDefaults: makeDefaults())
-        var openedCount = 0
-        vm.icebergState.onOpenSettingsWindow = { openedCount += 1 }
-
-        vm.openSettings(section: .aiModels)
-        XCTAssertEqual(openedCount, 1)
+        vm.openSettings(section: .openAccess)
+        XCTAssertTrue(vm.v1State.isSettingsPushed)
         XCTAssertTrue(vm.icebergState.isSettingsWindowPresented)
-        XCTAssertEqual(vm.activeSettingsSection, .aiModels)
-        XCTAssertEqual(vm.activePage, .home, "Opening standalone Settings must never switch main window to nested .settings")
+        XCTAssertEqual(vm.activeSettingsSection, .openAccess)
+        XCTAssertEqual(vm.activePage, .home, "Pushing Settings must never mutate underlying primary page")
 
         // Sync to Other Apps lives in ⌘K palette, NOT General
         let syncHits = vm.filteredIcebergPaletteEntries(query: "同步")
@@ -84,15 +81,14 @@ final class Wave68UxPainPointsTests: XCTestCase {
 
         let root = macosRoot()
         let appSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/FlxMacApp.swift"), encoding: .utf8)
-        XCTAssertTrue(appSrc.contains("id: \"settings\""))
         XCTAssertTrue(appSrc.contains("CommandGroup(replacing: .appSettings)"))
         XCTAssertTrue(appSrc.contains(".keyboardShortcut(\",\", modifiers: [.command])"))
 
         let mainSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"), encoding: .utf8)
-        XCTAssertFalse(mainSrc.contains("SettingsView("), "MainControlWindow must never embed SettingsView (zero double sidebar)")
+        XCTAssertTrue(mainSrc.contains("viewModel.v1State.isSettingsPushed"), "V1 MainControlWindow pushes full-window Settings in-place")
 
         let settingsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
-        XCTAssertTrue(settingsSrc.contains("struct SettingsWindowContent: View"))
+        XCTAssertTrue(settingsSrc.contains("onBack: (() -> Void)? = nil"))
         XCTAssertTrue(settingsSrc.contains(".keyboardShortcut(.escape, modifiers: [])"))
         XCTAssertTrue(settingsSrc.contains("generalCard: AnyView { sectionCard([themeRow, languageRow, launchAtLoginRow]) }"))
         XCTAssertFalse(settingsSrc.contains("syncOthersRow"), "General must not show prominent Sync to Other Apps button")
@@ -125,7 +121,8 @@ final class Wave68UxPainPointsTests: XCTestCase {
         XCTAssertTrue(fbSrc.contains("@State private var includeEnv: Bool = true"))
         XCTAssertTrue(fbSrc.contains("@State private var isPreviewExpanded: Bool = false"))
         XCTAssertFalse(fbSrc.contains("@State private var userConsented"), "1-step feedback must not require separate consent gate")
-        XCTAssertTrue(fbSrc.contains("fb.send_now"))
+        XCTAssertTrue(fbSrc.contains("反馈与建议"))
+        XCTAssertFalse(fbSrc.contains("FeedbackKind.allCases"), "V1 Zero-Tab Feedback modal must have zero category tabs")
     }
 
     // 3. Single listen-port truth source (zero 7890 vs 50528 conflict) & Advanced deduplication

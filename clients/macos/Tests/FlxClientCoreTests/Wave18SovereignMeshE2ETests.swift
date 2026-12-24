@@ -78,13 +78,13 @@ final class Wave18SovereignMeshE2ETests: XCTestCase {
             XCTAssertEqual(abs(blue - red), 0, "Dark token \(key) (#\(s[r])) must have zero cool-blue bias |B-R| == 0")
             XCTAssertEqual(abs(green - red), 0, "Dark token \(key) (#\(s[r])) must be pure neutral charcoal")
         }
-        // Wave 19 lux-ui-design obsidian charcoal surface ladder
+        // V1 pure-neutral obsidian dark surface ladder (flx-design.html SSOT)
         XCTAssertEqual(parsedTokens["stage:"], 0x0A0A0A)
-        XCTAssertEqual(parsedTokens["rail:"], 0x0F0F0F)
-        XCTAssertEqual(parsedTokens["listColumn:"], 0x141414)
-        XCTAssertEqual(parsedTokens["cardSurface:"], 0x161616)
-        XCTAssertEqual(parsedTokens["inputFill:"], 0x1B1B1B)
-        XCTAssertEqual(parsedTokens["popoverSurface:"], 0x212121)
+        XCTAssertEqual(parsedTokens["rail:"], 0x131313)
+        XCTAssertEqual(parsedTokens["listColumn:"], 0x111111)
+        XCTAssertEqual(parsedTokens["cardSurface:"], 0x171717)
+        XCTAssertEqual(parsedTokens["inputFill:"], 0x121212)
+        XCTAssertEqual(parsedTokens["popoverSurface:"], 0x171717)
 
         // Wave 20 RSI #21 WCAG AA dark secondary/tertiary ink calibration (>= #828282, >= 4.5:1 on #0A0A0A..#161616)
         let tertiaryVal = try XCTUnwrap(parsedTokens["textTertiary:"])

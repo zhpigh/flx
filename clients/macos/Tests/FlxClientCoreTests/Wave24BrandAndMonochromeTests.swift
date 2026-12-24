@@ -135,22 +135,22 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
         let darkBlock = String(paletteSrc[darkRange.lowerBound..<lightRange.lowerBound])
         let lightBlock = String(paletteSrc[lightRange.lowerBound...])
 
-        // Strategy B dark monochrome primary accent: #EFEFEF bg + #0A0A0A ink, dark tertiary ink #828282, neutral meta #8A8A8A
-        XCTAssertTrue(darkBlock.contains("accent: Color(hex: 0xEFEFEF)"))
-        XCTAssertTrue(darkBlock.contains("textOnAccent: Color(hex: 0x0A0A0A)"))
-        XCTAssertTrue(darkBlock.contains("chipActiveFill: Color(hex: 0xEFEFEF)"))
-        XCTAssertTrue(darkBlock.contains("chipActiveText: Color(hex: 0x0A0A0A)"))
-        XCTAssertTrue(darkBlock.contains("textTertiary: Color(hex: 0x828282)"))
-        XCTAssertTrue(darkBlock.contains("neutralMeta: Color(hex: 0x8A8A8A)"))
-        XCTAssertTrue(darkBlock.contains("chartStroke: Color(hex: 0x8A8A8A)"))
+        // V1 dark monochrome primary accent: #F5F5F5 bg + #0B0B0B ink, dark tertiary ink #8C8C8C
+        XCTAssertTrue(darkBlock.contains("accent: Color(hex: 0xF5F5F5)"))
+        XCTAssertTrue(darkBlock.contains("textOnAccent: Color(hex: 0x0B0B0B)"))
+        XCTAssertTrue(darkBlock.contains("chipActiveFill: Color(hex: 0xF5F5F5)"))
+        XCTAssertTrue(darkBlock.contains("chipActiveText: Color(hex: 0x0B0B0B)"))
+        XCTAssertTrue(darkBlock.contains("textTertiary: Color(hex: 0x8C8C8C)"))
+        XCTAssertTrue(darkBlock.contains("neutralMeta: Color(hex: 0x8C8C8C)"))
+        XCTAssertTrue(darkBlock.contains("chartStroke: Color(hex: 0x8C8C8C)"))
 
-        // Strategy B light monochrome primary accent: #141414 bg + #FFFFFF ink, neutral meta #6B6B6B
-        XCTAssertTrue(lightBlock.contains("accent: Color(hex: 0x141414)"))
+        // V1 light monochrome primary accent: #111111 bg + #FFFFFF ink, neutral meta #666666
+        XCTAssertTrue(lightBlock.contains("accent: Color(hex: 0x111111)"))
         XCTAssertTrue(lightBlock.contains("textOnAccent: Color(hex: 0xFFFFFF)"))
-        XCTAssertTrue(lightBlock.contains("chipActiveFill: Color(hex: 0x141414)"))
+        XCTAssertTrue(lightBlock.contains("chipActiveFill: Color(hex: 0x111111)"))
         XCTAssertTrue(lightBlock.contains("chipActiveText: Color(hex: 0xFFFFFF)"))
-        XCTAssertTrue(lightBlock.contains("neutralMeta: Color(hex: 0x6B6B6B)"))
-        XCTAssertTrue(lightBlock.contains("chartStroke: Color(hex: 0x525252)"))
+        XCTAssertTrue(lightBlock.contains("neutralMeta: Color(hex: 0x666666)"))
+        XCTAssertTrue(lightBlock.contains("chartStroke: Color(hex: 0x474747)"))
 
         // MainControlWindow passes live theme to 24pt FlxBrandMark in both expanded & collapsed rail
         let mainWindowSrc = try String(

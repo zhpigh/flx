@@ -156,6 +156,11 @@ public final class FlxPermissionCenter {
         }
     }
     public func isAcknowledged(_ kind: FlxPermissionKind) -> Bool { (s.acknowledgedMask & kind.bitMask) != 0 }
+    public func acknowledge(_ kind: FlxPermissionKind) {
+        s.dismissedMask &= ~kind.bitMask; s.acknowledgedMask |= kind.bitMask
+        s.defaults.set(FlxPermissionKind.allCases.filter(isAcknowledged).map(\.key), forKey: Self.acknowledgedDefaultsKey)
+        onStateChange?()
+    }
     public func wasDismissedThisSession(_ kind: FlxPermissionKind) -> Bool { (s.dismissedMask & kind.bitMask) != 0 }
 
     /// Pure read-only status refresh. Detects newly enabled capabilities and hot-mounts them automatically.

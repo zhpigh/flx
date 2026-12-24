@@ -151,6 +151,7 @@ public final class AppViewModel: ObservableObject {
     public let brainState: Wave48BrainState = Wave48BrainState()
     public let icebergState: Wave54ConfigState = Wave54ConfigState()
     public let liveConnState: Wave62LiveConnState = Wave62LiveConnState()
+    public let v1State: V1ClientState = V1ClientState()
     public let themeController: ThemeController
     public let localeStore: GlobalLocaleStore
     public let permissionCenter: FlxPermissionCenter
@@ -222,9 +223,9 @@ public final class AppViewModel: ObservableObject {
         self.brainState.onChange = { [weak self] in self?.objectWillChange.send() }
         self.icebergState.onChange = { [weak self] in self?.objectWillChange.send() }
         self.liveConnState.onChange = { [weak self] in self?.objectWillChange.send() }
+        self.v1State.onChange = { [weak self] in self?.objectWillChange.send() }
         pc.onStateChange = { [weak self] in self?.objectWillChange.send() }
     }
-
     deinit {
         _p.pollTask?.cancel(); toastDismissTask?.cancel(); firewallClearedTask?.cancel()
         networkWakeObserver?.stop(); sovereignPrefsStore?.stopWatching(); sovereignBrainStore?.stopWatching()
@@ -261,11 +262,7 @@ public final class AppViewModel: ObservableObject {
         lastEnvelope = env
 
         if env.code == .daemonUnreachable { handleDaemonUnreachable(env); return false }
-        if !env.ok {
-            offlineSince = nil
-            showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
-            return false
-        }
+        if !env.ok { offlineSince = nil; showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true); return false }
         offlineSince = nil
         if connectionPhase != .connected { connectionPhase = .connected }
         syncAppNapActivity()

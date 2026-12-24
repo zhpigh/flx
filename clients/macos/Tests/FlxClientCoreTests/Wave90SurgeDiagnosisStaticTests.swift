@@ -74,7 +74,7 @@ final class Wave90SurgeDiagnosisStaticTests: XCTestCase {
             XCTAssertFalse(src.contains(".monospaced"), "\(rel) must never use .monospaced")
         }
 
-        // Home 3-card & left rail redlines untouched
-        XCTAssertEqual(AppPage.sidebarPrimaryPages, [.home, .connect, .rules, .devices])
+        // V1 3-item left rail redline untouched
+        XCTAssertEqual(AppPage.sidebarPrimaryPages, [.home, .connect, .devices])
     }
 }

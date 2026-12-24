@@ -52,13 +52,24 @@ func DevicesView(
                 .craftBoxSurface(fill: isCircleMenuHovered ? palette.rowHoverFill : palette.inputFill, border: palette.cardBorder, radius: 7), fixed: true)
                 .flxShapeRR(7).flxHover { h in bag.wrappedValue.i = h ? (bag.wrappedValue.i | 4) : (bag.wrappedValue.i & ~4) }
 
-            let listContent: AnyView = devices.isEmpty
-                ? flxVC2(8, palette.u(localeStore, "devices.empty_title", _fs(25, 1, 22)), palette.u(localeStore, "devices.empty_hint", _fs(22, 0, 23)).flxTextAlign(.center)).flxFlexFrame(maxWidth: .infinity).flxPad(16, 40)
-                : flxLazyVList(spacing: 3, devices.map { device in
-                    _devicesListRow(device: device, isSelected: selectedDevice?.id == device.id, viewModel: viewModel, palette: palette, localeStore: localeStore) {
-                        bag.wrappedValue.s0 = device.id
-                    }
-                }).flxPadH(8)
+            let selfRow = flxH4(8,
+                flxIcon("laptopcomputer", 13, .regular, palette.textSecondary).flxFrame(width: 28, height: 28).flxBox(palette, 3, 5, 7),
+                flxV2(2,
+                    flxH2(5, palette.t(viewModel.v1State.selfDeviceName, _fs(26, 2, 21, 1)), palette.t("本机", _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 17).flxBg(palette, 10, 4)),
+                    flxH2(4, CraftStatusDot(color: palette.statusGreen, size: 5.5), palette.n(viewModel.v1State.selfVirtualIp, _fs(22, 0, 22, 1)))
+                ),
+                flxSpacer(4),
+                palette.b("编辑", nil, _bf(24, 8, 22, false, false)) {
+                    viewModel.openMeshDeviceEditModal(selfDevice: true)
+                }
+            ).flxPadH(10).flxPad(.vertical, 8).flxBox(palette, 3, 5, 8)
+            var listItems: [AnyView] = [selfRow]
+            listItems.append(contentsOf: devices.map { device in
+                _devicesListRow(device: device, isSelected: selectedDevice?.id == device.id, viewModel: viewModel, palette: palette, localeStore: localeStore) {
+                    bag.wrappedValue.s0 = device.id
+                }
+            })
+            let listContent: AnyView = flxLazyVList(spacing: 4, listItems).flxPadH(8)
 
             let middleCol = flxVC2(0, flxHL(6, [
                 viewModel.shouldShowCircleSwitcher ? circleDropdown : palette.u(localeStore, _Uk.devices_paired_section, _fs(25, 1, 22)),

@@ -182,18 +182,18 @@ final class Wave77MinimalHomeTests: XCTestCase {
     func testMinimalistThreeCardHomeAndNodesOverhaulInvariants() throws {
         let root = macosRoot()
 
-        // Home: strictly 3 cards, zero Quick Nodes, zero duplicate Live Connections, zero standalone Roam, zero .monospaced digits
+        // Home: V1 Proxy + Mesh overview, zero Quick Nodes, zero duplicate Live Connections, zero standalone Roam, zero .monospaced digits
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
         XCTAssertFalse(homeSrc.contains("quickNodesCard"))
         XCTAssertFalse(homeSrc.contains("liveAndMeshSummaryCard"))
         XCTAssertFalse(homeSrc.contains("triggerManualRoam"))
         XCTAssertFalse(homeSrc.contains(".monospaced"), "Home must use sans-serif + monospacedDigit, never slashed .monospaced")
-        XCTAssertTrue(homeSrc.contains("routingRulesCard"))
-        XCTAssertTrue(homeSrc.contains("meshSummaryCard"))
+        XCTAssertTrue(homeSrc.contains("HomeHeroControlCard("))
+        XCTAssertTrue(homeSrc.contains("meshCard"))
 
         let heroSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeHeroControlCard.swift"), encoding: .utf8)
         XCTAssertFalse(heroSrc.contains(".monospaced"), "HomeHeroControlCard must use sans-serif + monospacedDigit")
-        XCTAssertTrue(heroSrc.contains("home.disconnected_ready_hint"), "Disconnected Home must show calm ready hint instead of dead 0 B/s")
+        XCTAssertTrue(heroSrc.contains("当前不经过代理，全部流量走系统原生直连"), "Disconnected Home must show calm direct hint instead of dead 0 B/s")
         XCTAssertTrue(heroSrc.contains("if isConnected"))
 
         // Nodes: zero duplicate Home master switch / mode switch / live connections / bottom footer / floating top-right button

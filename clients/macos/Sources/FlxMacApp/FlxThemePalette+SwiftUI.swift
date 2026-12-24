@@ -18,21 +18,24 @@ extension ThemePreference {
     }
 }
 
-/// Exact `lux-ui-design` obsidian charcoal dark palette (`#0A0A0A` -> `#212121`, R=G=B, |B-R|==0)
-/// + pure neutral studio light palette (`#F7F7F7` rail, `#FAFAFA` list, `#FFFFFF` stage & cards, R=G=B, |B-R|==0).
+/// Exact V1 `flx-design.html` pure-neutral mirrored dual-theme (`R === G === B`, ZERO shadows, `0.5pt` Retina hairlines):
+/// - Dark ("left slightly lighter, right deeper obsidian"): `#131313` sidebar, `#0A0A0A` canvas, `#171717` cards, `#111111` expand
+/// - Light ("left bright porcelain, right grounded gray"): `#F8F8F8` sidebar, `#ECECEC` canvas, `#FFFFFF` cards, `#F5F5F5` expand
 final class FlxCraftPalette {
     let isDark: Bool
     let stageNSColor: NSColor
+    let borderStrong: Color
+    let trackBorder: Color
     private let c: [Color]
 
     private init(
         isDark: Bool, rail: Color, listColumn: Color, stage: Color, stageNSColor: NSColor,
-        cardSurface: Color, cardSecondary: Color, cardBorder: Color, hairline: Color,
+        cardSurface: Color, cardSecondary: Color, cardBorder: Color, borderStrong: Color, hairline: Color,
         rowSelectedFill: Color, rowHoverFill: Color, inputFill: Color,
         chipInactiveFill: Color, chipActiveFill: Color, chipActiveText: Color,
         sidebarSelectedFill: Color, sidebarSelectedText: Color,
         tileSelectedFill: Color, tileSelectedBorder: Color,
-        badgeFill: Color, badgeBorder: Color, trackFill: Color, thumbFill: Color,
+        badgeFill: Color, badgeBorder: Color, trackFill: Color, trackBorder: Color, thumbFill: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, neutralMeta: Color,
         accent: Color, accentHover: Color, textOnAccent: Color,
         statusGreen: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
@@ -40,6 +43,8 @@ final class FlxCraftPalette {
     ) {
         self.isDark = isDark
         self.stageNSColor = stageNSColor
+        self.borderStrong = borderStrong
+        self.trackBorder = trackBorder
         self.c = [
             rail, listColumn, stage, cardSurface, cardSecondary, cardBorder, hairline,
             rowSelectedFill, rowHoverFill, inputFill, chipInactiveFill, chipActiveFill, chipActiveText,
@@ -121,73 +126,78 @@ final class FlxCraftPalette {
 
     static let dark = FlxCraftPalette(
         isDark: true,
-        rail: Color(hex: 0x0F0F0F),
-        listColumn: Color(hex: 0x141414),
+        rail: Color(hex: 0x131313),
+        listColumn: Color(hex: 0x111111),
         stage: Color(hex: 0x0A0A0A),
         stageNSColor: NSColor(srgbRed: 10 / 255, green: 10 / 255, blue: 10 / 255, alpha: 1),
-        cardSurface: Color(hex: 0x161616),
-        cardSecondary: Color(hex: 0x1A1A1A),
-        cardBorder: Color.white.opacity(0.06), hairline: Color.white.opacity(0.06),
-        rowSelectedFill: Color.white.opacity(0.09), rowHoverFill: Color.white.opacity(0.055),
-        inputFill: Color(hex: 0x1B1B1B),
-        chipInactiveFill: Color.white.opacity(0.055),
-        chipActiveFill: Color(hex: 0xEFEFEF),
-        chipActiveText: Color(hex: 0x0A0A0A),
-        sidebarSelectedFill: Color(hex: 0x262626),
+        cardSurface: Color(hex: 0x171717),
+        cardSecondary: Color(hex: 0x111111),
+        cardBorder: Color.white.opacity(0.15),
+        borderStrong: Color.white.opacity(0.24),
+        hairline: Color.white.opacity(0.15),
+        rowSelectedFill: Color(hex: 0x222222),
+        rowHoverFill: Color.white.opacity(0.06),
+        inputFill: Color(hex: 0x121212),
+        chipInactiveFill: Color(hex: 0x242424),
+        chipActiveFill: Color(hex: 0xF5F5F5),
+        chipActiveText: Color(hex: 0x0B0B0B),
+        sidebarSelectedFill: Color(hex: 0x222222),
         sidebarSelectedText: Color(hex: 0xF5F5F5),
         tileSelectedFill: Color(hex: 0x222222),
-        tileSelectedBorder: Color.white.opacity(0.11),
-        badgeFill: Color.white.opacity(0.055), badgeBorder: Color.white.opacity(0.06),
-        trackFill: Color(hex: 0x141414),
-        thumbFill: Color(hex: 0x2A2A2A),
-        textPrimary: Color(hex: 0xEFEFEF),
-        textSecondary: Color(hex: 0xA3A3A3),
-        textTertiary: Color(hex: 0x828282),
-        neutralMeta: Color(hex: 0x8A8A8A),
-        accent: Color(hex: 0xEFEFEF),
+        tileSelectedBorder: Color.white.opacity(0.15),
+        badgeFill: Color(hex: 0x242424), badgeBorder: Color.white.opacity(0.15),
+        trackFill: Color(hex: 0x131313),
+        trackBorder: Color.white.opacity(0.12),
+        thumbFill: Color(hex: 0x2C2C2C),
+        textPrimary: Color(hex: 0xF5F5F5),
+        textSecondary: Color(hex: 0xB2B2B2),
+        textTertiary: Color(hex: 0x8C8C8C),
+        neutralMeta: Color(hex: 0x8C8C8C),
+        accent: Color(hex: 0xF5F5F5),
         accentHover: Color(hex: 0xFFFFFF),
-        textOnAccent: Color(hex: 0x0A0A0A),
-        statusGreen: Color(hex: 0x22C55E), statusAmber: Color(hex: 0xF59E0B), statusRed: Color(hex: 0xF87171),
+        textOnAccent: Color(hex: 0x0B0B0B),
+        statusGreen: Color(hex: 0x3DD68C), statusAmber: Color(hex: 0xF5B82E), statusRed: Color(hex: 0xF56565),
         timeoutText: Color(hex: 0xA88484),
-        chartStroke: Color(hex: 0x8A8A8A),
-        popoverSurface: Color(hex: 0x212121)
+        chartStroke: Color(hex: 0x8C8C8C),
+        popoverSurface: Color(hex: 0x171717)
     )
 
     static let light = FlxCraftPalette(
         isDark: false,
-        rail: Color(hex: 0xF7F7F7),
-        listColumn: Color(hex: 0xFAFAFA),
-        stage: Color(hex: 0xFFFFFF),
-        stageNSColor: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+        rail: Color(hex: 0xF8F8F8),
+        listColumn: Color(hex: 0xF5F5F5),
+        stage: Color(hex: 0xECECEC),
+        stageNSColor: NSColor(srgbRed: 236 / 255, green: 236 / 255, blue: 236 / 255, alpha: 1),
         cardSurface: Color(hex: 0xFFFFFF),
         cardSecondary: Color(hex: 0xF5F5F5),
-        cardBorder: Color(hex: 0xE5E5E5),
-        hairline: Color(hex: 0xEBEBEB),
-        rowSelectedFill: Color(hex: 0xF0F0F0),
-        rowHoverFill: Color(hex: 0xF5F5F5),
-        inputFill: Color(hex: 0xFFFFFF),
-        chipInactiveFill: Color(hex: 0xF0F0F0),
-        chipActiveFill: Color(hex: 0x141414),
+        cardBorder: Color.black.opacity(0.145),
+        borderStrong: Color.black.opacity(0.24),
+        hairline: Color.black.opacity(0.145),
+        rowSelectedFill: Color(hex: 0xE9E9E9),
+        rowHoverFill: Color.black.opacity(0.045),
+        inputFill: Color.black.opacity(0.045),
+        chipInactiveFill: Color(hex: 0xE0E0E0),
+        chipActiveFill: Color(hex: 0x111111),
         chipActiveText: Color(hex: 0xFFFFFF),
-        sidebarSelectedFill: Color(hex: 0xEFEFEF),
-        sidebarSelectedText: Color(hex: 0x141414),
-        tileSelectedFill: Color(hex: 0xEFEFEF),
-        tileSelectedBorder: Color(hex: 0xD4D4D4),
-        badgeFill: Color(hex: 0xF0F0F0),
-        badgeBorder: Color(hex: 0xE5E5E5),
-        trackFill: Color(hex: 0xF0F0F0),
+        sidebarSelectedFill: Color(hex: 0xE9E9E9),
+        sidebarSelectedText: Color(hex: 0x111111),
+        tileSelectedFill: Color(hex: 0xE9E9E9),
+        tileSelectedBorder: Color.black.opacity(0.24),
+        badgeFill: Color(hex: 0xE0E0E0), badgeBorder: Color.black.opacity(0.145),
+        trackFill: Color.black.opacity(0.08),
+        trackBorder: Color.black.opacity(0.065),
         thumbFill: Color(hex: 0xFFFFFF),
-        textPrimary: Color(hex: 0x141414),
-        textSecondary: Color(hex: 0x5C5C5C),
-        textTertiary: Color(hex: 0x737373),
-        neutralMeta: Color(hex: 0x6B6B6B),
-        accent: Color(hex: 0x141414),
+        textPrimary: Color(hex: 0x111111),
+        textSecondary: Color(hex: 0x474747),
+        textTertiary: Color(hex: 0x666666),
+        neutralMeta: Color(hex: 0x666666),
+        accent: Color(hex: 0x111111),
         accentHover: Color(hex: 0x2A2A2A),
         textOnAccent: Color(hex: 0xFFFFFF),
-        statusGreen: Color(hex: 0x16A34A), statusAmber: Color(hex: 0xD97706), statusRed: Color(hex: 0xDC2626),
+        statusGreen: Color(hex: 0x157A4B), statusAmber: Color(hex: 0xA85400), statusRed: Color(hex: 0xC92A2A),
         timeoutText: Color(hex: 0x8F6D6D),
-        chartStroke: Color(hex: 0x525252),
-        popoverSurface: Color(hex: 0xFFFFFF)
+        chartStroke: Color(hex: 0x474747),
+        popoverSurface: Color(hex: 0xECECEC)
     )
 
     static func resolve(_ theme: SolidTheme) -> FlxCraftPalette {
@@ -219,16 +229,7 @@ internal func _flxElevatedCard(
 ) -> AnyView {
     AnyView(
         content
-            .background {
-                flxRR(cornerRadius)
-                    .fill(palette.cardSurface)
-                    .shadow(
-                        color: palette.isDark ? .clear : Color.black.opacity(0.03),
-                        radius: 2,
-                        x: 0,
-                        y: 1
-                    )
-            }
+            .background(palette.cardSurface, in: flxRR(cornerRadius))
             .overlay {
                 flxRR(cornerRadius)
                     .strokeBorder(palette.cardBorder, lineWidth: 0.5)

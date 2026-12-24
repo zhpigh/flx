@@ -82,6 +82,9 @@ func DevicesSelectedDeviceCard(
 
     var btns: [AnyView] = []
     if let device = selectedDevice {
+        btns.append(palette.b("编辑", "pencil", _bf(28, 10, 24, false, false)) {
+            viewModel.openMeshDeviceEditModal(selfDevice: false, peer: device)
+        })
         if device.isConnected {
             btns.append(palette.ubt(localeStore, _Uk.devices_disconnect, "bolt.slash", _bf(28, 12, 24, false, viewModel.isMutatingPeerLifecycle)) { _ = await viewModel.disconnectTrustedPeer(peerId: device.id) })
         } else {
@@ -90,6 +93,9 @@ func DevicesSelectedDeviceCard(
         btns.append(palette.ub(localeStore, "devices.enter_code_btn", "keyboard") { onOpenPair(true) })
         btns.append(palette.ub(localeStore, _Uk.devices_pair_btn, "qrcode") { onOpenPair(false) })
     } else {
+        btns.append(palette.b("本机设置", "pencil", _bf(30, 12, 24, false, false)) {
+            viewModel.openMeshDeviceEditModal(selfDevice: true)
+        })
         btns.append(palette.ub(localeStore, "devices.enter_code_btn", "keyboard", _bf(30, 12, 24, false, false)) { onOpenPair(true) })
         btns.append(palette.upb(localeStore, "devices.pair_my_device_cta", "qrcode", _bf(30, 12, 24, false, false)) { onOpenPair(false) })
     }
@@ -139,10 +145,12 @@ func DevicesZeroEmptyStateView(
     let centerGuide = flxVC3(14, palette.ic("laptopcomputer.and.iphone", _fs(40, 4, 22))
             .flxFrame(width: 48, height: 48)
             .flxBox(palette, 3, 5, 12), flxVC2(4, palette.u(localeStore, "devices.empty_title", _fs(32, 2, 21)), palette.u(localeStore, "devices.empty_hint", _fs(25, 0, 22))
-                .flxTextAlign(.center).flxFlexFrame(maxWidth: 340)), flxVC2(10, palette.upb(localeStore, "devices.pair_scan_cta", "qrcode", _bf(32, 16, 25, false, false)) { onOpenPair(false) }, _flxPlainBtn(
+                .flxTextAlign(.center).flxFlexFrame(maxWidth: 340)), flxVC3(10, palette.upb(localeStore, "devices.pair_scan_cta", "qrcode", _bf(32, 16, 25, false, false)) { onOpenPair(false) }, _flxPlainBtn(
                 palette.u(localeStore, "devices.enter_code_btn", _fs(24, 1, 22))
                     .flxPadH(8).flxFrame(height: 24)
-            ) { onOpenPair(true) }).flxPad(.top, 2))
+            ) { onOpenPair(true) }, palette.b("编辑本机设置", "pencil", _bf(26, 12, 23, false, false)) {
+                viewModel.openMeshDeviceEditModal(selfDevice: true)
+            }).flxPad(.top, 2))
     .flxFill()
 
     if topBanners.isEmpty {

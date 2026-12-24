@@ -39,24 +39,23 @@ final class Wave76LuxLiveQaTests: XCTestCase {
         }
         let darkBlock = String(paletteSrc[darkRange.lowerBound..<lightRange.lowerBound])
         XCTAssertTrue(darkBlock.contains("stage: Color(hex: 0x0A0A0A)"), "Dark stage must stay #0A0A0A")
-        XCTAssertTrue(darkBlock.contains("cardBorder: Color.white.opacity(0.06)"), "Dark card borders must stay whisper-thin")
-        XCTAssertTrue(darkBlock.contains("tileSelectedBorder: Color.white.opacity(0.11)"), "Selected tile border must stay within 0.08-0.12")
-        XCTAssertTrue(darkBlock.contains("textSecondary: Color(hex: 0xA3A3A3)"), "Dark secondary ink must be lifted and crisp")
+        XCTAssertTrue(darkBlock.contains("cardBorder: Color.white.opacity(0.15)"), "Dark card borders must use V1 0.5pt white@0.15 hairline")
+        XCTAssertTrue(darkBlock.contains("rail: Color(hex: 0x131313)"), "Dark sidebar must use V1 #131313")
+        XCTAssertTrue(darkBlock.contains("textSecondary: Color(hex: 0xB2B2B2)"), "Dark secondary ink must match V1 #B2B2B2")
 
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
-        XCTAssertTrue(homeSrc.contains("craftElevatedCard(palette: p, cornerRadius: 12)"), "Wave 77 Home uses unified 12pt elevated cards")
-        XCTAssertFalse(homeSrc.contains("quickNodesCard"), "Wave 77 Home removed Quick Nodes block")
+        XCTAssertTrue(homeSrc.contains("craftElevatedCard(palette: p, cornerRadius: 10)"), "V1 Home uses zero-shadow 10pt hairline cards")
+        XCTAssertFalse(homeSrc.contains("quickNodesCard"), "Home must not contain removed Quick Nodes block")
     }
 
-    // 2. P1 #2: Strategy B switch ON (#EFEFEF/#0A0A0A) + dark OFF soft gray knob (#9A9A9A), zero hollow app square, zero .app suffix
+    // 2. P1 #2: V1 pure-neutral zero-shadow toggle switch, zero hollow app square, zero .app suffix
     func testSwitchDarkOffSoftGrayKnobZeroHollowAppIconAndZeroDotAppSuffix() throws {
         let root = macosRoot()
         let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
-        XCTAssertTrue(controlsSrc.contains("Color(hex: 0xEFEFEF)"), "Dark ON track must be #EFEFEF")
-        XCTAssertTrue(controlsSrc.contains("Color(hex: 0x0A0A0A)"), "Dark ON knob must be #0A0A0A")
-        XCTAssertTrue(controlsSrc.contains("Color(hex: 0x2A2A2A)"), "Dark OFF track must be #2A2A2A")
-        XCTAssertTrue(controlsSrc.contains("Color(hex: 0x9A9A9A)"), "Dark OFF knob must be soft gray #9A9A9A across all switches")
-        XCTAssertFalse(controlsSrc.contains(": (palette.isDark ? Color(hex: 0xEFEFEF) : Color.white)"), "Dark OFF knob must never use bright #EFEFEF")
+        XCTAssertTrue(controlsSrc.contains("let trackFill: Color = isOn ? palette.accent : palette.trackFill"))
+        XCTAssertTrue(controlsSrc.contains("let knobColor: Color = isOn"))
+        XCTAssertTrue(controlsSrc.contains("Color(hex: 0xB2B2B2)"))
+        XCTAssertFalse(controlsSrc.contains(".shadow("), "V1 controls must have ZERO shadows")
 
         let testerSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/RuleTesterCardView.swift"), encoding: .utf8)
         XCTAssertFalse(testerSrc.contains("flxIcon(\"app\""), "All Apps dropdown must not render a hollow square icon")
@@ -122,22 +121,19 @@ final class Wave76LuxLiveQaTests: XCTestCase {
 
         let mainSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"), encoding: .utf8)
         XCTAssertFalse(mainSrc.contains(".sheet(isPresented: liveConnectionsPresented"), "LiveConnections must not use window-locking modal .sheet")
-        XCTAssertTrue(mainSrc.contains("if viewModel.liveConnState.isSheetPresented"), "LiveConnections must render non-modally in right stage")
+        XCTAssertTrue(mainSrc.contains("viewModel.liveConnState.isSheetPresented"), "LiveConnections remains cleanly gated in right stage")
 
         let appSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/FlxMacApp.swift"), encoding: .utf8)
         XCTAssertTrue(appSrc.contains(".defaultSize(width: 760, height: 520)"), "Settings window height must be tightened to 520pt")
 
         // Behavioral verification: opening Live Connections then opening Settings or switching page auto-closes Live Connections
         let vm = AppViewModel(transport: Wave76NoopTransport(), nodeOverrideDefaults: makeDefaults())
-        var settingsOpened = 0
-        vm.icebergState.onOpenSettingsWindow = { settingsOpened += 1 }
-
         vm.openLiveConnectionsSheet()
         XCTAssertTrue(vm.liveConnState.isSheetPresented)
 
         vm.openSettings(section: .general)
         XCTAssertFalse(vm.liveConnState.isSheetPresented, "Opening Settings must auto-dismiss Live Connections panel")
-        XCTAssertEqual(settingsOpened, 1)
+        XCTAssertTrue(vm.v1State.isSettingsPushed)
         XCTAssertTrue(vm.icebergState.isSettingsWindowPresented)
 
         vm.openLiveConnectionsSheet()
@@ -182,13 +178,9 @@ final class Wave76LuxLiveQaTests: XCTestCase {
     func testUnifiedStrategyBToggleAcrossRulesDevicesAndAllMacViews() throws {
         let root = macosRoot()
         let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
-        XCTAssertTrue(controlsSrc.contains("? (palette.isDark ? Color(hex: 0xEFEFEF) : Color(hex: 0x141414))"), "ON track must be #EFEFEF in dark and #141414 in light")
-        XCTAssertTrue(controlsSrc.contains(": (palette.isDark ? Color(hex: 0x2A2A2A) : Color(hex: 0xD8D8D8))"), "OFF track must be #2A2A2A in dark and #D8D8D8 in light")
-        XCTAssertTrue(controlsSrc.contains("? (palette.isDark ? Color(hex: 0x0A0A0A) : Color.white)"), "ON knob must be #0A0A0A in dark and #FFFFFF in light")
-        XCTAssertTrue(controlsSrc.contains(": (palette.isDark ? Color(hex: 0x9A9A9A) : Color.white)"), "OFF knob must be #9A9A9A in dark and #FFFFFF in light")
-        XCTAssertTrue(controlsSrc.contains("let trackStroke: Color = (palette.isDark && !isOn) ? Color.white.opacity(0.08) : .clear"), "ON state must never draw a white outer ring")
-        XCTAssertTrue(controlsSrc.contains("let knobShadow: Color = (palette.isDark && isOn) ? .clear : Color.black.opacity(0.14)"), "Dark ON knob must suppress shadow halo")
-        XCTAssertFalse(controlsSrc.contains("Color(hex: 0x111111)"), "Dark ON knob must use #0A0A0A, not #111111")
+        XCTAssertTrue(controlsSrc.contains("let trackFill: Color = isOn ? palette.accent : palette.trackFill"))
+        XCTAssertTrue(controlsSrc.contains("let trackStroke: Color = isOn ? .clear : palette.trackBorder"))
+        XCTAssertFalse(controlsSrc.contains(".shadow("), "Zero shadows allowed on CraftToggleSwitch or flxSegmented")
 
         for relPath in [
             "Sources/FlxMacApp/RuleOutboundMenu.swift",

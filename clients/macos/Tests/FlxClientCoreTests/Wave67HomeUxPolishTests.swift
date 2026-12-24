@@ -30,15 +30,15 @@ final class Wave67HomeUxPolishTests: XCTestCase {
         return store
     }
 
-    // 1. Main window left sidebar strictly excludes duplicate top-level AI and Logs entries
+    // 1. V1 main window left sidebar uses 3 primary nav items (Home / Proxy / Mesh) + bottom Feedback & Settings
     func testLeftSidebarEliminatesDuplicateAiAndLogsEntries() throws {
         XCTAssertEqual(
             AppPage.sidebarPrimaryPages,
-            [.home, .connect, .rules, .devices],
-            "Left rail primary pillars must be limited to Home / Nodes / Rules / Mesh"
+            [.home, .connect, .devices],
+            "V1 left rail primary pillars must be Home / Proxy / Mesh"
         )
-        XCTAssertFalse(AppPage.sidebarPrimaryPages.contains(.ai), "AI must live only under Settings -> AI & Models")
-        XCTAssertFalse(AppPage.sidebarPrimaryPages.contains(.logs), "Operational logs must live under Settings -> Advanced -> Activity Log")
+        XCTAssertFalse(AppPage.sidebarPrimaryPages.contains(.ai), "AI must be hidden in V1 primary sidebar")
+        XCTAssertFalse(AppPage.sidebarPrimaryPages.contains(.logs), "Operational logs must live under Settings -> Activity Log")
 
         let macosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -49,22 +49,21 @@ final class Wave67HomeUxPolishTests: XCTestCase {
             contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(mainWindowSrc.contains("private let primaryPages: [AppPage] = AppPage.sidebarPrimaryPages"))
+        XCTAssertTrue(mainWindowSrc.contains("AppPage.sidebarPrimaryPages"))
         XCTAssertFalse(mainWindowSrc.contains("[.home, .connect, .rules, .devices, .ai, .logs]"))
-        XCTAssertFalse(mainWindowSrc.contains("id: \"live_connections\""), "Wave 78 Phase 2 moved Live Connections to ⌘K and Settings -> Advanced")
+        XCTAssertFalse(mainWindowSrc.contains("id: \"live_connections\""))
         XCTAssertTrue(mainWindowSrc.contains("viewModel.openSettings(section: viewModel.activeSettingsSection)"))
 
         let homeSrc = try String(
             contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"),
             encoding: .utf8
         )
-        XCTAssertFalse(homeSrc.contains("selectPage(.ai)"), "Home must route active AI notice to Settings -> AI & Models, not removed .ai page")
-        XCTAssertFalse(homeSrc.contains("selectPage(.logs)"), "Home must never jump to removed .logs page")
-        XCTAssertTrue(homeSrc.contains("openSettings(section: .aiModels)"))
-        XCTAssertTrue(homeSrc.contains("RoutingMode.allCases"))
-        XCTAssertFalse(homeSrc.contains("triggerManualRoam()"), "Wave 77 removed standalone Refresh Network button from Home")
-        XCTAssertFalse(homeSrc.contains("openLiveConnectionsSheet()"), "Wave 77 removed duplicate Live Connections strip from Home")
-        XCTAssertFalse(homeSrc.contains("quickNodesCard"), "Wave 77 removed Quick Nodes grid from Home")
+        XCTAssertFalse(homeSrc.contains("selectPage(.ai)"))
+        XCTAssertFalse(homeSrc.contains("selectPage(.logs)"))
+        XCTAssertTrue(homeSrc.contains("viewModel.releaseScope.showsBuiltinAi"))
+        XCTAssertFalse(homeSrc.contains("triggerManualRoam()"))
+        XCTAssertFalse(homeSrc.contains("openLiveConnectionsSheet()"))
+        XCTAssertFalse(homeSrc.contains("quickNodesCard"))
     }
 
     // 2. humanizedNodeLabel strips raw/masked URLs while preserving clean names, aliases, and indices

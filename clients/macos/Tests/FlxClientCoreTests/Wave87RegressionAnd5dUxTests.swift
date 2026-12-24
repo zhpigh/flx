@@ -272,7 +272,7 @@ final class Wave87RegressionAnd5dUxTests: XCTestCase {
         XCTAssertTrue(vm.unifiedMeshDevices.isEmpty)
         XCTAssertTrue(vm.activeCircleMeshDevices.isEmpty)
         XCTAssertTrue(vm.pendingPairRequests.isEmpty)
-        XCTAssertEqual(AppPage.sidebarPrimaryPages, [.home, .connect, .rules, .devices])
+        XCTAssertEqual(AppPage.sidebarPrimaryPages, [.home, .connect, .devices])
 
         let root = macosRoot()
         let devicesSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/DevicesView.swift"), encoding: .utf8)
@@ -293,8 +293,8 @@ final class Wave87RegressionAnd5dUxTests: XCTestCase {
         let homeSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeOverviewView.swift"), encoding: .utf8)
         XCTAssertFalse(homeSrc.contains("quickNodesCard"))
         XCTAssertTrue(homeSrc.contains("HomeHeroControlCard("))
-        XCTAssertTrue(homeSrc.contains("routingRulesCard"))
-        XCTAssertTrue(homeSrc.contains("meshSummaryCard"))
+        XCTAssertTrue(homeSrc.contains("proxyCard"))
+        XCTAssertTrue(homeSrc.contains("meshCard"))
     }
 
     // 4. 5D M:N multi-outbound binding, .flx MagicDNS rule formatting, GeoPack status & 12-locale parity
