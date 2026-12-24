@@ -1,10 +1,12 @@
+pub mod builtin_dialers;
+pub mod dialer;
 pub mod proxies;
 
 use std::fmt;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -12,6 +14,10 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 
 use crate::config::{OutboundNode, OutboundProtocol};
+pub use crate::outbound::dialer::{
+    CarrierKind, CryptoSuiteId, DialContext, DialerRegistry, DirectDialer, HttpConnectDialer,
+    OutboundDialer, RejectDialer, Socks5Dialer, TransportPolymorph, descriptor_only_outbound,
+};
 pub use crate::outbound::proxies::{HttpConnectOutbound, Socks5Outbound};
 
 /// Bidirectional async byte stream returned by transports and outbounds.
@@ -107,10 +113,15 @@ pub trait Outbound: Send + Sync + fmt::Debug {
         &'a self,
         target: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>>;
+
+    /// Evict any cached/pooled transport sessions (e.g. AnyTLS multiplexed pools on network change).
+    /// Returns the number of cleared sessions.
+    fn clear_session_pool(&self) -> usize {
+        0
+    }
 }
 
 /// Direct outbound adapter forwarding straight over `TcpTransport`.
-#[derive(Debug)]
 pub struct DirectOutbound {
     name: String,
     transport: TcpTransport,
@@ -143,7 +154,6 @@ impl Outbound for DirectOutbound {
 }
 
 /// Reject outbound adapter unconditionally refusing traffic.
-#[derive(Debug)]
 pub struct RejectOutbound {
     name: String,
 }
@@ -173,7 +183,6 @@ impl Outbound for RejectOutbound {
 }
 
 /// Descriptor-only adapter for Stage 2 P0 protocols (`VLESS+Reality`, `Hysteria2`, `SS2022`, `WireGuard`).
-#[derive(Debug)]
 pub struct DescriptorOutbound {
     name: String,
     protocol: OutboundProtocol,
@@ -197,24 +206,29 @@ impl Outbound for DescriptorOutbound {
     }
 }
 
-/// Build an executable `Outbound` instance from a declarative `OutboundNode`.
+/// Build an executable `Outbound` instance from a declarative `OutboundNode` via the core `DialerRegistry`.
 pub fn build_outbound(node: &OutboundNode) -> Arc<dyn Outbound> {
-    match node.protocol {
-        OutboundProtocol::Direct => Arc::new(DirectOutbound::new(node.name.clone())),
-        OutboundProtocol::Reject => Arc::new(RejectOutbound::new(node.name.clone())),
-        OutboundProtocol::Socks5 => Arc::new(Socks5Outbound::new(
-            node.name.clone(),
-            node.server.clone(),
-            node.port,
-        )),
-        OutboundProtocol::HttpConnect => Arc::new(HttpConnectOutbound::new(
-            node.name.clone(),
-            node.server.clone(),
-            node.port,
-        )),
-        other => Arc::new(DescriptorOutbound {
-            name: node.name.clone(),
-            protocol: other,
-        }),
-    }
+    static CORE_REGISTRY: OnceLock<DialerRegistry> = OnceLock::new();
+    let reg = CORE_REGISTRY.get_or_init(DialerRegistry::with_core_defaults);
+    reg.build_outbound(node)
 }
+
+macro_rules! compact_outbound_debug {
+    ($($ty:path => $name:literal),* $(,)?) => {
+        $(
+            impl ::std::fmt::Debug for $ty {
+                fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                    f.write_str($name)
+                }
+            }
+        )*
+    };
+}
+
+compact_outbound_debug!(
+    DirectOutbound => "DirectOutbound",
+    RejectOutbound => "RejectOutbound",
+    DescriptorOutbound => "DescriptorOutbound",
+    proxies::Socks5Outbound => "Socks5Outbound",
+    proxies::HttpConnectOutbound => "HttpConnectOutbound",
+);

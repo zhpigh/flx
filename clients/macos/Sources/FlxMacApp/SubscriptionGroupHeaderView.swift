@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import FlxClientCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Formats a compact single-line subscription quota + reset summary such as
+/// `"已用 5.89 / 200 GB · 31 天后重置"` using system sans-serif tabular digits.
+@MainActor
+func formatCompactSubscriptionMeta(
+    subscription: SubscriptionMetaView?,
+    infoNodes: [OutboundNode],
+    localeStore: GlobalLocaleStore
+) -> String? {
+    var parts: [String] = []
+    if let sub = subscription, let total = sub.totalBytes, total > 0 {
+        let usedStr = stripTrailingZeroDecimals(TrafficFormatter.formatBytes(sub.usedBytes ?? 0))
+        let totalStr = stripTrailingZeroDecimals(TrafficFormatter.formatBytes(total))
+        let usedUnit = usedStr.split(separator: " ").last.map(String.init)
+        let totalUnit = totalStr.split(separator: " ").last.map(String.init)
+        let compactUsed: String
+        if let u = usedUnit, u == totalUnit, usedStr.hasSuffix(" \(u)") {
+            compactUsed = String(usedStr.dropLast(u.count + 1))
+        } else {
+            compactUsed = usedStr
+        }
+        parts.append(localeStore.ui(_Uk.nodes_sub_used_quota, "used", compactUsed, "total", totalStr))
+    }
+    if let days = infoNodes.compactMap({ PlaceholderNodeDetector.parseResetDays(from: $0.name) }).first {
+        parts.append(localeStore.ui(_Uk.nodes_reset_days_compact, "days", "\(days)"))
+    } else if let expiry = subscription?.formattedExpiryDate {
+        parts.append(expiry)
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+}
+
+private func stripTrailingZeroDecimals(_ raw: String) -> String {
+    raw.replacingOccurrences(of: ".00 ", with: " ").replacingOccurrences(of: ".0 ", with: " ")
+}
+
+/// Ultra-thin (`2.5 pt`) pure-neutral monochrome quota progress bar (zero chromatic tint).
+@inline(never)
+func CraftThinProgressBar(ratio: Double, palette: FlxCraftPalette) -> AnyView {
+    let clamped = min(1.0, max(0.0, ratio))
+    return AnyView(
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.08))
+                Capsule()
+                    .fill(palette.textSecondary.opacity(palette.isDark ? 0.72 : 0.65))
+                    .frame(width: max(clamped > 0 ? 3 : 0, geo.size.width * CGFloat(clamped)))
+            }
+        }
+        .frame(height: 2.5)
+    )
+}
+
+/// Collapsible subscription/node group header:
+/// - Humanizes bare-domain subscription titles (`resourcemap.lol` -> `Resourcemap`)
+/// - Compact 1-line quota/reset readout + ultra-thin monochrome progress bar
+/// - Clean hover `···` menu + native `.contextMenu`
+@MainActor @inline(never)
+func SubscriptionGroupHeader(
+    title: String,
+    count: Int,
+    subscription: SubscriptionMetaView?,
+    infoNodes: [OutboundNode] = [],
+    isManualGroup: Bool,
+    isRealSubscription: Bool,
+    isCollapsed: Bool,
+    containsActiveOutbound: Bool,
+    isDropTargeted: Bool,
+    isBusy: Bool,
+    hasRoutableNodes: Bool,
+    hasTimedOutNodes: Bool,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    onToggle: @escaping () -> Void,
+    onRefreshSubscription: (() -> Void)?,
+    onTestGroup: @escaping () -> Void,
+    onManageSubscriptions: @escaping () -> Void,
+    onAddNode: @escaping () -> Void,
+    onCleanTimedOut: @escaping () -> Void,
+    onDeleteGroup: @escaping () -> Void
+) -> AnyView {
+    let displayTitle = isManualGroup ? title : NodeDisplayFormatter.humanizedSubscriptionTitle(title, localeStore: localeStore)
+    let compactMetaLine = formatCompactSubscriptionMeta(subscription: subscription, infoNodes: infoNodes, localeStore: localeStore)
+    var menuItems: [FlxMenuItem] = []
+    if isRealSubscription, let onRefreshSubscription {
+        menuItems.append(.item(localeStore.ui(_Uk.subs_refresh_one), icon: "arrow.clockwise", disabled: isBusy, action: onRefreshSubscription))
+    }
+    menuItems.append(.item(localeStore.ui(_Uk.nodes_ctx_test_group), icon: "gauge.with.needle", disabled: isBusy || !hasRoutableNodes, action: onTestGroup))
+    if isManualGroup {
+        menuItems.append(.item(localeStore.ui(_Uk.nodes_ctx_add_node), icon: "plus", action: onAddNode))
+        menuItems.append(.item(localeStore.ui(_Uk.subs_clean_timeout), icon: "bolt.slash", disabled: isBusy || !hasTimedOutNodes, action: onCleanTimedOut))
+    } else {
+        menuItems.append(.item(localeStore.ui(_Uk.subs_manage), icon: "rectangle.stack", action: onManageSubscriptions))
+    }
+    menuItems.append(.divider)
+    menuItems.append(.item(localeStore.ui(isManualGroup ? "subs.clear_manual_menu" : "subs.delete_menu"), icon: "trash", destructive: true, disabled: isBusy, action: onDeleteGroup))
+
+    return _flxIntState(0) { st in
+        let isHeaderHovered = (st.wrappedValue & 1) != 0
+        let isMenuHovered = (st.wrappedValue & 2) != 0
+        let headerFill: Color = isDropTargeted ? palette.accent.opacity(palette.isDark ? 0.14 : 0.10)
+            : (isHeaderHovered ? palette.rowHoverFill : (containsActiveOutbound && isCollapsed ? palette.accent.opacity(palette.isDark ? 0.08 : 0.055) : .clear))
+        let headerBorderColor: Color = isDropTargeted ? palette.accent.opacity(0.65)
+            : (isHeaderHovered ? palette.cardBorder : (containsActiveOutbound && isCollapsed ? palette.accent.opacity(0.28) : .clear))
+        let btnItems: [AnyView] = [
+            flxIcon(isCollapsed ? "chevron.right" : "chevron.down", 9, .semibold, isHeaderHovered ? palette.textSecondary : palette.textTertiary).flxFrame(width: 10),
+            flxText(displayTitle, 11.5, containsActiveOutbound ? .semibold : .medium, containsActiveOutbound || isHeaderHovered ? palette.textPrimary : palette.textSecondary).flxLineLimit(1),
+            palette.n("\(count)", _fs(21, 0, 23, 4)),
+            flxSpacer(4)
+        ]
+        var rows: [AnyView] = [
+            flxH2(4, _flxPlainBtn(flxHL(5, btnItems).flxShapeRect(), action: onToggle), flxMenu(menuItems, label: flxIcon("ellipsis", 11, .medium, isMenuHovered ? palette.textPrimary : palette.textSecondary)
+                    .flxFrame(width: 22, height: 20).craftBg(isMenuHovered ? palette.rowSelectedFill : .clear, radius: 5).flxShapeRR(5),
+                    fixed: true)
+                .flxHelp(localeStore.ui(_Uk.nodes_group_actions_help))
+                .flxOpacity(isHeaderHovered || isMenuHovered ? 1 : 0).flxHover { _flxSetBit(st, 2, $0) })
+        ]
+        if let meta = compactMetaLine {
+            rows.append(palette.n(meta, _fs(20, 0, 23)).flxLineLimit(1, trunc: .tail).flxPad(.leading, 15))
+        }
+        if let ratio = subscription?.usageRatio {
+            rows.append(CraftThinProgressBar(ratio: ratio, palette: palette).flxPad(.leading, 15).flxPad(.trailing, 6).flxPad(.top, 2))
+        }
+        return flxVL(3, rows)
+            .flxPad(8, 6)
+            .craftBoxSurface(fill: headerFill, border: headerBorderColor, radius: 8, lineWidth: isDropTargeted ? 1.0 : 0.5)
+            .flxShapeRR(8)
+            .animation(.easeOut(duration: 0.12), value: isHeaderHovered)
+            .animation(.easeOut(duration: 0.12), value: isDropTargeted)
+            .flxHover { _flxSetBit(st, 1, $0) }
+            .flxContextMenu(menuItems)
+    }
+}
+
+/// Drop delegate handling drag-and-drop reordering strictly between real subscription group headers.
+struct SubscriptionGroupDropDelegate: DropDelegate {
+    let targetGroup: String
+    @Binding var draggingGroup: String?
+    @Binding var dropTargetGroup: String?
+    let onReorder: (String, String) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        if let draggingGroup { return draggingGroup != targetGroup }
+        return info.hasItemsConforming(to: [.plainText])
+    }
+
+    func dropEntered(info: DropInfo) {
+        if draggingGroup != targetGroup { dropTargetGroup = targetGroup }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        draggingGroup == targetGroup ? DropProposal(operation: .cancel) : DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if dropTargetGroup == targetGroup { dropTargetGroup = nil }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dropTargetGroup = nil
+        if let source = draggingGroup {
+            draggingGroup = nil
+            guard source != targetGroup else { return false }
+            onReorder(source, targetGroup)
+            return true
+        }
+        guard let provider = info.itemProviders(for: [.plainText]).first else { return false }
+        let target = targetGroup
+        let reorder = onReorder
+        provider.loadItem(forTypeIdentifier: UTType.plainText.identifier, options: nil) { item, _ in
+            let text: String? = (item as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? (item as? String)
+            guard let source = text, !source.isEmpty, source != target else { return }
+            DispatchQueue.main.async { reorder(source, target) }
+        }
+        return true
+    }
+}
+
+extension View {
+    func subscriptionGroupReorderable(
+        enabled: Bool,
+        group: String,
+        draggingGroup: Binding<String?>,
+        dropTargetGroup: Binding<String?>,
+        onReorder: @escaping (String, String) -> Void
+    ) -> AnyView {
+        _flxReorderable(AnyView(self), enabled: enabled, group: group, draggingGroup: draggingGroup, dropTargetGroup: dropTargetGroup, onReorder: onReorder)
+    }
+}
+
+@inline(never)
+private func _flxReorderable(
+    _ content: AnyView,
+    enabled: Bool,
+    group: String,
+    draggingGroup: Binding<String?>,
+    dropTargetGroup: Binding<String?>,
+    onReorder: @escaping (String, String) -> Void
+) -> AnyView {
+    guard enabled else { return content }
+    return AnyView(
+        content
+            .onDrag {
+                draggingGroup.wrappedValue = group
+                return NSItemProvider(object: group as NSString)
+            }
+            .onDrop(
+                of: [.plainText],
+                delegate: SubscriptionGroupDropDelegate(
+                    targetGroup: group,
+                    draggingGroup: draggingGroup,
+                    dropTargetGroup: dropTargetGroup,
+                    onReorder: onReorder
+                )
+            )
+    )
+}

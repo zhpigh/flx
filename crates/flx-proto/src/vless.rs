@@ -10,7 +10,8 @@ use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
 use flx_core::{Outbound, OutboundError, TargetAddr, Transport};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 
-pub use crate::vless_vision::{VisionCommand, VisionFrame, VlessServer};
+use crate::transport::{TlsConfig, TlsTransport};
+pub use crate::vless_vision::{VisionCommand, VisionFrame, VlessServer, VlessServerStats};
 
 pub const VLESS_VERSION: u8 = 0x00;
 
@@ -24,11 +25,12 @@ pub enum VlessCommand {
 }
 
 /// Parse a canonical 36-char (or 32-hex-char) UUID string into 16 raw bytes.
+/// Strictly requires ASCII hex digits before byte slicing to prevent UTF-8 char-boundary panics (L-009).
 pub fn parse_uuid(raw: &str) -> Result<[u8; 16], OutboundError> {
     let hex: String = raw.chars().filter(|c| *c != '-').collect();
-    if hex.len() != 32 {
+    if !hex.is_ascii() || hex.len() != 32 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(OutboundError::HandshakeFailed(format!(
-            "invalid VLESS UUID length: {}",
+            "invalid VLESS UUID format (expected 32 ASCII hex digits, got {} bytes)",
             raw.len()
         )));
     }
@@ -250,7 +252,6 @@ impl AsyncWrite for VlessClientStream {
 }
 
 /// Real VLESS v0 outbound composable over any `Transport` (TCP, TLS+Reality, WebSocket, HTTPUpgrade, XHTTP).
-#[derive(Debug)]
 pub struct VlessOutbound {
     name: String,
     server: TargetAddr,
@@ -262,6 +263,21 @@ pub struct VlessOutbound {
 impl VlessOutbound {
     pub fn over_tcp(name: impl Into<String>, server: TargetAddr, uuid: [u8; 16]) -> Self {
         Self::with_transport(name, server, uuid, None, Arc::new(TcpTransport))
+    }
+
+    pub fn over_tls(
+        name: impl Into<String>,
+        server: TargetAddr,
+        uuid: [u8; 16],
+        tls: TlsConfig,
+    ) -> Self {
+        Self::with_transport(
+            name,
+            server,
+            uuid,
+            None,
+            Arc::new(TlsTransport::over_tcp(tls)),
+        )
     }
 
     pub fn with_transport(

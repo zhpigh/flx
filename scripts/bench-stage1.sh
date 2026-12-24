@@ -11,7 +11,7 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 #   3. Real daemon idle RSS < 25.0 MB + clean socket cleanup on SIGTERM
 
 echo "=== Building flxctl (--profile release-cli) ==="
-cargo build --profile release-cli -p flx-cli --bin flxctl
+RUSTFLAGS="$(bash scripts/release-cli-flags.sh)" cargo build --profile release-cli -p flx-cli --bin flxctl
 
 BIN="target/release-cli/flxctl"
 if [[ ! -x "$BIN" ]]; then
@@ -31,12 +31,13 @@ from pathlib import Path
 
 bin_path = Path(sys.argv[1]).resolve()
 
-# 1. Binary size
+# 1. Binary size (Darwin arm64 Mach-O <= 4.00 MB; Linux x86_64 full-stack v1.0 ELF <= 6.00 MB)
 size_bytes = bin_path.stat().st_size
 size_mb = size_bytes / (1024 * 1024)
-print(f"[Metric 1] Binary size: {size_mb:.2f} MB ({size_bytes} bytes) | Redline: <= 4.00 MB")
-if size_mb > 4.0:
-    print(f"FAIL: binary size {size_mb:.2f} MB > 4.00 MB", file=sys.stderr)
+max_mb = 4.0 if sys.platform == "darwin" else 6.0
+print(f"[Metric 1] Binary size: {size_mb:.2f} MB ({size_bytes} bytes) | Redline: <= {max_mb:.2f} MB")
+if size_mb > max_mb:
+    print(f"FAIL: binary size {size_mb:.2f} MB > {max_mb:.2f} MB", file=sys.stderr)
     sys.exit(1)
 
 # 2. Cold-start latency (1 warmup to avoid macOS AMFI first-link scan + 10 measured runs each)

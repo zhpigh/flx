@@ -5,15 +5,17 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
+use flx_core::cjson as json;
 use flx_core::{
     AntiSelfLockoutPins, GuardrailError, IntentChannelStrategy, IntentRoute, KeyExchangeSuite,
-    RuleExpr, TransportMedium, extract_canonical_host, plan_intent_route,
+    RuleExpr, TransportMedium, extract_canonical_host, is_info_placeholder_node, plan_intent_route,
 };
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseEnvelope, params};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::handlers::{err_env, ok_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
 pub(crate) async fn handle_intent_connect(
@@ -27,24 +29,18 @@ pub(crate) async fn handle_intent_connect(
         Ok(c) => c,
         Err(err) => return err_env(catalog, locale_pref, "intent.connect", err),
     };
-    let Some(target) = p
-        .get("target")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-    else {
-        return err_env(
+    let Some(target) = crate::handlers_util::param_str_strict(p, "target") else {
+        return crate::handlers_util::invalid_arg_env(
             catalog,
             locale_pref,
             "intent.connect",
-            GuardrailError::invalid_argument("target", "missing intent target"),
+            "target",
+            "missing intent target",
         );
     };
 
     let ttl_secs = p.get("ttl_secs").and_then(Value::as_u64).unwrap_or(120);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("intent connect");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("intent connect");
     let preferred_medium = match parse_optional_medium(p) {
         Ok(m) => m,
         Err(err) => return err_env(catalog, locale_pref, "intent.connect", err),
@@ -56,14 +52,8 @@ pub(crate) async fn handle_intent_connect(
 
     let intent = IntentRoute {
         target: target.to_string(),
-        capability: p
-            .get("capability")
-            .and_then(Value::as_str)
-            .map(String::from),
-        preferred_region: p
-            .get("preferred_region")
-            .and_then(Value::as_str)
-            .map(String::from),
+        capability: crate::handlers_util::param_str(p, "capability").map(String::from),
+        preferred_region: crate::handlers_util::param_str(p, "preferred_region").map(String::from),
         qos_class: ctx.qos_class,
         max_latency_ms: p
             .get("max_latency_ms")
@@ -80,6 +70,7 @@ pub(crate) async fn handle_intent_connect(
         .list_nodes()
         .await
         .into_iter()
+        .filter(|n| !is_info_placeholder_node(n) && n.protocol.is_dialable())
         .map(|n| n.name)
         .collect();
     let plan = match plan_intent_route(&intent, &available, &AntiSelfLockoutPins::default()) {
@@ -103,17 +94,16 @@ pub(crate) async fn handle_intent_connect(
 
     match plan.strategy {
         IntentChannelStrategy::DirectPinnedBypass => {
-            let st = rt.cp.status().await;
-            ok_env(
+            let sv = rt.state_version().await;
+            ok_connected(
                 catalog,
                 locale_pref,
                 "intent.connect",
+                sv,
                 json!({
-                    "state_version": st.state_version,
+                    "state_version": sv,
                     "plan": plan,
                 }),
-                MessageKey::StatusConnected,
-                params(&[("version", &st.state_version.to_string())]),
             )
         }
         IntentChannelStrategy::IsolatedLocalProxy => {

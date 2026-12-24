@@ -4,6 +4,7 @@ import Foundation
 import XCTest
 @testable import FlxClientCore
 
+@MainActor
 final class GlobalLocaleStoreTests: XCTestCase {
     private func makeIsolatedDefaults() -> UserDefaults {
         let suite = "dev.flx.tests.locale.\(UUID().uuidString)"
@@ -137,5 +138,24 @@ final class GlobalLocaleStoreTests: XCTestCase {
         // Switching UI language to English re-renders from {message_key, params}
         store.setPreference("en")
         XCTAssertEqual(store.renderEnvelopeMessage(backendChinese), "Connected to control plane at version 7.")
+    }
+
+    func testDeferredColdStartHydratesFullArchiveOnDemandWithZeroFouc() {
+        let store = GlobalLocaleStore(
+            defaults: makeIsolatedDefaults(),
+            preferredLanguages: ["ar-SA"],
+            deferArchiveLoad: true
+        )
+        // Cold-start path resolves locale, RTL direction, and UI copy immediately without full archive
+        XCTAssertEqual(store.activeLocale, "ar")
+        XCTAssertEqual(store.direction, .rtl)
+        XCTAssertEqual(store.entries.count, 4)
+        XCTAssertFalse(store.ui("nav.home").isEmpty)
+
+        // On-demand search or explicit hydration expands cleanly to all 200 locales + 26 packs
+        let results = store.searchLocales(query: "Japanese")
+        XCTAssertTrue(results.contains { $0.code == "ja" && $0.endonym == "日本語" })
+        XCTAssertEqual(store.entries.count, 200)
+        XCTAssertEqual(store.loadAllBundledPacks().count, 26)
     }
 }

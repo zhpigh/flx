@@ -1,0 +1,12 @@
+{
+  // SPDX-License-Identifier: Apache-2.0
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "flx HarmonyOS NEXT entry HAP module",
+  "main": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "libflx_ohos_napi.so": "file:./src/main/cpp/types/libflx_ohos_napi",
+    "libflx_ffi.so": "file:./src/main/cpp/types/libflx_ffi"
+  }
+}

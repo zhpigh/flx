@@ -65,14 +65,14 @@ impl EnterpriseProtocolDescriptor {
                 if let Some(fp) = host_key_fingerprint {
                     opts.insert("host_key_fingerprint".into(), fp.clone());
                 }
-                OutboundNode {
-                    name: name.into(),
-                    protocol: OutboundProtocol::Ssh,
-                    server: server.clone(),
-                    port: *port,
-                    credential_ref: None,
-                    transport_options: opts,
-                }
+                OutboundNode::new(
+                    name,
+                    OutboundProtocol::Ssh,
+                    server.clone(),
+                    *port,
+                    None,
+                    opts,
+                )
             }
             Self::Snell {
                 server,
@@ -85,14 +85,14 @@ impl EnterpriseProtocolDescriptor {
                 if let Some(o) = obfs {
                     opts.insert("obfs".into(), o.clone());
                 }
-                OutboundNode {
-                    name: name.into(),
-                    protocol: OutboundProtocol::Snell,
-                    server: server.clone(),
-                    port: *port,
-                    credential_ref: Some(psk.clone()),
-                    transport_options: opts,
-                }
+                OutboundNode::new(
+                    name,
+                    OutboundProtocol::Snell,
+                    server.clone(),
+                    *port,
+                    Some(psk.clone()),
+                    opts,
+                )
             }
             Self::NaiveProxy {
                 server,
@@ -105,14 +105,14 @@ impl EnterpriseProtocolDescriptor {
                 if let Some(u) = username {
                     opts.insert("username".into(), u.clone());
                 }
-                OutboundNode {
-                    name: name.into(),
-                    protocol: OutboundProtocol::NaiveProxy,
-                    server: server.clone(),
-                    port: *port,
-                    credential_ref: password.clone(),
-                    transport_options: opts,
-                }
+                OutboundNode::new(
+                    name,
+                    OutboundProtocol::NaiveProxy,
+                    server.clone(),
+                    *port,
+                    password.clone(),
+                    opts,
+                )
             }
             Self::Mieru {
                 server,
@@ -124,14 +124,14 @@ impl EnterpriseProtocolDescriptor {
                 opts.insert("username".into(), username.clone());
                 opts.insert("transport".into(), transport.clone());
                 opts.insert("multiplexing".into(), multiplexing.clone());
-                OutboundNode {
-                    name: name.into(),
-                    protocol: OutboundProtocol::Mieru,
-                    server: server.clone(),
-                    port: *port,
-                    credential_ref: None,
-                    transport_options: opts,
-                }
+                OutboundNode::new(
+                    name,
+                    OutboundProtocol::Mieru,
+                    server.clone(),
+                    *port,
+                    None,
+                    opts,
+                )
             }
             Self::TrustTunnel {
                 server,
@@ -144,14 +144,14 @@ impl EnterpriseProtocolDescriptor {
                 if let Some(s) = sni {
                     opts.insert("sni".into(), s.clone());
                 }
-                OutboundNode {
-                    name: name.into(),
-                    protocol: OutboundProtocol::TrustTunnel,
-                    server: server.clone(),
-                    port: *port,
-                    credential_ref: credential_ref.clone(),
-                    transport_options: opts,
-                }
+                OutboundNode::new(
+                    name,
+                    OutboundProtocol::TrustTunnel,
+                    server.clone(),
+                    *port,
+                    credential_ref.clone(),
+                    opts,
+                )
             }
         }
     }

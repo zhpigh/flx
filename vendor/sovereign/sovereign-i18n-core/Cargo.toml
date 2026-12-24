@@ -1,0 +1,8 @@
+[package]
+name = "sovereign-i18n-core"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Zero-dependency unified 4-language (zh-CN/en/ja/ko) i18n engine, public catalog, and isolated per-app overlay"
+
+[dependencies]

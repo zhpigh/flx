@@ -1,18 +1,46 @@
+pub mod backup;
+pub mod clash;
+pub(crate) mod clash_dialer;
+mod clash_group_types;
+pub mod clash_groups;
+pub mod clash_providers;
+pub mod clash_rules;
+mod clash_yaml;
 pub mod import;
 pub mod legacy;
+pub mod open_access;
+pub mod persistence;
+pub mod placeholder;
+pub(crate) mod profile_parse;
+pub mod security;
+pub mod sub_opts;
+pub mod subscription;
 pub mod surge;
 pub mod uri;
+mod wg_amnezia;
 pub mod wg_quick;
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use flx_i18n::canonicalize_bcp47;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Routing mode for the single core.
+pub use placeholder::{
+    filter_routable_proxy_nodes, filter_routable_proxy_nodes_with_registry,
+    is_hard_info_placeholder_node, is_info_placeholder_name, is_info_placeholder_node,
+    is_placeholder_server, select_default_outbound, select_default_outbound_with_registry,
+    select_safe_fallback_outbound,
+};
+pub use security::{
+    LoadRecoveryMeta, MAX_STATE_FILE_BYTES, OutboundNodeView, backup_path_for,
+    is_permission_refusal, is_sensitive_transport_option_key, is_valid_profile_bytes,
+    load_profile_with_recovery, path_exists_nofollow, read_regular_file_nofollow,
+    read_regular_file_nofollow_bounded, sanitize_control_text, sanitize_outbound_node,
+    sanitize_profile, strip_reserved_transport_options, write_atomic_restricted_file,
+    write_atomic_restricted_file_checked,
+};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RoutingMode {
@@ -21,7 +49,6 @@ pub enum RoutingMode {
     Global,
     Direct,
 }
-
 impl RoutingMode {
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -54,8 +81,7 @@ pub enum CaptureMode {
     Mixed,
 }
 
-/// Persisted 6-tier authoritative theme preference.
-/// NEVER overwritten by runtime OS appearance resolution.
+/// Persisted 6-tier authoritative theme preference (never overwritten by OS resolution).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum ThemeMode {
@@ -130,7 +156,7 @@ pub enum EffectiveTheme {
 }
 
 /// Supported outbound protocols across `flx-core` and `flx-proto`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutboundProtocol {
     Direct,
@@ -164,6 +190,12 @@ pub enum OutboundProtocol {
     L2tpIpsec,
     Pptp,
     SoftEther,
+}
+
+impl std::fmt::Debug for OutboundProtocol {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 impl OutboundProtocol {
@@ -209,8 +241,15 @@ impl OutboundProtocol {
     }
 }
 
-/// Declarative outbound node definition imported from share URIs, Clash YAML, or Sing-box JSON.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Returns `true` if `name` matches a reserved built-in outbound (`"direct"` or `"reject"`,
+/// ASCII case-insensitive) that imported configs and subscriptions MUST NEVER overwrite.
+pub fn is_reserved_outbound_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    trimmed.eq_ignore_ascii_case("direct") || trimmed.eq_ignore_ascii_case("reject")
+}
+
+/// Declarative outbound node definition (custom redacted `Debug` in `security.rs`).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboundNode {
     pub name: String,
     pub protocol: OutboundProtocol,
@@ -220,6 +259,36 @@ pub struct OutboundNode {
     pub credential_ref: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub transport_options: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_rtt_ms: Option<u64>,
+}
+
+impl OutboundNode {
+    pub fn new(
+        name: impl Into<String>,
+        protocol: OutboundProtocol,
+        server: impl Into<String>,
+        port: u16,
+        credential_ref: Option<String>,
+        transport_options: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            protocol,
+            server: server.into(),
+            port,
+            credential_ref,
+            transport_options,
+            group: None,
+            last_rtt_ms: None,
+        }
+    }
+
+    pub fn builtin(name: &str, protocol: OutboundProtocol) -> Self {
+        Self::new(name, protocol, "", 0, None, BTreeMap::new())
+    }
 }
 
 /// Declarative flx user profile with opinionated optimal defaults.
@@ -249,29 +318,14 @@ impl Default for Profile {
             locale: "system".to_string(),
             selected_outbound: "direct".to_string(),
             nodes: vec![
-                OutboundNode {
-                    name: "direct".to_string(),
-                    protocol: OutboundProtocol::Direct,
-                    server: String::new(),
-                    port: 0,
-                    credential_ref: None,
-                    transport_options: BTreeMap::new(),
-                },
-                OutboundNode {
-                    name: "reject".to_string(),
-                    protocol: OutboundProtocol::Reject,
-                    server: String::new(),
-                    port: 0,
-                    credential_ref: None,
-                    transport_options: BTreeMap::new(),
-                },
+                OutboundNode::builtin("direct", OutboundProtocol::Direct),
+                OutboundNode::builtin("reject", OutboundProtocol::Reject),
             ],
         }
     }
 }
 
 impl Profile {
-    /// Validate and normalize a locale preference (`"system"` or canonical BCP-47 tag).
     pub fn validate_locale_pref(raw: &str) -> Result<String, ConfigError> {
         let trimmed = raw.trim();
         if trimmed.eq_ignore_ascii_case("system") {
@@ -279,38 +333,51 @@ impl Profile {
         }
         canonicalize_bcp47(trimmed).ok_or_else(|| ConfigError::InvalidLocale(raw.to_string()))
     }
-
-    /// Update theme preference strictly within `system | light | dark`.
     pub fn set_theme(&mut self, theme: ThemeMode) {
         self.theme = theme;
     }
-
-    /// Update locale preference after validating `"system"` or BCP-47 tag.
     pub fn set_locale(&mut self, raw: &str) -> Result<String, ConfigError> {
         let validated = Self::validate_locale_pref(raw)?;
         self.locale = validated.clone();
         Ok(validated)
     }
-
-    /// Save profile atomically to a JSON file.
-    pub fn save_to_file(&self, path: &Path) -> Result<(), ConfigError> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+    pub fn remove_node(&mut self, name: &str) -> Result<bool, ConfigError> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("direct") {
+            return Err(ConfigError::InvalidValue {
+                field: "name",
+                value: if trimmed.is_empty() {
+                    "node name cannot be empty".to_string()
+                } else {
+                    "cannot remove built-in 'direct' outbound".to_string()
+                },
+            });
         }
-        let body = serde_json::to_string_pretty(self)?;
-        fs::write(path, body)?;
-        Ok(())
+        let before = self.nodes.len();
+        self.nodes.retain(|n| n.name != trimmed);
+        let removed = self.nodes.len() < before;
+        if removed && self.selected_outbound == trimmed {
+            self.selected_outbound = "direct".to_string();
+        }
+        Ok(removed)
     }
 
-    /// Load and validate profile from a JSON file.
+    /// Save profile atomically to a JSON file with strict `0600` permissions & validated `.bak` (RSI #09).
+    pub fn save_to_file(&self, path: &Path) -> Result<(), ConfigError> {
+        let body = crate::to_pretty_json_string(self)?;
+        write_atomic_restricted_file_checked(path, body.as_bytes(), is_valid_profile_bytes)
+    }
+    /// Load and validate profile from a JSON file with RSI #09 `.bak` recovery & sanitization.
     pub fn load_from_file(path: &Path) -> Result<Self, ConfigError> {
-        let body = fs::read_to_string(path)?;
-        let mut profile: Self = serde_json::from_str(&body)?;
-        profile.locale = Self::validate_locale_pref(&profile.locale)?;
-        Ok(profile)
+        load_profile_with_recovery(path).map(|(profile, _)| profile)
+    }
+    /// Load and validate profile, returning explicit `.bak` recovery & sanitization metadata.
+    pub fn load_from_file_with_recovery(
+        path: &Path,
+    ) -> Result<(Self, LoadRecoveryMeta), ConfigError> {
+        load_profile_with_recovery(path)
     }
 }
-
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("invalid value for {field}: {value}")]

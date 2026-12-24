@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind};
 use std::sync::Arc;
 
@@ -5,12 +6,18 @@ use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
 use flx_core::{OutboundError, TargetAddr, Transport};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// Orthogonal HTTPUpgrade transport (RFC 9110 `Upgrade: websocket` -> raw stream takeover).
-#[derive(Debug)]
+use crate::transport::ws::validate_http_token;
+pub use crate::transport::xhttp::{
+    MAX_XHTTP_FRAME_PAYLOAD, XhttpFrame, XhttpStream, XhttpTransport, accept_xhttp_server,
+};
+
+/// Orthogonal HTTPUpgrade transport (RFC 9110 `Upgrade: websocket` -> raw zero-framing takeover).
+#[derive(Clone)]
 pub struct HttpUpgradeTransport {
     inner: Arc<dyn Transport>,
     host: String,
     path: String,
+    headers: Vec<(String, String)>,
 }
 
 impl HttpUpgradeTransport {
@@ -27,7 +34,18 @@ impl HttpUpgradeTransport {
             inner,
             host: host.into(),
             path: path.into(),
+            headers: Vec::new(),
         }
+    }
+
+    pub fn with_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Self {
+        self.headers.extend(headers);
+        self
     }
 }
 
@@ -37,11 +55,28 @@ impl Transport for HttpUpgradeTransport {
         addr: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move {
-            let mut stream = self.inner.dial(addr).await?;
-            let req = format!(
-                "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n",
+            validate_http_token("httpupgrade path", &self.path)?;
+            validate_http_token("httpupgrade host", &self.host)?;
+            let mut req = format!(
+                "GET {} HTTP/1.1\r\nHost: {}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n",
                 self.path, self.host
             );
+            for (k, v) in &self.headers {
+                validate_http_token("header name", k)?;
+                validate_http_token("header value", v)?;
+                if !k.eq_ignore_ascii_case("host")
+                    && !k.eq_ignore_ascii_case("connection")
+                    && !k.eq_ignore_ascii_case("upgrade")
+                {
+                    req.push_str(k);
+                    req.push_str(": ");
+                    req.push_str(v);
+                    req.push_str("\r\n");
+                }
+            }
+            req.push_str("\r\n");
+
+            let mut stream = self.inner.dial(addr).await?;
             stream.write_all(req.as_bytes()).await?;
             stream.flush().await?;
 
@@ -73,7 +108,18 @@ impl Transport for HttpUpgradeTransport {
 }
 
 /// Server-side HTTPUpgrade acceptor returning `(raw_stream, request_path)`.
-pub async fn accept_http_upgrade<S>(mut stream: S) -> Result<(S, String), Error>
+pub async fn accept_http_upgrade<S>(stream: S) -> Result<(S, String), Error>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let (stream, path, _) = accept_http_upgrade_with_headers(stream).await?;
+    Ok((stream, path))
+}
+
+/// Server-side HTTPUpgrade acceptor returning `(raw_stream, request_path, lowercased_headers)`.
+pub async fn accept_http_upgrade_with_headers<S>(
+    mut stream: S,
+) -> Result<(S, String, BTreeMap<String, String>), Error>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -93,115 +139,21 @@ where
         ));
     }
     let head = String::from_utf8_lossy(&buf);
-    let path = head
-        .lines()
+    let mut lines = head.lines();
+    let path = lines
         .next()
         .and_then(|l| l.split_whitespace().nth(1))
         .unwrap_or("/")
         .to_string();
+    let mut headers = BTreeMap::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
     let resp =
         "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n";
     stream.write_all(resp.as_bytes()).await?;
     stream.flush().await?;
-    Ok((stream, path))
-}
-
-/// XHTTP split-stream transport frame (`[session_id(16B) | seq(u32 be) | flags(u8) | len(u32 be) | payload]`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct XhttpFrame {
-    pub session_id: [u8; 16],
-    pub seq: u32,
-    pub flags: u8,
-    pub payload: Vec<u8>,
-}
-
-impl XhttpFrame {
-    pub const FLAG_DATA: u8 = 0x00;
-    pub const FLAG_FIN: u8 = 0x01;
-
-    pub fn encode(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(25 + self.payload.len());
-        out.extend_from_slice(&self.session_id);
-        out.extend_from_slice(&self.seq.to_be_bytes());
-        out.push(self.flags);
-        out.extend_from_slice(&(self.payload.len() as u32).to_be_bytes());
-        out.extend_from_slice(&self.payload);
-        out
-    }
-
-    pub fn decode(buf: &[u8]) -> Result<(Self, usize), Error> {
-        if buf.len() < 25 {
-            return Err(Error::new(
-                ErrorKind::UnexpectedEof,
-                "truncated XHTTP frame header",
-            ));
-        }
-        let mut session_id = [0u8; 16];
-        session_id.copy_from_slice(&buf[..16]);
-        let seq = u32::from_be_bytes([buf[16], buf[17], buf[18], buf[19]]);
-        let flags = buf[20];
-        let len = u32::from_be_bytes([buf[21], buf[22], buf[23], buf[24]]) as usize;
-        if buf.len() < 25 + len {
-            return Err(Error::new(
-                ErrorKind::UnexpectedEof,
-                "truncated XHTTP frame payload",
-            ));
-        }
-        Ok((
-            Self {
-                session_id,
-                seq,
-                flags,
-                payload: buf[25..25 + len].to_vec(),
-            },
-            25 + len,
-        ))
-    }
-}
-
-/// XHTTP split-stream transport (decoupled upload/download paths over HTTP/1.1+ or TLS).
-#[derive(Debug)]
-pub struct XhttpTransport {
-    inner: Arc<dyn Transport>,
-    host: String,
-    path: String,
-    mode: String,
-}
-
-impl XhttpTransport {
-    pub fn new(
-        inner: Arc<dyn Transport>,
-        host: impl Into<String>,
-        path: impl Into<String>,
-        mode: impl Into<String>,
-    ) -> Self {
-        Self {
-            inner,
-            host: host.into(),
-            path: path.into(),
-            mode: mode.into(),
-        }
-    }
-
-    pub fn mode(&self) -> &str {
-        &self.mode
-    }
-}
-
-impl Transport for XhttpTransport {
-    fn dial<'a>(
-        &'a self,
-        addr: &'a TargetAddr,
-    ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
-        Box::pin(async move {
-            let mut stream = self.inner.dial(addr).await?;
-            let req = format!(
-                "POST {} HTTP/1.1\r\nHost: {}\r\nX-Flx-Xhttp-Mode: {}\r\nContent-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\n\r\n",
-                self.path, self.host, self.mode
-            );
-            stream.write_all(req.as_bytes()).await?;
-            stream.flush().await?;
-            Ok(stream)
-        })
-    }
+    Ok((stream, path, headers))
 }

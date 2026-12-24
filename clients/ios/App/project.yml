@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# XcodeGen specification for building & signing flx on iOS / iPadOS (App + NetworkExtension).
+# Usage: cd clients/ios/App && xcodegen generate && xcodebuild archive -scheme flx -destination generic/platform=iOS
+
+name: flx
+options:
+  bundleIdPrefix: com.zhpigh
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "15.4"
+  createIntermediateGroups: true
+
+packages:
+  FlxIos:
+    path: ..
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.9"
+    PRODUCT_NAME: "flx"
+    DEVELOPMENT_TEAM: "${FLX_APPLE_TEAM_ID}"
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+
+targets:
+  flx:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: FlxIosEntryApp.swift
+      - path: PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zhpigh.flx
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_ENTITLEMENTS: FlxIosApp.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    dependencies:
+      - package: FlxIos
+        product: FlxIosApp
+      - package: FlxIos
+        product: FlxIosCore
+      - package: FlxIos
+        product: FlxIosModels
+      - target: FlxPacketTunnel
+        embed: true
+        codeSign: true
+
+  FlxPacketTunnel:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: PacketTunnelMain.swift
+      - path: PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_NAME: FlxPacketTunnel
+        PRODUCT_BUNDLE_IDENTIFIER: com.zhpigh.flx.packet-tunnel
+        INFOPLIST_FILE: PacketTunnel-Info.plist
+        CODE_SIGN_ENTITLEMENTS: FlxIosPacketTunnel.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - package: FlxIos
+        product: FlxIosPacketTunnel
+      - package: FlxIos
+        product: FlxIosCore
+      - package: FlxIos
+        product: FlxIosModels
+
+schemes:
+  flx:
+    build:
+      targets:
+        flx: all
+        FlxPacketTunnel: all
+    archive:
+      config: Release

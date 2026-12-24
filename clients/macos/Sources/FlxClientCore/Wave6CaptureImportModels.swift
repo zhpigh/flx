@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Wave 5/6 Import & Weak-Crypto Warning Models
 
 /// Explicit warning emitted when a legacy/weak-crypto protocol (`L2TP/IPsec`, `PPTP`, `SoftEther`) is imported.
-public struct LegacyWeakCryptoWarning: Codable, Equatable, Sendable, Identifiable {
+public struct LegacyWeakCryptoWarning: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let code: String
     public let nodeName: String
     public let protocolName: String
@@ -15,13 +15,12 @@ public struct LegacyWeakCryptoWarning: Codable, Equatable, Sendable, Identifiabl
 
     public var id: String { "\(code):\(nodeName):\(protocolName)" }
 
-    enum CodingKeys: String, CodingKey {
-        case code
-        case nodeName = "node_name"
-        case protocolName = "protocol"
-        case severity
-        case recommendedUpgrades = "recommended_upgrades"
-        case detail
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        code = d.reqStr("code"); nodeName = d.reqStr("node_name")
+        protocolName = d.reqStr("protocol"); severity = d.reqStr("severity")
+        recommendedUpgrades = d.reqArr("recommended_upgrades"); detail = d.reqStr("detail")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -42,7 +41,7 @@ public struct LegacyWeakCryptoWarning: Codable, Equatable, Sendable, Identifiabl
 }
 
 /// Decoded facts from `nodes.import`.
-public struct NodesImportResult: Codable, Equatable, Sendable {
+public struct NodesImportResult: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let format: String
     public let imported: Int
@@ -50,15 +49,18 @@ public struct NodesImportResult: Codable, Equatable, Sendable {
     public let rulesImported: Int
     public let proxyGroupsImported: Int
     public let legacyWarnings: [LegacyWeakCryptoWarning]
+    public let skippedCount: Int
+    public let warnings: [String]
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case format
-        case imported
-        case names
-        case rulesImported = "rules_imported"
-        case proxyGroupsImported = "proxy_groups_imported"
-        case legacyWarnings = "legacy_warnings"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); format = d.reqStr("format")
+        imported = d.reqInt("imported"); names = d.reqArr("names")
+        rulesImported = d.reqInt("rules_imported"); proxyGroupsImported = d.reqInt("proxy_groups_imported")
+        legacyWarnings = d.reqList("legacy_warnings", LegacyWeakCryptoWarning.self)
+        skippedCount = d.int("skipped_count")
+        warnings = d.arr("warnings")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -68,7 +70,9 @@ public struct NodesImportResult: Codable, Equatable, Sendable {
         names: [String],
         rulesImported: Int = 0,
         proxyGroupsImported: Int = 0,
-        legacyWarnings: [LegacyWeakCryptoWarning] = []
+        legacyWarnings: [LegacyWeakCryptoWarning] = [],
+        skippedCount: Int = 0,
+        warnings: [String] = []
     ) {
         self.stateVersion = stateVersion
         self.format = format
@@ -77,13 +81,15 @@ public struct NodesImportResult: Codable, Equatable, Sendable {
         self.rulesImported = rulesImported
         self.proxyGroupsImported = proxyGroupsImported
         self.legacyWarnings = legacyWarnings
+        self.skippedCount = skippedCount
+        self.warnings = warnings
     }
 }
 
 // MARK: - Wave 6 Read-Only OS SysProxy & TUN Capability Models
 
 /// Truthful effective traffic capture mode matching `flx_capture::CaptureMode`.
-public enum CaptureMode: String, Codable, Equatable, Sendable {
+public enum CaptureMode: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case tunActive = "tun_active"
     case mixedFallback = "mixed_fallback"
     case sysProxyFallback = "sys_proxy_fallback"
@@ -98,7 +104,7 @@ public enum CaptureMode: String, Codable, Equatable, Sendable {
 }
 
 /// Cross-platform OS TUN capability probe returned inside `status` (`facts.tun_capability`).
-public struct TunCapabilityReport: Codable, Equatable, Sendable {
+public struct TunCapabilityReport: FlxDecodeOnlyModel, FlxJsonDecodable, FlxTestEquatable {
     public let platform: String
     public let backend: String
     public let privileged: Bool
@@ -106,14 +112,28 @@ public struct TunCapabilityReport: Codable, Equatable, Sendable {
     public let effectiveMode: CaptureMode
     public let reason: String
 
-    enum CodingKeys: String, CodingKey {
-        case platform
-        case backend
-        case privileged
-        case deviceAvailable = "device_available"
-        case effectiveMode = "effective_mode"
-        case reason
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        platform = d.reqStr("platform"); backend = d.reqStr("backend"); privileged = d.reqBool("privileged")
+        deviceAvailable = d.reqBool("device_available")
+        effectiveMode = d.reqEnum("effective_mode", CaptureMode.self, .sysProxyFallback)
+        reason = d.reqStr("reason")
+        guard d.ok else { return nil }
     }
+
+    #if !FLX_LEAN_RELEASE
+    enum CodingKeys: String, CodingKey {
+        case platform, backend, privileged, deviceAvailable = "device_available"
+        case effectiveMode = "effective_mode", reason
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlxKey.self)
+        platform = try c.req("platform"); backend = try c.req("backend"); privileged = try c.req("privileged")
+        deviceAvailable = try c.req("device_available"); effectiveMode = try c.req("effective_mode")
+        reason = try c.req("reason")
+    }
+    #endif
 
     public init(
         platform: String,
@@ -133,12 +153,18 @@ public struct TunCapabilityReport: Codable, Equatable, Sendable {
 }
 
 /// Single OS proxy endpoint configuration (`flx_capture::ProxyEndpoint`).
-public struct ProxyEndpoint: Codable, Equatable, Sendable {
+public struct ProxyEndpoint: FlxJsonDecodable, FlxTestEquatable {
     public let host: String
     public let port: UInt16
     public let bypass: [String]
 
     public var addressText: String { "\(host):\(port)" }
+
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        host = d.reqStr("host"); port = d.reqU16("port"); bypass = d.reqArr("bypass")
+        guard d.ok else { return nil }
+    }
 
     public init(host: String, port: UInt16, bypass: [String] = []) {
         self.host = host
@@ -148,17 +174,17 @@ public struct ProxyEndpoint: Codable, Equatable, Sendable {
 }
 
 /// Atomic snapshot of host OS HTTP / HTTPS / SOCKS proxy settings.
-public struct ProxySnapshot: Codable, Equatable, Sendable {
+public struct ProxySnapshot: FlxJsonDecodable, FlxTestEquatable {
     public let http: ProxyEndpoint?
     public let https: ProxyEndpoint?
     public let socks: ProxyEndpoint?
     public let capturedAtMs: UInt64
 
-    enum CodingKeys: String, CodingKey {
-        case http
-        case https
-        case socks
-        case capturedAtMs = "captured_at_ms"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        http = d.optObj("http", ProxyEndpoint.self); https = d.optObj("https", ProxyEndpoint.self)
+        socks = d.optObj("socks", ProxyEndpoint.self); capturedAtMs = d.reqU64("captured_at_ms")
+        guard d.ok else { return nil }
     }
 
     public var hasAnyActiveProxy: Bool {
@@ -179,17 +205,17 @@ public struct ProxySnapshot: Codable, Equatable, Sendable {
 }
 
 /// Live read-only macOS `networksetup` probe returned in `sysproxy.status` (`facts.probe`).
-public struct OsSysProxyProbe: Codable, Equatable, Sendable {
+public struct OsSysProxyProbe: FlxJsonDecodable, FlxTestEquatable {
     public let platform: String
     public let serviceName: String
     public let detectedServices: [String]
     public let snapshot: ProxySnapshot
 
-    enum CodingKeys: String, CodingKey {
-        case platform
-        case serviceName = "service_name"
-        case detectedServices = "detected_services"
-        case snapshot
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json), let snap = d.reqObj("snapshot", ProxySnapshot.self) else { return nil }
+        platform = d.reqStr("platform"); serviceName = d.reqStr("service_name")
+        detectedServices = d.reqArr("detected_services"); snapshot = snap
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -206,7 +232,7 @@ public struct OsSysProxyProbe: Codable, Equatable, Sendable {
 }
 
 /// Complete read-only response from `sysproxy.status`.
-public struct SysProxyStatusReport: Codable, Equatable, Sendable {
+public struct SysProxyStatusReport: FlxJsonDecodable, FlxTestEquatable {
     public let stateVersion: UInt64
     public let managedActive: Bool
     public let probeOk: Bool
@@ -215,14 +241,13 @@ public struct SysProxyStatusReport: Codable, Equatable, Sendable {
     public let snapshotPath: String?
     public let snapshotPresent: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case managedActive = "managed_active"
-        case probeOk = "probe_ok"
-        case probe
-        case probeError = "probe_error"
-        case snapshotPath = "snapshot_path"
-        case snapshotPresent = "snapshot_present"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.reqU64("state_version"); managedActive = d.reqBool("managed_active")
+        probeOk = d.reqBool("probe_ok"); probe = d.optObj("probe", OsSysProxyProbe.self)
+        probeError = d.optStr("probe_error"); snapshotPath = d.optStr("snapshot_path")
+        snapshotPresent = d.reqBool("snapshot_present")
+        guard d.ok else { return nil }
     }
 
     public init(

@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
+use crate::config::clash_providers::{ClashProxyProvider, ClashRuleProvider, DialerProxyChain};
 use crate::config::surge::{SurgeProxyGroup, SurgeRule};
 use crate::config::wg_quick::WgQuickConfig;
 use crate::config::{ConfigError, OutboundNode, OutboundProtocol};
+use crate::subscription::warnings::ImportWarning;
 
 /// Maximum config payload accepted by Wave 5 importers (1 MiB, prevents remote OOM under L-007).
 pub const MAX_IMPORT_PAYLOAD_BYTES: usize = 1024 * 1024;
@@ -22,9 +24,11 @@ pub struct LegacyWeakCryptoWarning {
 }
 
 /// Rich lossless import report returned alongside imported `OutboundNode`s.
+/// Serializes `nodes` through `OutboundNode::to_redacted_view()` so plaintext secrets never leak.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct ImportReport {
     pub format: String,
+    #[serde(serialize_with = "serialize_redacted_nodes")]
     pub nodes: Vec<OutboundNode>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub general: BTreeMap<String, String>,
@@ -32,10 +36,74 @@ pub struct ImportReport {
     pub proxy_groups: Vec<SurgeProxyGroup>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<SurgeRule>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "serialize_redacted_proxy_providers"
+    )]
+    pub proxy_providers: Vec<ClashProxyProvider>,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        serialize_with = "serialize_redacted_rule_providers"
+    )]
+    pub rule_providers: Vec<ClashRuleProvider>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dialer_chains: Vec<DialerProxyChain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wg_quick: Option<WgQuickConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub legacy_warnings: Vec<LegacyWeakCryptoWarning>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub import_warnings: Vec<ImportWarning>,
+    #[serde(default, skip_serializing_if = "is_zero_usize")]
+    pub skipped_nodes: usize,
+}
+
+fn is_zero_usize(v: &usize) -> bool {
+    *v == 0
+}
+
+fn serialize_redacted_nodes<S: Serializer>(
+    nodes: &[OutboundNode],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let views: Vec<_> = nodes.iter().map(OutboundNode::to_redacted_view).collect();
+    views.serialize(serializer)
+}
+
+fn serialize_redacted_proxy_providers<S: Serializer>(
+    providers: &[ClashProxyProvider],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let redacted: Vec<ClashProxyProvider> = providers
+        .iter()
+        .map(|p| {
+            let mut copy = p.clone();
+            if copy.url.is_some() {
+                copy.url = Some("[REDACTED]".to_string());
+            }
+            copy
+        })
+        .collect();
+    redacted.serialize(serializer)
+}
+
+fn serialize_redacted_rule_providers<S: Serializer>(
+    providers: &[ClashRuleProvider],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let redacted: Vec<ClashRuleProvider> = providers
+        .iter()
+        .map(|p| {
+            let mut copy = p.clone();
+            if copy.url.is_some() {
+                copy.url = Some("[REDACTED]".to_string());
+            }
+            copy
+        })
+        .collect();
+    redacted.serialize(serializer)
 }
 
 /// Inspect a list of imported nodes and produce explicit `LegacyWeakCryptoWarning` entries
@@ -205,14 +273,14 @@ fn build_legacy_node(
         "wireguard,vless,hysteria2".to_string(),
     );
 
-    Ok(OutboundNode {
+    Ok(OutboundNode::new(
         name,
         protocol,
         server,
         port,
-        credential_ref: has_secret.then(|| "legacy_vpn_credential".to_string()),
-        transport_options: std::mem::take(map),
-    })
+        has_secret.then(|| "legacy_vpn_credential".to_string()),
+        std::mem::take(map),
+    ))
 }
 
 fn strip_comment(line: &str) -> &str {

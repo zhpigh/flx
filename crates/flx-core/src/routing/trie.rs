@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use crate::VecMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// Reverse-label trie for fast O(labels) domain suffix matching.
@@ -9,7 +9,7 @@ pub struct DomainSuffixTrie {
 
 #[derive(Debug, Default, Clone)]
 struct TrieNode {
-    children: BTreeMap<String, TrieNode>,
+    children: VecMap<String, TrieNode>,
     terminal: bool,
 }
 
@@ -104,6 +104,36 @@ impl IpCidr {
         match (*self, ip) {
             (Self::V4 { network, mask, .. }, IpAddr::V4(v4)) => (u32::from(v4) & mask) == network,
             (Self::V6 { network, mask, .. }, IpAddr::V6(v6)) => (u128::from(v6) & mask) == network,
+            _ => false,
+        }
+    }
+
+    pub fn subsumes(&self, other: &Self) -> bool {
+        match (*self, *other) {
+            (
+                Self::V4 {
+                    network: n1,
+                    mask: m1,
+                    prefix: p1,
+                },
+                Self::V4 {
+                    network: n2,
+                    prefix: p2,
+                    ..
+                },
+            ) => p1 <= p2 && (n2 & m1) == n1,
+            (
+                Self::V6 {
+                    network: n1,
+                    mask: m1,
+                    prefix: p1,
+                },
+                Self::V6 {
+                    network: n2,
+                    prefix: p2,
+                    ..
+                },
+            ) => p1 <= p2 && (n2 & m1) == n1,
             _ => false,
         }
     }

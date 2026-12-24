@@ -1,0 +1,15 @@
+[package]
+name = "sovereign-config-core"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Unified dual-iceberg configuration, 4-tier instant hot-apply bus, R0-R3 local confirmation gate, per-app physical isolation, keybindings, append-only audit log, and 0-token skills (sovereign.dual-iceberg.v1)"
+
+[dependencies]
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sovereign-brain-core = { path = "../sovereign-brain-core" }
+sovereign-proto = { path = "../sovereign-proto" }
+thiserror = "2"

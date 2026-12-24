@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 use flx_i18n::{MessageKey, ResponseCode, params, redact_sensitive};
 
 use crate::isolated_proxy::IsolatedProxyInfo;
-use crate::outbound::build_outbound;
 use crate::plane::{MAX_UNTRUSTED_TTL_SECS, PlaneContext};
 use crate::routing::{RouteRule, RuleExpr};
 use crate::safety::engine::ControlPlane;
@@ -196,7 +195,7 @@ impl ControlPlane {
             (id, node)
         };
 
-        let outbound = build_outbound(&node);
+        let outbound = self.build_outbound_for_node(&node);
         let info = self
             .proxies
             .create_with_context(

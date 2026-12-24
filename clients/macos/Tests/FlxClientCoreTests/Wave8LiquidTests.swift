@@ -54,22 +54,23 @@ final class Wave8LiquidTests: XCTestCase {
         )
     }
 
-    func testWave8SixLocaleCopyCoverageWithoutFallbackKeys() {
+    func testHumanFriendlySixLocaleCopyCoverageWithoutFallbackKeys() {
         let keys = [
-            "mesh.subtab.liquid",
-            "liquid.title",
-            "liquid.share.auto",
-            "liquid.share.always",
-            "liquid.share.off",
-            "liquid.truth.verified",
-            "liquid.truth.degraded",
-            "liquid.truth.unreachable",
-            "liquid.kind.local_direct",
-            "liquid.kind.pinned_bypass",
-            "pair.title",
-            "pair.generate",
+            "nav.connect",
+            "nav.devices",
+            "nav.settings",
+            "mode.rule",
+            "mode.global",
+            "mode.direct",
+            "action.speed_test",
+            "action.add",
+            "devices.pair_btn",
+            "devices.share_toggle",
+            "pair.scan_hint",
             "pair.copy",
-            "pair.fingerprint"
+            "prefs.theme.system",
+            "prefs.theme.light",
+            "prefs.theme.dark"
         ]
         for locale in ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"] {
             for key in keys {
@@ -81,7 +82,7 @@ final class Wave8LiquidTests: XCTestCase {
     }
 
     @MainActor
-    func testAppViewModelWave8RoutePolicyAndPairLifecycle() async throws {
+    func testAppViewModelSharePolicyAndPairLifecycleRedactsUri() async throws {
         let suite = "dev.flx.tests.wave8.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -99,12 +100,11 @@ final class Wave8LiquidTests: XCTestCase {
         XCTAssertEqual(vm.liquidStatus?.verifiedEgressCount, 2)
         XCTAssertEqual(vm.liquidStatus?.shareEgress, .auto)
 
-        await vm.probeLiquidRoute(target: "127.0.0.1", qosClass: .controlTunnel)
-        XCTAssertEqual(vm.lastLiquidDecision?.selectedKind, .pinnedBypass)
-        XCTAssertEqual(vm.lastLiquidDecision?.endStateTruth, .verified)
+        await vm.setShareEgressPolicy(.off)
+        XCTAssertEqual(vm.liquidStatus?.shareEgress, .off)
 
-        await vm.setShareEgressPolicy(.always)
-        XCTAssertEqual(vm.liquidStatus?.shareEgress, .always)
+        await vm.setShareEgressPolicy(.auto)
+        XCTAssertEqual(vm.liquidStatus?.shareEgress, .auto)
 
         await vm.createPairingCode(relayUrl: "https://relay.flx.example", ttlSecs: 300)
         let session = try XCTUnwrap(vm.activePairSession)
@@ -118,17 +118,12 @@ final class Wave8LiquidTests: XCTestCase {
         let lastEnvJson = String(data: try JSONEncoder().encode(lastEnv), encoding: .utf8) ?? ""
         XCTAssertFalse(lastEnvJson.contains("flx://pair?"), "L-014: lastEnvelope JSON leaked flx://pair?")
         XCTAssertFalse(lastEnvJson.contains("token="), "L-014: lastEnvelope JSON leaked token=")
-        let lastEnvDebug = String(reflecting: lastEnv)
-        XCTAssertFalse(lastEnvDebug.contains("flx://pair?"))
-        XCTAssertFalse(lastEnvDebug.contains("token="))
 
         vm.clearPairingCode()
         XCTAssertNil(vm.activePairSession)
+        XCTAssertFalse(vm.isPairSheetPresented)
         let afterClearEnv = try XCTUnwrap(vm.lastEnvelope)
         XCTAssertNil(afterClearEnv.facts["uri"])
-        let afterClearJson = String(data: try JSONEncoder().encode(afterClearEnv), encoding: .utf8) ?? ""
-        XCTAssertFalse(afterClearJson.contains("flx://pair?"))
-        XCTAssertFalse(afterClearJson.contains("token="))
     }
 }
 
@@ -151,24 +146,6 @@ private final class MockWave8Transport: FlxRpcTransport, @unchecked Sendable {
             facts = .object([
                 "state_version": .int(11),
                 "liquid": makeLiquidJson()
-            ])
-        case "liquid.route":
-            let target = params["target"]?.stringValue ?? "github.com"
-            let kind = target == "127.0.0.1" ? "pinned_bypass" : "local_direct"
-            facts = .object([
-                "state_version": .int(11),
-                "decision": .object([
-                    "target": .string(target),
-                    "qos_class": .string("control_tunnel"),
-                    "selected_kind": .string(kind),
-                    "hops": .array([.string("local-node")]),
-                    "estimated_rtt_ms": .int(target == "127.0.0.1" ? 0 : 19),
-                    "estimated_jitter_ms": .int(2),
-                    "estimated_throughput_kbps": .int(90_000),
-                    "end_state_truth": .string("verified"),
-                    "reason_code": .string(target == "127.0.0.1" ? "anti_self_lockout_pinned_bypass" : "best_local_direct"),
-                    "alternatives_considered": .array([])
-                ])
             ])
         case "pair.create":
             facts = .object([

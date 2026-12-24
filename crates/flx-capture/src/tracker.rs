@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use flx_core::VecMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -34,7 +34,7 @@ struct LiveConnEntry {
 #[derive(Debug, Default)]
 struct TrackerState {
     next_id: u64,
-    conns: BTreeMap<String, LiveConnEntry>,
+    conns: VecMap<String, LiveConnEntry>,
     last_invalidation: InvalidationReport,
 }
 

@@ -4,195 +4,239 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Compact native macOS MenuBarExtra popover:
-/// Shows live status, exit node with monospace ISO badge, quick power toggle,
-/// `Rule / Global / Direct` mode capsule, AI lease preemption when active, and window launch.
+/// V1 aligned `304 pt` macOS `MenuBarExtra` popover matching `flx-design.html`:
+/// - Top bar: `flx` brand + `打开主窗口`, `设置`, `退出` (NO AI button in V1!)
+/// - Card 1 (`代理`): master switch, live speed, `[规则 | 全局 | 直连]`, collapsible Exit picker,
+///   and `接管方式: [系统代理 | 虚拟网卡]` (hiding V2 Live Connections & AI banner)
+/// - Card 2 (`组网`): online count, `配对` button, circle toggle, and device rows with `0.5pt` hairlines
 struct MenuBarPopoverView: View {
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
     let openMainWindow: () -> Void
 
-    var body: some View {
-        let palette = themeController.palette
-        let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
+    @State private var isNodesExpanded: Bool = false
+    @State private var isMeshExpanded: Bool = true
 
-        VStack(alignment: .leading, spacing: 14) {
-            // Header: exit + ISO capsule + status indicator
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(statusColor(palette))
-                    .frame(width: 8, height: 8)
-                Text(viewModel.status?.selectedOutbound ?? "direct")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary.swiftUIColor)
-                    .lineLimit(1)
-                Text(AppViewModel.isoCode(for: viewModel.status?.selectedOutbound ?? "direct"))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(palette.textSecondary.swiftUIColor)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(palette.bgSubtle.swiftUIColor)
+    private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
+    private var currentMode: RoutingMode { viewModel.status?.mode ?? .rule }
+
+    var body: AnyView {
+        let p = palette
+        let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
+        let header = flxH5(6,
+            FlxBrandMark(size: 18, isDark: p.isDark),
+            p.t("flx", _fs(26, 2, 21)).flxTrack(-0.2),
+            flxSpacer(4),
+            flxH3(3,
+                _flxPlainBtn(p.ic("arrow.up.right.square", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
+                    viewModel.closePushedSettings(); openMainWindow()
+                }.flxHelp("打开主窗口"),
+                _flxPlainBtn(p.ic("gearshape", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
+                    viewModel.openSettings(section: .general); openMainWindow()
+                }.flxHelp("设置"),
+                _flxPlainBtn(p.ic("power", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
+                    NSApp.terminate(nil)
+                }.flxHelp("退出")
+            ),
+            AnyView(EmptyView())
+        ).flxPad(12, 8).flxFillBg(p.cardSurface)
+
+        return AnyView(
+            flxV3(0,
+                header,
+                p.div(),
+                flxScroll(.vertical, indicators: false, flxV2(8, proxyCard(p), meshCard(p)).flxPad(10))
+            )
+            .flxFrame(width: 304).flxFillBg(p.popoverSurface)
+            .environment(\.layoutDirection, layoutDir)
+            .preferredColorScheme(themeController.preference.preferredColorScheme)
+            .tint(p.accent)
+            .flxOnAppearTask {
+                await viewModel.refreshIfChanged()
+                if viewModel.isSysProxyEnabled { await viewModel.fetchTrafficStats() }
+            }
+        )
+    }
+
+    private func proxyCard(_ p: FlxCraftPalette) -> AnyView {
+        let isConnected = viewModel.isProtectedActive
+        let hasNodes = !viewModel.routableUserNodes.isEmpty
+        let modes = RoutingMode.allCases
+        let modeIdx = modes.firstIndex(of: currentMode) ?? 0
+        let takeoverAll = TrafficTakeoverMode.allCases
+        let takeoverIdx = takeoverAll.firstIndex(of: viewModel.v1State.trafficTakeover) ?? 1
+
+        var topTitleItems: [AnyView] = [p.t("代理", _fs(25, 2, 21))]
+        if isConnected {
+            topTitleItems.append(
+                p.n("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps)) · ↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", _fs(20, 0, 23, 5))
+            )
+        }
+        let subtitle = hasNodes
+            ? (isConnected ? "已开启 · \(localeStore.ui("home.mode.\(currentMode.rawValue)"))" : "已关闭 · 系统直连")
+            : "尚未添加订阅或节点"
+
+        var rows: [AnyView] = [
+            flxH4(8,
+                p.ic("globe", _fs(24, 1, isConnected ? 28 : 22)).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
+                flxV2(1, flxHL(6, topTitleItems), p.t(subtitle, _fs(20, 0, 23, 1))).flxFillWLead(),
+                flxSpacer(4),
+                hasNodes
+                    ? CraftToggleSwitch(isOn: viewModel.isSysProxyEnabled, activeColor: p.accent, palette: p, compact: true, disabled: viewModel.isTogglingSysProxy) { next in
+                        viewModel.requestMasterSwitchFromUI(next)
+                        if viewModel.permissionCenter.activePrePrompt != nil { openMainWindow() }
+                    }
+                    : p.pb("+ 添加", nil, _bf(24, 9, 21, false, false)) {
+                        viewModel.isAddSheetPresented = true; openMainWindow()
+                    }
+            )
+        ]
+
+        if hasNodes {
+            rows.append(flxSegmented(
+                labels: ["规则", "全局", "直连"],
+                selected: modeIdx,
+                palette: p,
+                compact: true,
+                equalWidth: true
+            ) { idx in flxTask { await viewModel.setMode(modes[idx]) } })
+
+            rows.append(p.div())
+
+            let activeNode = viewModel.effectiveDefaultExitNode
+            let activeLabel = isConnected ? viewModel.homeExitDisplayName() : "已关闭（开启代理后生效）"
+            let latStr: String = {
+                guard isConnected, let n = activeNode, !n.isBuiltin else { return "" }
+                return latencyText(for: viewModel.latencyDisplay(for: n), localeStore: localeStore)
+            }()
+            rows.append(
+                flxH4(6,
+                    _flxPlainBtn(
+                        flxV2(1,
+                            p.t("出口节点", _fs(20, 0, 23)),
+                            p.t(activeLabel, _fs(23, 1, 21, 1))
+                        ).flxFillWLead().flxShapeRect()
+                    ) { isNodesExpanded.toggle() },
+                    flxSpacer(4),
+                    latStr.isEmpty ? AnyView(EmptyView()) : p.n(latStr, _fs(21, 0, 22, 4)),
+                    flxH3(2,
+                        _flxPlainTask(p.ic("speedometer", _fs(21, 0, 22)).flxFrame(width: 22, height: 22)) {
+                            await viewModel.testLatency()
+                        }.flxHelp("全部测速"),
+                        _flxPlainTask(p.ic("arrow.clockwise", _fs(21, 0, 22)).flxFrame(width: 22, height: 22)) {
+                            await viewModel.refreshAllSubscriptions()
+                        }.flxHelp("全部刷新"),
+                        _flxPlainBtn(p.ic(isNodesExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
+                            isNodesExpanded.toggle()
+                        }
                     )
-                    .ltrTechnicalField()
-                Spacer()
-                if let ver = viewModel.status?.stateVersion {
-                    Text("v\(ver)")
-                        .font(.system(size: 11, design: .monospaced))
-                        .monospacedDigit()
-                        .foregroundStyle(palette.textMuted.swiftUIColor)
-                        .ltrTechnicalField()
+                )
+            )
+
+            if isNodesExpanded {
+                let pickRows = viewModel.quickSwitchNodes.prefix(6).map { node in
+                    MenuBarNodeRow(
+                        node: node,
+                        isSelected: viewModel.status?.selectedOutbound == node.name,
+                        latencyDisplay: viewModel.latencyDisplay(for: node),
+                        palette: p,
+                        localeStore: localeStore,
+                        onSelect: { flxTask { await viewModel.selectNode(node.name) }; isNodesExpanded = false }
+                    )
                 }
+                rows.append(flxVC(2, pickRows))
             }
 
-            // Primary toggle button
-            Button {
-                Task {
-                    if viewModel.connectionPhase == .offline {
-                        await viewModel.refreshIfChanged(force: true)
-                    } else {
-                        await viewModel.togglePrimaryPower()
+            rows.append(p.div())
+            rows.append(
+                flxH3(8,
+                    p.t("接管方式", _fs(22, 1, 22)),
+                    flxSpacer(4),
+                    flxSegmented(
+                        labels: ["系统代理", "虚拟网卡"],
+                        selected: takeoverIdx,
+                        helps: ["接管经过系统代理的应用流量", "接管全部包括不遵循系统代理的应用流量"],
+                        palette: p,
+                        compact: true
+                    ) { idx in
+                        flxTask { await viewModel.setTrafficTakeoverMode(takeoverAll[idx]) }
+                    }.flxOpacity(isConnected ? 1.0 : 0.5)
+                )
+            )
+        }
+        return flxVL(8, rows).flxPad(11, 10).craftElevatedCard(palette: p, cornerRadius: 10)
+    }
+
+    private func meshCard(_ p: FlxCraftPalette) -> AnyView {
+        let peers = viewModel.activeCircleMeshDevices
+        let onlineCount = peers.filter(\.isConnected).count + 1
+        let totalCount = peers.count + 1
+        let sub = peers.isEmpty ? "尚未配对其他设备" : "\(max(1, viewModel.wave3031.circles.count)) 个局域网 · \(onlineCount)/\(totalCount) 在线"
+
+        var rows: [AnyView] = [
+            flxH4(8,
+                p.ic("laptopcomputer.and.iphone", _fs(23, 1, peers.isEmpty ? 22 : 28)).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
+                _flxPlainBtn(flxV2(1, p.t("组网", _fs(25, 2, 21)), p.t(sub, _fs(20, 0, 23, 1))).flxFillWLead().flxShapeRect()) {
+                    if !peers.isEmpty { isMeshExpanded.toggle() }
+                },
+                flxSpacer(4),
+                flxH2(4,
+                    p.b("配对", nil, _bf(22, 8, 21, false, false)) {
+                        viewModel.openQuickPairSheet(joinMode: false); openMainWindow()
+                    },
+                    peers.isEmpty ? AnyView(EmptyView()) : _flxPlainBtn(p.ic(isMeshExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
+                        isMeshExpanded.toggle()
                     }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: viewModel.isProtectedActive ? "power" : "bolt.horizontal")
-                        .font(.system(size: 13, weight: .regular))
-                    Text(primaryLabel)
-                        .font(.system(size: 13, weight: .medium))
-                }
-                .foregroundStyle(palette.accentContrast.swiftUIColor)
-                .frame(maxWidth: .infinity)
-                .frame(height: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(palette.accent.swiftUIColor)
+                )
+            )
+        ]
+
+        if !peers.isEmpty && isMeshExpanded {
+            for dev in peers.prefix(5) {
+                rows.append(p.div())
+                let ip = dev.virtualIp.isEmpty ? "100.64.1.2" : dev.virtualIp
+                rows.append(
+                    flxH4(6,
+                        CraftStatusDot(color: dev.isConnected ? p.statusGreen : p.textTertiary, size: 5.5),
+                        p.t(dev.name, _fs(23, 0, 21, 1)).flxFillWLead(),
+                        _flxPlainBtn(p.n(ip, _fs(20, 0, 23, 4))) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(ip, forType: .string)
+                        }.flxHelp("点击复制 IP"),
+                        CraftToggleSwitch(isOn: dev.isConnected, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: dev.name) { next in
+                            flxTask {
+                                if next { _ = await viewModel.reconnectTrustedPeer(peerId: dev.id) }
+                                else { _ = await viewModel.disconnectTrustedPeer(peerId: dev.id) }
+                            }
+                        }
+                    ).flxPad(2, 4)
                 )
             }
-            .buttonStyle(.plain)
-
-            // Segmented mode capsule
-            HStack(spacing: 2) {
-                let currentMode = viewModel.status?.mode ?? .rule
-                ForEach(RoutingMode.allCases) { mode in
-                    let isSelected = mode == currentMode
-                    Button {
-                        Task { await viewModel.setMode(mode) }
-                    } label: {
-                        Text(localeStore.ui("mode.\(mode.rawValue)"))
-                            .font(.system(size: 12, weight: isSelected ? .medium : .regular))
-                            .foregroundStyle(
-                                isSelected
-                                    ? palette.textPrimary.swiftUIColor
-                                    : palette.textSecondary.swiftUIColor
-                            )
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(isSelected ? palette.bgRaised.swiftUIColor : .clear)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(3)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(palette.bgSubtle.swiftUIColor)
-            )
-
-            // Active AI lease compact row (empty-state subtraction when 0)
-            if viewModel.totalActiveAiGovernanceCount > 0 {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(palette.statusAmber.swiftUIColor)
-                        .frame(width: 7, height: 7)
-                    Text(localeStore.ui(
-                        "lease.active_count",
-                        params: ["count": "\(viewModel.totalActiveAiGovernanceCount)"]
-                    ))
-                    .font(.system(size: 12, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.statusAmber.swiftUIColor)
-                    Spacer()
-                    Button(localeStore.ui("lease.preempt")) {
-                        Task { await viewModel.preemptAiLeases() }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.statusAmber.swiftUIColor)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(palette.statusAmberSubtle.swiftUIColor)
-                    )
-                }
-            }
-
-            // Compact 6-theme switcher (instant apply, zero Save button)
-            MenuBarThemeStripView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore,
-                palette: palette
-            )
-
-            Rectangle()
-                .fill(palette.borderHairline.swiftUIColor)
-                .frame(height: 1)
-
-            // Footer actions
-            HStack {
-                Button(localeStore.ui("menubar.open_window")) {
-                    openMainWindow()
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textPrimary.swiftUIColor)
-
-                Spacer()
-
-                Button(localeStore.ui("menubar.quit")) {
-                    NSApp.terminate(nil)
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 12))
-                .foregroundStyle(palette.textSecondary.swiftUIColor)
-            }
         }
-        .padding(16)
-        .frame(width: 296)
-        .background(palette.bgElevated.swiftUIColor)
-        .environment(\.layoutDirection, layoutDir)
-        .preferredColorScheme(themeController.preference.preferredColorScheme)
-        .onAppear {
-            Task { await viewModel.refreshIfChanged() }
-        }
+        return flxVL(7, rows).flxPad(11, 10).craftElevatedCard(palette: p, cornerRadius: 10)
     }
+}
 
-    private func statusColor(_ palette: FlxThemePalette) -> Color {
-        switch viewModel.connectionPhase {
-        case .connected:
-            return viewModel.isProtectedActive
-                ? palette.statusSuccess.swiftUIColor
-                : palette.textMuted.swiftUIColor
-        case .connecting, .reconnecting:
-            return palette.statusAmber.swiftUIColor
-        case .offline:
-            return palette.statusDanger.swiftUIColor
-        }
-    }
-
-    private var primaryLabel: String {
-        if viewModel.connectionPhase == .offline {
-            return localeStore.ui("cta.retry")
-        }
-        return viewModel.isProtectedActive
-            ? localeStore.ui("cta.disconnect")
-            : localeStore.ui("cta.connect")
+@MainActor @inline(never)
+private func MenuBarNodeRow(
+    node: OutboundNode,
+    isSelected: Bool,
+    latencyDisplay: NodeLatencyDisplay,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    onSelect: @escaping () -> Void
+) -> AnyView {
+    let label = NodeDisplayFormatter.humanizedNodeLabel(for: node, localeStore: localeStore)
+    let latStr = latencyText(for: latencyDisplay, localeStore: localeStore)
+    let latCol = craftLatencyColor(for: latencyDisplay, palette: palette)
+    return _flxHoverState { isHovered in
+        _flxPlainBtn(
+            flxH5(6, SignalStrengthBars(display: latencyDisplay, palette: palette, compact: true).flxFrame(width: 12), flxText(label, 12, isSelected ? .semibold : .regular, palette.textPrimary).flxLineLimit(1), flxSpacer(4), flxNumericText(latStr, 11, .regular, latCol).ltrTechnicalField(), palette.ic("checkmark", _fs(19, 2, 25)).flxOpacity(isSelected ? 1.0 : 0.0).flxFrame(width: 12))
+            .flxPadH(7).flxFrame(height: 28)
+            .craftBg(isSelected ? palette.rowSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 7)
+            .flxShapeRR(7),
+            action: onSelect
+        )
     }
 }

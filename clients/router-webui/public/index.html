@@ -1,70 +1,22 @@
 <!DOCTYPE html>
 <html lang="zh-Hans" dir="ltr" data-theme-mode="system" data-theme="light">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>flx — Router Console</title>
-  <!-- 0ms FOUC Synchronous 6-Theme & Direction Bootstrap (MUST precede stylesheet) -->
-  <script>
-    (function () {
-      var VALID_THEMES = {
-        system: 1,
-        light: 1,
-        dark: 1,
-        midnight: 1,
-        'warm-paper': 1,
-        'high-contrast': 1
-      };
-      var params = {};
-      try {
-        var qs = window.location.search.replace(/^\?/, '').split('&');
-        for (var i = 0; i < qs.length; i += 1) {
-          if (!qs[i]) continue;
-          var pair = qs[i].split('=');
-          params[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
-        }
-      } catch (e) {}
-
-      var mode = 'system';
-      if (params.theme && VALID_THEMES[params.theme]) {
-        mode = params.theme;
-      } else {
-        try {
-          var saved = window.localStorage.getItem('flx.themeMode');
-          if (saved && VALID_THEMES[saved]) {
-            mode = saved;
-          }
-        } catch (e) {}
-      }
-
-      var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-      var resolved = mode === 'system' ? (mq && mq.matches ? 'dark' : 'light') : mode;
-      var scheme = (resolved === 'light' || resolved === 'warm-paper') ? 'light' : 'dark';
-      var root = document.documentElement;
-      root.setAttribute('data-theme-mode', mode);
-      root.setAttribute('data-theme', resolved);
-      root.style.colorScheme = scheme;
-
-      var lang = params.lang || '';
-      if (!lang) {
-        try { lang = window.localStorage.getItem('flx.locale') || 'system'; } catch (e) { lang = 'system'; }
-      }
-      if (params.dir === 'rtl' || lang === 'ar' || lang === 'he' || lang === 'fa' || lang === 'ur') {
-        root.setAttribute('dir', 'rtl');
-      } else {
-        root.setAttribute('dir', 'ltr');
-      }
-    })();
-  </script>
-  <link rel="stylesheet" href="./styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>flx</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<script>
+(function(){var V={system:1,light:1,dark:1,midnight:1,'warm-paper':1,'high-contrast':1},P={},q,i,p,m='system',s,mq,r,l,d=document.documentElement;try{q=location.search.replace(/^\?/,'').split('&');for(i=0;i<q.length;i+=1){if(!q[i])continue;p=q[i].split('=');P[decodeURIComponent(p[0])]=decodeURIComponent(p[1]||'');}}catch(e){}if(P.theme&&V[P.theme])m=P.theme;else{try{s=localStorage.getItem('flx.themeMode');if(s&&V[s])m=s;}catch(e){}}mq=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');r=m==='system'?(mq&&mq.matches?'dark':'light'):m;d.setAttribute('data-theme-mode',m);d.setAttribute('data-theme',r);d.style.colorScheme=(r==='light'||r==='warm-paper')?'light':'dark';l=P.lang||'';if(!l){try{l=localStorage.getItem('flx.locale')||'system';}catch(e){l='system';}}d.setAttribute('dir',(P.dir==='rtl'||l==='ar'||l==='he'||l==='fa'||l==='ur')?'rtl':'ltr');})();
+</script>
+<link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="flx-router-app" class="router-shell" role="application" aria-label="flx Router Console"></div>
-  <div id="flx-router-popover" class="popover-layer" hidden></div>
-  <script src="./i18n.js"></script>
-  <script src="./rpc.js"></script>
-  <script src="./qr.js"></script>
-  <script src="./app.js"></script>
+<div id="flx-router-app" class="router-shell" role="application" aria-label="flx"></div>
+<div id="flx-router-popover" class="popover-layer" hidden></div>
+<script src="./i18n.js"></script>
+<script src="./rpc.js"></script>
+<script src="./qr.js"></script>
+<script src="./app.js"></script>
 </body>
 </html>

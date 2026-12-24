@@ -29,7 +29,7 @@ chmod 0700 "${ENTWARE_ROOT}/var/run/flx"
 
 ASSET_URL="https://github.com/${FLX_REPO}/releases/download/v${FLX_VERSION}/flxctl-${TARGET}"
 echo "Fetching ${ASSET_URL} ..."
-curl -fsSL "${ASSET_URL}" -o "${ENTWARE_ROOT}/bin/flxctl"
+curl -q --proto '=https' --tlsv1.2 -fsSL -- "${ASSET_URL}" -o "${ENTWARE_ROOT}/bin/flxctl"
 chmod 0755 "${ENTWARE_ROOT}/bin/flxctl"
 
 cat > "${ENTWARE_ROOT}/etc/init.d/S99flx" <<'INIT_EOF'

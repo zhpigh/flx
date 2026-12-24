@@ -1,9 +1,14 @@
 pub mod engine;
+pub mod node_policy_ops;
 pub mod ops;
+pub(crate) mod pins_witness;
+pub mod rules;
 pub(crate) mod state;
+pub mod sub_ops;
 pub mod taint;
 pub mod taint_guards;
 pub mod tx;
+pub mod v1_ops;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -55,6 +60,8 @@ pub struct GuardrailError {
 }
 
 impl GuardrailError {
+    #[cold]
+    #[inline(never)]
     pub fn pinned(target: &str) -> Self {
         Self {
             code: ResponseCode::PinnedByAntiSelfLockout,
@@ -66,28 +73,8 @@ impl GuardrailError {
         }
     }
 
-    pub fn not_found(resource: &str) -> Self {
-        Self {
-            code: ResponseCode::NotFound,
-            message_key: MessageKey::ErrNotFound,
-            params: params(&[("resource", resource)]),
-            next_action_key: Some(MessageKey::NextVerifyInputs),
-            retryable: false,
-            diagnostic: None,
-        }
-    }
-
-    pub fn conflict(detail: &str) -> Self {
-        Self {
-            code: ResponseCode::Conflict,
-            message_key: MessageKey::ErrConflict,
-            params: params(&[("detail", detail)]),
-            next_action_key: Some(MessageKey::NextInspectAudit),
-            retryable: true,
-            diagnostic: Some(redact_sensitive(detail)),
-        }
-    }
-
+    #[cold]
+    #[inline(never)]
     pub fn invalid_argument(field: &str, detail: &str) -> Self {
         Self {
             code: ResponseCode::InvalidArgument,
@@ -98,48 +85,13 @@ impl GuardrailError {
             diagnostic: Some(redact_sensitive(detail)),
         }
     }
-
-    pub fn invalid_theme(value: &str) -> Self {
-        Self {
-            code: ResponseCode::InvalidArgument,
-            message_key: MessageKey::ErrInvalidTheme,
-            params: params(&[("value", value)]),
-            next_action_key: Some(MessageKey::NextVerifyInputs),
-            retryable: false,
-            diagnostic: None,
-        }
-    }
-
-    pub fn invalid_locale(value: &str) -> Self {
-        Self {
-            code: ResponseCode::InvalidArgument,
-            message_key: MessageKey::ErrInvalidLocale,
-            params: params(&[("value", value)]),
-            next_action_key: Some(MessageKey::NextVerifyInputs),
-            retryable: false,
-            diagnostic: None,
-        }
-    }
-
-    pub fn tainted(action: &str, detail: &str) -> Self {
-        Self {
-            code: ResponseCode::Unauthorized,
-            message_key: MessageKey::ErrUnauthorized,
-            params: BTreeMap::new(),
-            next_action_key: Some(MessageKey::NextUseIsolatedProxy),
-            retryable: false,
-            diagnostic: Some(redact_sensitive(&format!(
-                "untrusted_external taint guard blocked {action}: {detail}"
-            ))),
-        }
-    }
 }
 
 /// Default Anti-Self-Lockout pin registry protecting loopback, local control plane, and LLM APIs.
 #[derive(Debug, Clone)]
 pub struct AntiSelfLockoutPins {
     domains: Vec<String>,
-    cidrs: Vec<IpCidr>,
+    pub(crate) cidrs: Vec<IpCidr>,
 }
 
 impl Default for AntiSelfLockoutPins {
@@ -170,22 +122,23 @@ impl Default for AntiSelfLockoutPins {
 
 impl AntiSelfLockoutPins {
     /// Return the pinned endpoint name if `expr` could match any protected domain or loopback IP
-    /// under any boolean combinator (`Not`, `And`, `Or`, CIDR overlap).
+    /// under any boolean combinator (`Not`, `And`, `Or`, CIDR overlap, `ApiEndpoint`, `ProcessAndTarget`).
     pub fn conflicts_with_expr(&self, expr: &RuleExpr) -> Option<String> {
         let compiled = CompiledExpr::compile(expr);
         let sample_v4 = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
         let sample_v6 = IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111));
         let loopback_v4 = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let loopback_v6 = IpAddr::V6(Ipv6Addr::LOCALHOST);
+        let witnesses = self.collect_expr_witnesses(expr);
 
-        // 1. Evaluate compiled expression against every pinned domain
+        // 1. Evaluate compiled expression against every pinned domain (+ witness endpoint/app combos)
         for domain in &self.domains {
-            let queries = [
+            let bases = [
                 RouteQuery::new(Some(domain.clone()), None),
                 RouteQuery::new(Some(domain.clone()), Some(sample_v4)),
                 RouteQuery::new(Some(domain.clone()), Some(sample_v6)),
             ];
-            if queries.iter().any(|q| compiled.matches(q)) {
+            if Self::any_witness_matches(&compiled, &bases, &witnesses) {
                 return Some(domain.clone());
             }
         }
@@ -195,11 +148,11 @@ impl AntiSelfLockoutPins {
         self.collect_overlapping_cidr_ips(expr, &mut pinned_ips);
 
         for ip in pinned_ips {
-            let queries = [
+            let bases = [
                 RouteQuery::new(None, Some(ip)),
                 RouteQuery::new(Some("localhost".to_string()), Some(ip)),
             ];
-            if queries.iter().any(|q| compiled.matches(q)) {
+            if Self::any_witness_matches(&compiled, &bases, &witnesses) {
                 return Some(match ip {
                     IpAddr::V4(_) => "127.0.0.0/8".to_string(),
                     IpAddr::V6(_) => "::1/128".to_string(),
@@ -210,7 +163,7 @@ impl AntiSelfLockoutPins {
         None
     }
 
-    fn collect_overlapping_cidr_ips(&self, expr: &RuleExpr, out: &mut Vec<IpAddr>) {
+    pub(crate) fn collect_overlapping_cidr_ips(&self, expr: &RuleExpr, out: &mut Vec<IpAddr>) {
         match expr {
             RuleExpr::IpCidr(raw) => {
                 if let Some(parsed) = IpCidr::parse(raw) {
@@ -228,13 +181,47 @@ impl AntiSelfLockoutPins {
                     }
                 }
             }
+            RuleExpr::ApiEndpoint { host, .. }
+            | RuleExpr::ProcessAndTarget {
+                target_host: host, ..
+            } => {
+                if let Ok(ip) = host.trim().parse::<IpAddr>()
+                    && self.cidrs.iter().any(|p| p.contains(ip))
+                    && !out.contains(&ip)
+                {
+                    out.push(ip);
+                }
+            }
             RuleExpr::And(items) | RuleExpr::Or(items) => {
                 for item in items {
                     self.collect_overlapping_cidr_ips(item, out);
                 }
             }
             RuleExpr::Not(inner) => self.collect_overlapping_cidr_ips(inner, out),
-            RuleExpr::DomainExact(_) | RuleExpr::DomainSuffix(_) | RuleExpr::DomainKeyword(_) => {}
+            RuleExpr::ServicePack(id) => {
+                for parsed in crate::routing::service_packs::compile_service_pack_cidrs(id) {
+                    if let Some(net4) = parsed.network_v4() {
+                        let ip = IpAddr::V4(net4);
+                        if self.cidrs.iter().any(|p| p.contains(ip)) && !out.contains(&ip) {
+                            out.push(ip);
+                        }
+                    }
+                    if let Some(net6) = parsed.network_v6() {
+                        let ip = IpAddr::V6(net6);
+                        if self.cidrs.iter().any(|p| p.contains(ip)) && !out.contains(&ip) {
+                            out.push(ip);
+                        }
+                    }
+                }
+            }
+            RuleExpr::DomainExact(_)
+            | RuleExpr::DomainSuffix(_)
+            | RuleExpr::DomainKeyword(_)
+            | RuleExpr::GeoIp(_)
+            | RuleExpr::GeoSite(_)
+            | RuleExpr::DstPort(_)
+            | RuleExpr::MatchAll
+            | RuleExpr::AppProcess { .. } => {}
         }
     }
 

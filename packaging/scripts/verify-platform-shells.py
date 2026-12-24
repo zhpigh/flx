@@ -10,36 +10,33 @@ Usage:
 
 from __future__ import annotations
 
-import argparse
-import json
-import re
-import shutil
-import subprocess
-import sys
-import tempfile
+import argparse, json, re, shutil, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, Iterable, List, Set
 
+sys.dont_write_bytecode = True
+
+from check_brand_lowercase import BRAND_SELFTEST_MUTATIONS, check_lowercase_brand, copy_brand_subset
+
 MAX_LINES = 400
-
-OWNED_ROOTS = (
-    "packaging", "clients/ios", "clients/android", "clients/harmonyos",
-    "clients/tv", "clients/windows", "clients/linux",
-)
-
+OWNED_ROOTS = ("packaging", "clients/ios", "clients/android", "clients/harmonyos", "clients/tv", "clients/windows", "clients/linux")
 ANDROID_ALLOWED_PERMISSIONS = {
-    "android.permission.INTERNET",
-    "android.permission.FOREGROUND_SERVICE",
-    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
-    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.INTERNET", "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.RECEIVE_BOOT_COMPLETED",
     "android.permission.POST_NOTIFICATIONS",
 }
 ALLOWED_SYSTEMD_CAPS = {"CAP_NET_ADMIN", "CAP_NET_BIND_SERVICE"}
-REQUIRED_THEME_IDS = ("system", "light", "dark", "midnight", "warm-paper", "high-contrast")
+REQUIRED_THEME_IDS = ("system", "light", "dark")
+FORBIDDEN_LEGACY_HEXES = ("#111316", "#2F6FEB", "#58A6FF")
+PURE_NEUTRAL_KEYS = (
+    "bgOuter", "bgCanvas", "bgSidebar", "bgSidebarActive", "bgElevated", "bgSubtle",
+    "bgRaised", "bgSegActive", "textPrimary", "textSecondary", "accent", "accentContrast",
+)
 TOKEN_KEYS_TO_MATCH = (
-    "bgCanvas", "bgSidebar", "bgSubtle", "bgRaised", "textPrimary",
-    "textSecondary", "accent", "statusSuccess", "statusDanger", "statusAmber",
+    "bgOuter", "bgCanvas", "bgSidebar", "bgSidebarActive", "bgElevated", "bgSubtle",
+    "bgSegActive", "textPrimary", "textSecondary", "accent", "accentContrast",
+    "statusSuccess", "statusDanger", "statusAmber",
 )
 
 FFI_BRIDGE_FILES = (
@@ -59,6 +56,7 @@ SWIFT_CFLXCORE_IMPORTERS = (
 THEME_FILES = (
     "clients/ios/Sources/FlxIosCore/FlxThemeTokens.swift",
     "clients/android/app/src/main/java/dev/flx/android/ui/FlxTokens.kt",
+    "clients/android/app/src/main/java/dev/flx/android/ui/FlxPalette.java",
     "clients/harmonyos/entry/src/main/ets/theme/FlxThemeTokens.ets",
     "clients/windows/FlxShell/FlxThemeTokens.cs",
     "clients/linux/gtk4/flx_panel.py",
@@ -86,7 +84,7 @@ def iter_owned_files(repo_root: Path) -> Iterable[Path]:
         if not base.exists():
             continue
         for path in sorted(base.rglob("*")):
-            if path.is_file() and ".git" not in path.parts and "__pycache__" not in path.parts:
+            if path.is_file() and not {".git", "__pycache__", ".build"}.intersection(path.parts):
                 yield path
 
 
@@ -211,12 +209,27 @@ def check_ffi_and_licenses(repo_root: Path) -> List[str]:
     return errors
 
 
+def _is_pure_neutral_hex(val: str) -> bool:
+    s = val.lstrip("#")
+    return len(s) == 6 and s[0:2].upper() == s[2:4].upper() == s[4:6].upper()
+
+
 def check_theme_tokens(repo_root: Path) -> List[str]:
     tokens_file = repo_root / "design/tokens/tokens.json"
     if not tokens_file.exists():
         return ["[Gate 5 Theme] Missing design/tokens/tokens.json"]
-    colors = json.loads(tokens_file.read_text(encoding="utf-8"))["shared"]["color"]
+    doc = json.loads(tokens_file.read_text(encoding="utf-8"))
+    colors = doc["shared"]["color"]
     errors: List[str] = []
+    if tuple(doc["meta"].get("themeModes", [])) != REQUIRED_THEME_IDS:
+        errors.append(f"[Gate 5 Theme] tokens.json themeModes must be {REQUIRED_THEME_IDS}")
+    for mode in ("light", "dark"):
+        for key in PURE_NEUTRAL_KEYS:
+            val = colors[mode].get(key, "")
+            if not _is_pure_neutral_hex(val):
+                errors.append(f"[Gate 5 Theme] {mode}.{key} ({val}) violates pure-neutral R===G===B")
+        if colors[mode].get("shadowCard") != "none":
+            errors.append(f"[Gate 5 Theme] {mode}.shadowCard must be 'none'")
     for rel in THEME_FILES:
         path = repo_root / rel
         if not path.exists():
@@ -227,6 +240,10 @@ def check_theme_tokens(repo_root: Path) -> List[str]:
         for tid in REQUIRED_THEME_IDS:
             if f'"{tid}"' not in content and f"'{tid}'" not in content:
                 errors.append(f"[Gate 5 Theme] Theme ID '{tid}' missing in {rel}")
+        for bad in FORBIDDEN_LEGACY_HEXES:
+            bare_bad = bad.lstrip("#")
+            if bad in upper or f"0XFF{bare_bad}" in upper:
+                errors.append(f"[Gate 5 Theme] Legacy blue-tinted hex {bad} found in {rel}")
         for mode in ("light", "dark"):
             for key in TOKEN_KEYS_TO_MATCH:
                 hex_val = colors[mode][key].upper()
@@ -266,22 +283,17 @@ def check_lines_shell_and_docker(repo_root: Path) -> List[str]:
 
 
 def run_all_checks(repo_root: Path) -> List[str]:
-    checks = (
-        check_zero_emoji,
-        check_android_permissions,
-        check_linux_systemd,
-        check_ffi_and_licenses,
-        check_theme_tokens,
-        check_lines_shell_and_docker,
-    )
+    checks = (check_zero_emoji, check_android_permissions, check_linux_systemd, check_ffi_and_licenses, check_theme_tokens, check_lines_shell_and_docker, check_lowercase_brand)
     return [err for fn in checks for err in fn(repo_root)]
 
 
 def copy_repo_subset(src_root: Path, dst_root: Path) -> None:
+    ign = shutil.ignore_patterns(".build", "__pycache__", ".git")
     for rel in (*OWNED_ROOTS, "design/tokens"):
         src = src_root / rel
         if src.exists():
-            shutil.copytree(src, dst_root / rel, dirs_exist_ok=True)
+            shutil.copytree(src, dst_root / rel, dirs_exist_ok=True, ignore=ign)
+    copy_brand_subset(src_root, dst_root)
 
 
 def run_selftest(repo_root: Path) -> int:
@@ -294,6 +306,8 @@ def run_selftest(repo_root: Path) -> int:
         ("broken_c_include_path", _mutate_c_include),
         ("swift_silgen_name_ffi", _mutate_swift_silgen),
         ("csharp_handle_toint32_truncation", _mutate_csharp_toint32),
+        ("legacy_blue_theme_hex", _mutate_legacy_theme),
+        *BRAND_SELFTEST_MUTATIONS,
     ]
     for name, mutator in mutations:
         with tempfile.TemporaryDirectory(prefix=f"flx-selftest-{name}-") as tmp:
@@ -311,49 +325,39 @@ def run_selftest(repo_root: Path) -> int:
 
 def _mutate_android_permission(root: Path) -> None:
     p = root / "clients/android/app/src/main/AndroidManifest.xml"
-    injected = '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
-    p.write_text(p.read_text(encoding="utf-8").replace("</manifest>", injected + "</manifest>"), encoding="utf-8")
-
+    p.write_text(p.read_text(encoding="utf-8").replace("</manifest>", '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n</manifest>'), encoding="utf-8")
 
 def _mutate_systemd(root: Path) -> None:
     p = root / "clients/linux/systemd/flx-daemon.service"
     p.write_text(p.read_text(encoding="utf-8").replace("NoNewPrivileges=true", "NoNewPrivileges=false"), encoding="utf-8")
 
-
 def _mutate_emoji(root: Path) -> None:
     p = root / "clients/ios/Sources/FlxIosCore/FlxThemeTokens.swift"
     p.write_text(p.read_text(encoding="utf-8") + "\n// injected: \U0001F680\n", encoding="utf-8")
-
 
 def _mutate_ffi_symbol(root: Path) -> None:
     p = root / "clients/windows/FlxService/FlxCoreNative.cs"
     p.write_text(p.read_text(encoding="utf-8").replace("flx_tunnel_start_with_fd", "flx_removed_symbol"), encoding="utf-8")
 
-
 def _mutate_dockerfile(root: Path) -> None:
     p = root / "packaging/routeros-oci/Dockerfile"
     p.write_text(p.read_text(encoding="utf-8").replace("FROM scratch", "FROM ubuntu:24.04"), encoding="utf-8")
 
-
 def _mutate_c_include(root: Path) -> None:
     p = root / "clients/android/app/src/main/cpp/flx_jni.c"
-    p.write_text(
-        p.read_text(encoding="utf-8").replace(
-            '"../../../../../../packaging/ffi/flx_core.h"',
-            '"../../../../../../../packaging/ffi/flx_core.h"',
-        ),
-        encoding="utf-8",
-    )
-
+    p.write_text(p.read_text(encoding="utf-8").replace('"../../../../../../packaging/ffi/flx_core.h"', '"../../../../../../../packaging/ffi/flx_core.h"'), encoding="utf-8")
 
 def _mutate_swift_silgen(root: Path) -> None:
     p = root / "clients/ios/Sources/FlxIosCore/FlxCoreFfiBridge.swift"
     p.write_text(p.read_text(encoding="utf-8") + '\n@_silgen_name("flx_abi_version") func bad() -> UInt32\n', encoding="utf-8")
 
-
 def _mutate_csharp_toint32(root: Path) -> None:
     p = root / "clients/windows/FlxService/FlxWindowsService.cs"
     p.write_text(p.read_text(encoding="utf-8").replace("_wintunSession, configJson", "_wintunSession.ToInt32(), configJson"), encoding="utf-8")
+
+def _mutate_legacy_theme(root: Path) -> None:
+    p = root / "clients/android/app/src/main/java/dev/flx/android/ui/FlxPalette.java"
+    p.write_text(p.read_text(encoding="utf-8") + "\n// drifted legacy accent #2F6FEB\n", encoding="utf-8")
 
 
 def main() -> int:
@@ -361,11 +365,9 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="Run all positive verification gates")
     parser.add_argument("--selftest", action="store_true", help="Run negative-control mutation tests")
     args = parser.parse_args()
-
     repo_root = Path(__file__).resolve().parents[2]
     if not args.check and not args.selftest:
         args.check = True
-
     if args.check:
         errors = run_all_checks(repo_root)
         if errors:
@@ -375,14 +377,10 @@ def main() -> int:
         file_count = sum(1 for _ in iter_owned_files(repo_root))
         symbols = extract_ffi_symbols(repo_root / "packaging/ffi/flx_core.h")
         print(
-            f"PASS verify-platform-shells.py --check "
-            f"({file_count} files verified, {len(symbols)} FFI symbols aligned across all bridges, "
-            f"C-ABI/include/Swift-CFlxCore/Win64-IntPtr/6-themes/Android/systemd/Docker/Emoji/LineCap clean)"
+            f"PASS verify-platform-shells.py --check ({file_count} files verified, {len(symbols)} FFI symbols aligned across all bridges, "
+            f"C-ABI/include/Swift-CFlxCore/Win64-IntPtr/V1-pure-neutral-dual-theme/Android/systemd/Docker/Emoji/LineCap clean)"
         )
-
-    if args.selftest:
-        return run_selftest(repo_root)
-    return 0
+    return run_selftest(repo_root) if args.selftest else 0
 
 
 if __name__ == "__main__":

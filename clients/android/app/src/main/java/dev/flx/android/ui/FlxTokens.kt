@@ -10,14 +10,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Six canonical theme IDs matching cross-platform flx token contract. */
+/** V1 pure-neutral mirrored dual-theme IDs aligned with `design/tokens/tokens.json` and `FlxPalette.java`. */
 enum class FlxThemeId(val rawId: String) {
     SYSTEM("system"),
     LIGHT("light"),
-    DARK("dark"),
-    MIDNIGHT("midnight"),
-    WARM_PAPER("warm-paper"),
-    HIGH_CONTRAST("high-contrast");
+    DARK("dark");
 
     companion object {
         fun fromRaw(raw: String?): FlxThemeId =
@@ -25,18 +22,26 @@ enum class FlxThemeId(val rawId: String) {
     }
 }
 
-/** Material3-free minimalist semantic palette aligned byte-for-byte with `design/tokens/tokens.json`. */
+/** Pure-neutral R===G===B mirrored dual-theme semantic palette (zero shadows, 0.5dp Retina hairline). */
 data class FlxColorPalette(
     val themeId: FlxThemeId,
     val isLightSurface: Boolean,
+    val bgOuter: Color,
     val bgCanvas: Color,
     val bgSidebar: Color,
+    val bgSidebarActive: Color,
     val bgSubtle: Color,
+    val bgExpand: Color,
     val bgElevated: Color,
     val bgRaised: Color,
+    val bgInput: Color,
+    val bgTrack: Color,
+    val bgSegActive: Color,
     val borderHairline: Color,
+    val borderStrong: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    val textMuted: Color,
     val accent: Color,
     val accentContrast: Color,
     val statusSuccess: Color,
@@ -46,112 +51,69 @@ data class FlxColorPalette(
 
 object FlxTokens {
     val MinTouchTarget = 48.dp
+    val HairlineWidth = 0.5.dp
+    val CardElevation = 0.dp
     val InputFontSize = 16.sp
-    val MobileHeadingSize = 28.sp
+    val MobileHeadingSize = 22.sp
     val MobileBodySize = 15.sp
-    val TvOverscanBlock = 54.dp
-    val TvOverscanInline = 96.dp
-    val TvFocusRingWidth = 3.dp
-    val TvBodySize = 24.sp
-    val TvHeadingSize = 38.sp
+    val TabletSidebarWidth = 156.dp
 
     val Light = FlxColorPalette(
         themeId = FlxThemeId.LIGHT,
         isLightSurface = true,
-        bgCanvas = Color(0xFFFFFFFF),
-        bgSidebar = Color(0xFFF7F8FA),
-        bgSubtle = Color(0xFFF2F3F5),
+        bgOuter = Color(0xFFE2E2E2),
+        bgCanvas = Color(0xFFECECEC),
+        bgSidebar = Color(0xFFF8F8F8),
+        bgSidebarActive = Color(0xFFE9E9E9),
+        bgSubtle = Color(0xFFF5F5F5),
+        bgExpand = Color(0xFFF5F5F5),
         bgElevated = Color(0xFFFFFFFF),
-        bgRaised = Color(0xFFECEEF2),
-        borderHairline = Color(0x12000000),
-        textPrimary = Color(0xFF111316),
-        textSecondary = Color(0xFF4B515E),
-        accent = Color(0xFF2F6FEB),
+        bgRaised = Color(0xFFE9E9E9),
+        bgInput = Color(0x0B000000),
+        bgTrack = Color(0x14000000),
+        bgSegActive = Color(0xFFFFFFFF),
+        borderHairline = Color(0x25000000),
+        borderStrong = Color(0x3D000000),
+        textPrimary = Color(0xFF111111),
+        textSecondary = Color(0xFF474747),
+        textMuted = Color(0xFF666666),
+        accent = Color(0xFF111111),
         accentContrast = Color(0xFFFFFFFF),
-        statusSuccess = Color(0xFF15803D),
-        statusDanger = Color(0xFFC93137),
-        statusAmber = Color(0xFFB45309)
+        statusSuccess = Color(0xFF157A4B),
+        statusDanger = Color(0xFFC92A2A),
+        statusAmber = Color(0xFFA85400)
     )
 
     val Dark = FlxColorPalette(
         themeId = FlxThemeId.DARK,
         isLightSurface = false,
-        bgCanvas = Color(0xFF111316),
-        bgSidebar = Color(0xFF16181D),
-        bgSubtle = Color(0xFF1C1F26),
-        bgElevated = Color(0xFF1C1F26),
-        bgRaised = Color(0xFF272B35),
-        borderHairline = Color(0x14FFFFFF),
-        textPrimary = Color(0xFFF2F4F8),
-        textSecondary = Color(0xFF9FA7B5),
-        accent = Color(0xFF58A6FF),
-        accentContrast = Color(0xFF0C1118),
-        statusSuccess = Color(0xFF3FB950),
-        statusDanger = Color(0xFFF87171),
-        statusAmber = Color(0xFFF59E0B)
-    )
-
-    val Midnight = FlxColorPalette(
-        themeId = FlxThemeId.MIDNIGHT,
-        isLightSurface = false,
-        bgCanvas = Color(0xFF000000),
-        bgSidebar = Color(0xFF090B0E),
-        bgSubtle = Color(0xFF12151B),
-        bgElevated = Color(0xFF141820),
-        bgRaised = Color(0xFF1E2430),
-        borderHairline = Color(0x14FFFFFF),
-        textPrimary = Color(0xFFF2F4F8),
-        textSecondary = Color(0xFF8C93A1),
-        accent = Color(0xFF58A6FF),
-        accentContrast = Color(0xFF0C1118),
-        statusSuccess = Color(0xFF3FB950),
-        statusDanger = Color(0xFFE5484D),
-        statusAmber = Color(0xFFF59E0B)
-    )
-
-    val WarmPaper = FlxColorPalette(
-        themeId = FlxThemeId.WARM_PAPER,
-        isLightSurface = true,
-        bgCanvas = Color(0xFFFAF7F2),
-        bgSidebar = Color(0xFFF3EFE6),
-        bgSubtle = Color(0xFFECE6DA),
-        bgElevated = Color(0xFFFFFFFF),
-        bgRaised = Color(0xFFE5DEC9),
-        borderHairline = Color(0x171E1B18),
-        textPrimary = Color(0xFF1E1B18),
-        textSecondary = Color(0xFF625B53),
-        accent = Color(0xFF2F6FEB),
-        accentContrast = Color(0xFFFFFFFF),
-        statusSuccess = Color(0xFF15803D),
-        statusDanger = Color(0xFFE5484D),
-        statusAmber = Color(0xFFD97706)
-    )
-
-    val HighContrast = FlxColorPalette(
-        themeId = FlxThemeId.HIGH_CONTRAST,
-        isLightSurface = false,
-        bgCanvas = Color(0xFF000000),
-        bgSidebar = Color(0xFF0A0A0A),
-        bgSubtle = Color(0xFF141414),
-        bgElevated = Color(0xFF1A1A1A),
-        bgRaised = Color(0xFF262626),
-        borderHairline = Color(0x4DFFFFFF),
-        textPrimary = Color(0xFFFFFFFF),
-        textSecondary = Color(0xFFE5E7EB),
-        accent = Color(0xFF79B8FF),
-        accentContrast = Color(0xFF000000),
-        statusSuccess = Color(0xFF56D364),
-        statusDanger = Color(0xFFFF6B6B),
-        statusAmber = Color(0xFFFFB84D)
+        bgOuter = Color(0xFF080808),
+        bgCanvas = Color(0xFF0A0A0A),
+        bgSidebar = Color(0xFF131313),
+        bgSidebarActive = Color(0xFF222222),
+        bgSubtle = Color(0xFF111111),
+        bgExpand = Color(0xFF111111),
+        bgElevated = Color(0xFF171717),
+        bgRaised = Color(0xFF222222),
+        bgInput = Color(0xFF121212),
+        bgTrack = Color(0xFF131313),
+        bgSegActive = Color(0xFF2C2C2C),
+        borderHairline = Color(0x26FFFFFF),
+        borderStrong = Color(0x40FFFFFF),
+        textPrimary = Color(0xFFF5F5F5),
+        textSecondary = Color(0xFFB2B2B2),
+        textMuted = Color(0xFF8C8C8C),
+        accent = Color(0xFFF5F5F5),
+        accentContrast = Color(0xFF0B0B0B),
+        statusSuccess = Color(0xFF3DD68C),
+        statusDanger = Color(0xFFF56565),
+        statusAmber = Color(0xFFF5B82E)
     )
 
     fun resolve(preference: FlxThemeId, systemDark: Boolean): FlxColorPalette = when (preference) {
         FlxThemeId.SYSTEM -> if (systemDark) Dark else Light
         FlxThemeId.LIGHT -> Light
         FlxThemeId.DARK -> Dark
-        FlxThemeId.MIDNIGHT -> Midnight
-        FlxThemeId.WARM_PAPER -> WarmPaper
-        FlxThemeId.HIGH_CONTRAST -> HighContrast
     }
 
     /** Zero-FOUC system bar synchronization executed synchronously inside Activity.onCreate. */

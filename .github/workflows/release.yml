@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_BUILD_JOBS: "2"
+  RUST_TEST_THREADS: "2"
+
+jobs:
+  build-macos:
+    name: Build macOS (flx.app, .dmg, .app.tar.gz) & iOS XCFramework
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build & verify all-in-one macOS flx.app (<= 6.000 MiB)
+        run: bash clients/macos/scripts/build-and-verify-macos.sh --keep-artifacts
+
+      - name: Package macOS .app.tar.gz & .dmg
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-${{ github.event.inputs.tag || 'v1.0.0' }}}"
+          mkdir -p release-assets
+          COPYFILE_DISABLE=1 tar -czf "release-assets/flx-${TAG}-macos-arm64.app.tar.gz" \
+            -C clients/macos/dist flx.app
+          hdiutil create -volname "flx" \
+            -srcfolder clients/macos/dist/flx.app \
+            -ov -format UDZO \
+            "release-assets/flx-${TAG}-macos-arm64.dmg"
+          cp clients/macos/dist/flx.app/Contents/Helpers/flxctl "release-assets/flx-${TAG}-macos-arm64-cli"
+
+      - name: Build iOS FlxCore.xcframework
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-${{ github.event.inputs.tag || 'v1.0.0' }}}"
+          bash clients/ios/scripts/build-ios-xcframework.sh --verify-swift
+          (cd clients/ios/dist && zip -r -y "../../../release-assets/FlxCore-${TAG}-ios.xcframework.zip" FlxCore.xcframework)
+
+      - name: Upload macOS & iOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-ios
+          path: release-assets/*
+
+  build-linux-android:
+    name: Build Linux (flx, .deb, .AppImage) & Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build lean release-cli Linux binaries (flx + flxctl)
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUSTFLAGS="$(bash scripts/release-cli-flags.sh)" \
+            cargo build --profile release-cli -p flx-cli --bin flx --bin flxctl
+
+      - name: Package Linux standalone tarball, .deb & .AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-${{ github.event.inputs.tag || 'v1.0.0' }}}"
+          VER="${TAG#v}"
+          mkdir -p release-assets dist-linux
+          tar -czf "release-assets/flx-${TAG}-linux-x86_64.tar.gz" \
+            -C target/release-cli flx flxctl
+          bash clients/linux/scripts/build-linux-packages.sh \
+            --format deb --arch amd64 --version "$VER" \
+            --bin target/release-cli/flxctl --out dist-linux
+          bash clients/linux/scripts/build-linux-packages.sh \
+            --format appimage --arch amd64 --version "$VER" \
+            --bin target/release-cli/flxctl --out dist-linux
+          cp dist-linux/*.deb dist-linux/*.AppImage release-assets/ 2>/dev/null || true
+
+      - name: Build & verify native Android APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME:-${{ github.event.inputs.tag || 'v1.0.0' }}}"
+          bash clients/android/scripts/build-and-verify-android.sh
+          cp clients/android/dist/flx-android.apk "release-assets/flx-${TAG}-android.apk"
+
+      - name: Upload Linux & Android release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-android
+          path: release-assets/*
+
+  build-windows:
+    name: Build Windows (flx.exe, flx_core.dll, bundle)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build flx.exe, flxctl.exe & flx_core.dll
+        shell: pwsh
+        run: |
+          cargo build --profile release-cli -p flx-cli --bin flx --bin flxctl
+          cargo build --release -p flx-ffi
+
+      - name: Stage & zip Windows release bundle
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_NAME) { $env:GITHUB_REF_NAME } else { "v1.0.0" }
+          New-Item -ItemType Directory -Force -Path release-assets, stage-win\bin, stage-win\shell | Out-Null
+          Copy-Item target\release-cli\flx.exe "release-assets\flx-$tag-windows-x86_64.exe"
+          Copy-Item target\release-cli\flx.exe stage-win\bin\flx.exe
+          Copy-Item target\release-cli\flxctl.exe stage-win\bin\flxctl.exe
+          if (Test-Path target\release\flx_ffi.dll) {
+            Copy-Item target\release\flx_ffi.dll stage-win\bin\flx_core.dll
+          }
+          Copy-Item -Recurse clients\windows\FlxShell stage-win\shell\FlxShell
+          Copy-Item -Recurse clients\windows\Scripts stage-win\shell\Scripts
+          Copy-Item -Recurse clients\windows\Installer stage-win\shell\Installer
+          Compress-Archive -Path stage-win\* -DestinationPath "release-assets\flx-$tag-windows-x86_64-bundle.zip" -Force
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets/*
+
+  publish-release:
+    name: Generate SHA256SUMS.txt & Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-macos, build-linux-android, build-windows]
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd all-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: all-assets/*

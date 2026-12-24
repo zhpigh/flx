@@ -2,10 +2,12 @@ use std::collections::BTreeMap;
 
 use flx_i18n::{MessageKey, ResponseCode};
 
-use crate::config::{OutboundNode, RoutingMode};
+use crate::config::{OutboundNode, RoutingMode, is_reserved_outbound_name};
 use crate::plane::PlaneContext;
 use crate::safety::engine::{ChangeOutcome, ControlPlane};
-use crate::safety::state::{bump_version, record_audit_with_context};
+use crate::safety::state::{
+    bump_version, persist_profile_candidate, preempt_ai_state, record_audit_with_context,
+};
 use crate::safety::{Actor, GuardrailError, Snapshot, StatusView};
 
 impl ControlPlane {
@@ -258,5 +260,114 @@ impl ControlPlane {
             ctx,
         );
         Ok(st.state_version)
+    }
+
+    /// Upsert subscription/grouped nodes into the profile with taint guard & human preemption,
+    /// leaving `state_version` bump & sanitized audit entry to `record_audited_mutation`.
+    pub async fn upsert_group_nodes_with_context(
+        &self,
+        actor: &Actor,
+        nodes: Vec<OutboundNode>,
+        reason: &str,
+        ctx: &PlaneContext,
+    ) -> Result<(usize, usize), GuardrailError> {
+        if ctx.trust.is_untrusted() {
+            return Err(self
+                .reject_untrusted_action(
+                    actor,
+                    "sub.fetch",
+                    reason,
+                    "untrusted_external cannot import subscription nodes",
+                    ctx,
+                )
+                .await);
+        }
+        let mut st = self.inner.write().await;
+        let mut next_profile = st.profile.clone();
+        let mut imported = 0usize;
+        for mut node in nodes {
+            if is_reserved_outbound_name(&node.name) {
+                continue;
+            }
+            node.last_rtt_ms = None;
+            if let Some(existing) = next_profile.nodes.iter_mut().find(|n| n.name == node.name) {
+                *existing = node;
+            } else {
+                next_profile.nodes.push(node);
+            }
+            imported += 1;
+        }
+        persist_profile_candidate(&st, &next_profile)?;
+        if actor.is_human() {
+            let _ = preempt_ai_state(&mut st, actor, reason);
+        }
+        st.profile = next_profile;
+        Ok((imported, st.profile.nodes.len()))
+    }
+
+    /// Remove a named outbound node with taint guard, human preemption, `"direct"` protection,
+    /// safe fallback to `"direct"`, persistence, and sanitized audit logging.
+    pub async fn remove_node_with_context(
+        &self,
+        actor: &Actor,
+        name: &str,
+        reason: &str,
+        ctx: &PlaneContext,
+    ) -> Result<(u64, bool, String), GuardrailError> {
+        if ctx.trust.is_untrusted() {
+            return Err(self
+                .reject_untrusted_action(
+                    actor,
+                    "nodes.remove",
+                    reason,
+                    "untrusted_external cannot remove permanent nodes",
+                    ctx,
+                )
+                .await);
+        }
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("direct") {
+            return Err(GuardrailError::invalid_argument(
+                "name",
+                if trimmed.is_empty() {
+                    "node name cannot be empty"
+                } else {
+                    "cannot remove built-in 'direct' outbound"
+                },
+            ));
+        }
+        let mut st = self.inner.write().await;
+        let mut next_profile = st.profile.clone();
+        let was_selected = next_profile.selected_outbound == trimmed;
+        let removed = next_profile
+            .remove_node(trimmed)
+            .map_err(|e| GuardrailError::invalid_argument("name", &e.to_string()))?;
+        if !removed {
+            return Err(GuardrailError::not_found(trimmed));
+        }
+        persist_profile_candidate(&st, &next_profile)?;
+        if actor.is_human() {
+            let _ = preempt_ai_state(&mut st, actor, reason);
+        }
+        st.profile = next_profile;
+        let selected_outbound = st.profile.selected_outbound.clone();
+        let ver = bump_version(&mut st);
+        record_audit_with_context(
+            &mut st,
+            "node_remove",
+            ResponseCode::Ok,
+            0,
+            actor,
+            reason,
+            None,
+            Some(format!("name={trimmed}")),
+            Some(format!(
+                "removed={trimmed},selected_outbound={selected_outbound},fell_back_to_direct={was_selected}"
+            )),
+            MessageKey::StatusConnected,
+            BTreeMap::new(),
+            ctx,
+        );
+        Ok((ver, was_selected, selected_outbound))
     }
 }

@@ -100,7 +100,46 @@ async fn daemon_wave2_rpcs_mixed_inbound_and_2pc_rollback_selective_invalidation
     let st_after_scene = client.call("status", json!({})).await;
     assert_eq!(st_after_scene.facts["mode"], "direct");
 
-    // 5. Open a real stream via Mixed inbound, then AI proposes Global->reject (2PC) & Dead-Man's Switch auto-rolls back!
+    // 5. Open a real non-loopback stream via Mixed inbound (loopback is unconditionally pinned to direct),
+    //    then AI proposes selecting `reject` (2PC) & Dead-Man's Switch auto-rolls back!
+    let upstream_listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let upstream_addr = upstream_listener.local_addr().unwrap();
+    let upstream_task = tokio::spawn(async move {
+        while let Ok((mut s, _)) = upstream_listener.accept().await {
+            tokio::spawn(async move {
+                let mut hdr = Vec::new();
+                let mut b = [0u8; 1];
+                while !hdr.ends_with(b"\r\n\r\n") && hdr.len() < 4096 {
+                    if s.read_exact(&mut b).await.is_err() {
+                        return;
+                    }
+                    hdr.push(b[0]);
+                }
+                let _ = s
+                    .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    .await;
+                if let Ok(mut target) = TcpStream::connect(echo_addr).await {
+                    let _ = tokio::io::copy_bidirectional(&mut s, &mut target).await;
+                }
+            });
+        }
+    });
+    let _ = client
+        .call(
+            "nodes.import",
+            json!({
+                "payload": format!("http://127.0.0.1:{}#local-edge", upstream_addr.port()),
+                "actor_kind": "human",
+                "actor_id": "owner"
+            }),
+        )
+        .await;
+    let _ = client
+        .call(
+            "node.select",
+            json!({ "outbound": "local-edge", "actor_kind": "human", "actor_id": "owner" }),
+        )
+        .await;
     let _ = client
         .call(
             "mode.set",
@@ -108,7 +147,7 @@ async fn daemon_wave2_rpcs_mixed_inbound_and_2pc_rollback_selective_invalidation
         )
         .await;
     let mut mixed_stream = TcpStream::connect(mixed_addr).await.unwrap();
-    let req = format!("CONNECT {echo_addr} HTTP/1.1\r\nHost: {echo_addr}\r\n\r\n");
+    let req = "CONNECT stream.example.test:443 HTTP/1.1\r\nHost: stream.example.test:443\r\n\r\n";
     mixed_stream.write_all(req.as_bytes()).await.unwrap();
     let mut hdr = Vec::new();
     let mut b = [0u8; 1];
@@ -126,7 +165,7 @@ async fn daemon_wave2_rpcs_mixed_inbound_and_2pc_rollback_selective_invalidation
     assert_eq!(inbound_st.facts["active"], true);
     assert_eq!(inbound_st.facts["active_connections"], 1);
 
-    // AI proposes selecting `reject` node -> stream routing changes `direct` -> `reject` -> invalidated!
+    // AI proposes selecting `reject` node -> stream routing changes `local-edge` -> `reject` -> invalidated!
     let pending = client
         .call(
             "node.select",
@@ -142,11 +181,12 @@ async fn daemon_wave2_rpcs_mixed_inbound_and_2pc_rollback_selective_invalidation
         .unwrap();
     assert!(matches!(res, Ok(0) | Err(_)));
 
-    // Wait for Dead-Man's Switch auto-rollback to restore `direct` automatically
+    // Wait for Dead-Man's Switch auto-rollback to restore `local-edge` automatically
     tokio::time::sleep(Duration::from_millis(300)).await;
     let st_rolled = client.call("status", json!({})).await;
-    assert_eq!(st_rolled.facts["selected_outbound"], "direct");
+    assert_eq!(st_rolled.facts["selected_outbound"], "local-edge");
 
+    upstream_task.abort();
     echo_task.abort();
     handle.shutdown().await;
     let _ = fs::remove_dir_all(&tmp);

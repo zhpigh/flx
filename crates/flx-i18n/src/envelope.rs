@@ -75,6 +75,7 @@ pub struct EnvelopeInput {
 
 impl ResponseEnvelope {
     /// Render a two-layer envelope using the provided locale catalog and preference.
+    #[inline(never)]
     pub fn build(catalog: &LocaleCatalog, locale_pref: &str, input: EnvelopeInput) -> Self {
         let (active_locale, rendered) =
             catalog.render(locale_pref, input.message_key, &input.params);

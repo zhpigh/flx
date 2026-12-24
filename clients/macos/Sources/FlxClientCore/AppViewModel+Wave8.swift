@@ -2,9 +2,9 @@
 
 import Foundation
 
-/// Wave 8 Liquid Mesh & `flx://pair` One-Click Pairing orchestration on `AppViewModel`.
+/// Wave 8/10B Liquid Mesh & `flx://pair` One-Click Pairing orchestration on `AppViewModel`.
 /// L-014 Security Invariant: `activePairSession.uri` is held transiently in memory only,
-/// never persisted to `UserDefaults`/disk and never printed to console/audit logs.
+/// never persisted to `UserDefaults`/disk and never retained in `lastEnvelope` or logs.
 @MainActor
 public extension AppViewModel {
     func fetchWave8Collections() async {
@@ -14,25 +14,21 @@ public extension AppViewModel {
         }
     }
 
-    func probeLiquidRoute(target: String? = nil, qosClass: QosClass? = nil) async {
-        let resolvedTarget = (target ?? liquidTargetInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !resolvedTarget.isEmpty else { return }
-        let resolvedQos = qosClass ?? liquidQosClass
-
-        isProbingLiquid = true
-        defer { isProbingLiquid = false }
+    func resolveLiquidRoute(target: String? = nil) async {
+        let resolved = (target ?? liquidProbeTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !resolved.isEmpty else { return }
+        isResolvingLiquidRoute = true
+        defer { isResolvingLiquidRoute = false }
 
         let env = await transport.liquidRoute(
-            target: resolvedTarget,
-            qosClass: resolvedQos.wireRequestParam,
+            target: resolved,
             locale: localeStore.requestedLocale
         )
-        lastEnvelope = env
         if env.ok, let decision = env.facts["decision"]?.decode(LiquidRouteDecision.self) {
             lastLiquidDecision = decision
             liquidError = nil
         } else {
-            liquidError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
+            liquidError = localeStore.renderEnvelopeMessage(env)
         }
     }
 
@@ -55,9 +51,11 @@ public extension AppViewModel {
         }
     }
 
-    func createPairingCode(relayUrl: String? = nil, ttlSecs: UInt64 = 300) async {
+    func createPairingCode(relayUrl: String? = nil, ttlSecs: UInt64? = nil) async {
         let trimmedRelay = (relayUrl ?? pairRelayInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveRelay = trimmedRelay.isEmpty ? "https://relay.flx.example" : trimmedRelay
+        let effectiveRelay: String? = (trimmedRelay.isEmpty || (ttlSecs == nil && trimmedRelay == "https://relay.flx.example"))
+            ? nil
+            : trimmedRelay
 
         isCreatingPair = true
         pairCopied = false
@@ -68,7 +66,7 @@ public extension AppViewModel {
             ttlSecs: ttlSecs,
             locale: localeStore.requestedLocale
         )
-        // L-014: Strip plaintext `facts["uri"]` before retaining envelope in general UI state.
+        // L-014: Strip plaintext pairing secrets before retaining envelope in general UI state.
         let safeEnv = env.redactingPairingUri()
         lastEnvelope = safeEnv
         if env.ok, let created = env.facts.decode(PairCreateResult.self) {
@@ -84,8 +82,101 @@ public extension AppViewModel {
         activePairSession = nil
         pairError = nil
         pairCopied = false
+        pairSheetInitialJoinMode = false
+        lastPairInspectResult = nil
+        pairJoinError = nil
+        isPairSheetPresented = false
         if let env = lastEnvelope {
             lastEnvelope = env.redactingPairingUri()
+        }
+    }
+
+    /// Format a compact, human-readable short pairing code from `routingTag` (e.g. `A1B2-C3D4-E5F6-0718`).
+    static func formatShortPairingCode(from routingTag: String) -> String {
+        let cleaned = routingTag.uppercased().filter { $0.isLetter || $0.isNumber }
+        guard !cleaned.isEmpty else { return "—" }
+        var groups: [String] = []
+        var idx = cleaned.startIndex
+        while idx < cleaned.endIndex {
+            let end = cleaned.index(idx, offsetBy: 4, limitedBy: cleaned.endIndex) ?? cleaned.endIndex
+            groups.append(String(cleaned[idx..<end]))
+            idx = end
+        }
+        return groups.joined(separator: "-")
+    }
+
+    @inline(never)
+    private func applyPairInspectEnv(_ env: ResponseEnvelope) -> PairInspectResult? {
+        let safeEnv = env.redactingPairingUri()
+        lastEnvelope = safeEnv
+        if env.ok, let inspected = env.facts.decode(PairInspectResult.self), inspected.valid {
+            lastPairInspectResult = inspected; pairJoinError = nil
+            appendRuntimeLog(
+                category: .connection, source: .system,
+                summary: inspected.neverExpires == true ? localeStore.ui(_Uk.pair_join_verified_permanent) : localeStore.ui(_Uk.pair_join_verified, "secs", "\(inspected.expiresInSecs)"),
+                detail: inspected.relayUrl.isEmpty ? (inspected.shortCode ?? "") : inspected.relayUrl
+            )
+            return inspected
+        }
+        pairJoinError = safeEnv.diagnostic ?? localeStore.renderEnvelopeMessage(safeEnv)
+        return nil
+    }
+
+    /// Verify a pasted/scanned `flx://pair?...` URI against the real backend `pair.inspect` RPC
+    /// (zero mock/fake peers; refreshes mesh state on verified result).
+    @discardableResult
+    func inspectAndJoinPairingUri(_ rawUri: String) async -> PairInspectResult? {
+        let trimmed = _flxTrim(rawUri)
+        guard !trimmed.isEmpty else { return nil }
+        isJoiningPair = true; pairJoinError = nil; lastPairInspectResult = nil
+        defer { isJoiningPair = false }
+        let env = await transport.pairInspect(uri: trimmed, locale: localeStore.requestedLocale)
+        guard let inspected = applyPairInspectEnv(env) else { return nil }
+        await fetchDevicesCollections()
+        return inspected
+    }
+
+    /// Pin traffic through a specific paired device via real `liquid.policy` (`pin_peer_id`).
+    func pinTrafficViaPeer(_ peer: MeshPeerRecord, target: String? = nil) async {
+        let probeTarget = (target ?? liquidProbeTarget).trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackTarget: String = {
+            guard let node = activeOutboundNode, !node.isBuiltin, !node.isInfoNode else { return "" }
+            let host = _flxTrim(node.server)
+            guard !host.isEmpty, node.port > 0 else { return "" }
+            let formattedHost = (host.contains(":") && !host.hasPrefix("[")) ? "[\(host)]" : host
+            return "\(formattedHost):\(node.port)"
+        }()
+        let effectiveTarget = probeTarget.isEmpty ? fallbackTarget : probeTarget
+        guard !effectiveTarget.isEmpty else {
+            let hint = localeStore.ui(_Uk.devices_pin_target_required)
+            liquidError = hint
+            showToast(hint, tone: .info, page: .devices, logToRuntime: false)
+            return
+        }
+        isUpdatingLiquidPolicy = true
+        defer { isUpdatingLiquidPolicy = false }
+
+        let env = await transport.liquidPolicy(
+            pinTarget: effectiveTarget,
+            pinPeerId: peer.identity.nodeId,
+            ttlSecs: 300,
+            reason: "macos borrow egress via paired device",
+            locale: localeStore.requestedLocale
+        )
+        lastEnvelope = env
+        if env.ok, let updated = env.facts["liquid"]?.decode(LiquidStatusSnapshot.self) {
+            liquidStatus = updated
+            liquidError = nil
+            showToast(
+                localeStore.ui(_Uk.devices_borrowed_toast, "device", peer.identity.hostname),
+                tone: .success,
+                logToRuntime: true
+            )
+            await resolveLiquidRoute(target: effectiveTarget)
+        } else {
+            let errText = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
+            liquidError = errText
+            showToast(errText, tone: .error, logToRuntime: true)
         }
     }
 
@@ -98,11 +189,16 @@ public extension AppViewModel {
 }
 
 public extension ResponseEnvelope {
-    /// L-014: Return a copy with plaintext `facts["uri"]` stripped before storing in `lastEnvelope`.
+    /// L-014: Return a copy with plaintext pairing secrets stripped before storing in `lastEnvelope`.
     func redactingPairingUri() -> ResponseEnvelope {
-        guard case .object(var dict) = facts, dict.removeValue(forKey: "uri") != nil else {
-            return self
+        guard case .object(var dict) = facts else { return self }
+        var changed = false
+        for key in ["uri", "pair_link", "qr_payload", "short_code", "credential"] {
+            if dict.removeValue(forKey: key) != nil {
+                changed = true
+            }
         }
+        guard changed else { return self }
         return ResponseEnvelope(
             ok: ok,
             code: code,

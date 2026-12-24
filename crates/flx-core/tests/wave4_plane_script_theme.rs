@@ -65,6 +65,7 @@ fn five_plane_backwards_compat_serde_and_route_query() {
         client_plane: Some(ClientPlane::Ori),
         qos_class: Some(QosClass::RealtimeAv),
         trust: Some(TrustLevel::TrustedUser),
+        ..RouteQuery::default()
     };
     let s = serde_json::to_string(&rich).unwrap();
     let parsed: RouteQuery = serde_json::from_str(&s).unwrap();

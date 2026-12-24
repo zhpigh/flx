@@ -4,9 +4,9 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Synchronously aligns `NSWindow.backgroundColor` and `NSWindow.appearance` with all 6 themes
-/// in `ThemeController` before first paint (0ms FOUC) and observes `NSApp.effectiveAppearance`
-/// changes in real time without overwriting a persisted `.system` preference.
+/// Synchronously aligns `NSApp.appearance` and `NSWindow.appearance` with the 3 native
+/// macOS appearance modes (`system | light | dark`) before first paint (0ms FOUC) and observes
+/// live OS appearance changes without overwriting a persisted `.system` preference.
 struct WindowZeroFoucHelper: NSViewRepresentable {
     @ObservedObject var themeController: ThemeController
 
@@ -45,17 +45,14 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
         func attach(to window: NSWindow?) {
             guard let window else { return }
             self.window = window
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.isOpaque = true
             applyToWindow()
         }
 
         private func observeSystemAppearance() {
             appearanceObservation = NSApp?.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] app, _ in
-                guard let self else { return }
-                let resolved = Self.resolveSystemAppearance(app.effectiveAppearance)
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self, weak app] in
+                    guard let self, let app else { return }
+                    let resolved = SystemAppearanceResolver.currentAppearance(app: app)
                     self.themeController.updateSystemAppearance(resolved)
                     self.applyToWindow()
                 }
@@ -63,16 +60,50 @@ struct WindowZeroFoucHelper: NSViewRepresentable {
         }
 
         func applyToWindow() {
-            guard let window else { return }
+            let targetAppearance = themeController.preference.windowAppearance
+            if NSApp?.appearance != targetAppearance {
+                NSApp?.appearance = targetAppearance
+            }
+            let liveSys = SystemAppearanceResolver.currentAppearance()
+            if themeController.systemAppearance != liveSys {
+                let controller = themeController
+                DispatchQueue.main.async {
+                    if controller.systemAppearance != liveSys {
+                        controller.updateSystemAppearance(liveSys)
+                    }
+                }
+            }
             let resolved = themeController.resolvedTheme
-            let palette = FlxThemePalette.palette(for: resolved)
-            window.backgroundColor = palette.bgCanvas.nsColor
-            window.appearance = themeController.preference.windowAppearance
+            let palette = FlxCraftPalette.resolve(resolved)
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                }
+            } else {
+                flxTask { @MainActor in
+                    _ = FlxRuntimeAppIconSync.shared.sync(for: resolved)
+                }
+            }
+            guard let window else { return }
+            if window.appearance != targetAppearance {
+                window.appearance = targetAppearance
+            }
+            if !window.titlebarAppearsTransparent {
+                window.titlebarAppearsTransparent = true
+            }
+            if window.titleVisibility != .hidden {
+                window.titleVisibility = .hidden
+            }
+            if window.isMovableByWindowBackground {
+                window.isMovableByWindowBackground = false
+            }
+            if window.backgroundColor != palette.stageNSColor {
+                window.backgroundColor = palette.stageNSColor
+            }
         }
 
         static func resolveSystemAppearance(_ appearance: NSAppearance) -> EffectiveAppearance {
-            let match = appearance.bestMatch(from: [.darkAqua, .aqua])
-            return match == .darkAqua ? .dark : .light
+            SystemAppearanceResolver.resolveAppearance(appearance)
         }
     }
 }

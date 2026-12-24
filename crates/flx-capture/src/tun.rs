@@ -1,9 +1,8 @@
-use std::collections::HashMap;
 use std::fmt;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use flx_core::RouteQuery;
+use flx_core::{RouteQuery, VecMap};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
@@ -204,7 +203,7 @@ pub enum L3RouteDecision {
 /// L3 zero-unpack fast-path router classifying raw IPv4/IPv6 packets before userspace TCP/IP termination.
 #[derive(Debug, Clone)]
 pub struct L3FastPathRouter {
-    l3_endpoints: HashMap<SocketAddr, (String, L3TunnelKind)>,
+    l3_endpoints: VecMap<SocketAddr, (String, L3TunnelKind)>,
     default_l3_outbound: Option<(String, L3TunnelKind)>,
     kill_switch: KillSwitch,
 }
@@ -212,7 +211,7 @@ pub struct L3FastPathRouter {
 impl L3FastPathRouter {
     pub fn new(kill_switch: KillSwitch) -> Self {
         Self {
-            l3_endpoints: HashMap::new(),
+            l3_endpoints: VecMap::new(),
             default_l3_outbound: None,
             kill_switch,
         }

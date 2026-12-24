@@ -1,6 +1,7 @@
 //! Configuration, statistics, and byte-bounded in-memory queues/caches for `LocalMeshRelay`.
 
-use std::collections::{HashMap, VecDeque};
+use flx_core::VecMap;
+use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
@@ -228,8 +229,8 @@ pub(crate) struct ActivePeer {
 
 #[derive(Debug, Default)]
 pub(crate) struct HubInner {
-    pub(crate) active: HashMap<[u8; 8], ActivePeer>,
-    pub(crate) sessions: HashMap<[u8; 8], SessionState>,
+    pub(crate) active: VecMap<[u8; 8], ActivePeer>,
+    pub(crate) sessions: VecMap<[u8; 8], SessionState>,
     pub(crate) global_cached_bytes: usize,
     pub(crate) next_conn_id: u64,
     pub(crate) resumed_sessions: u64,

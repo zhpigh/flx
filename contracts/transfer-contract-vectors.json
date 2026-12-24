@@ -1,0 +1,523 @@
+{
+  "$schema_version": "sovereign.transfer.v1",
+  "schema_version": "sovereign.transfer.v1",
+  "schema_field_aliases": [
+    "schema"
+  ],
+  "description": "Authoritative cross-repo sovereign.transfer.v1 contract vectors (SSOT exported by flx; consumed byte-for-byte by flx, mgo, and sen).",
+  "constants": {
+    "min_chunk_size_bytes": 1048576,
+    "default_chunk_size_bytes": 2097152,
+    "max_chunk_size_bytes": 4194304,
+    "allowed_chunk_sizes_bytes": [
+      1048576,
+      2097152,
+      4194304
+    ],
+    "max_stream_buffer_bytes": 8388608,
+    "default_parallel_lanes": 4,
+    "max_parallel_lanes": 4,
+    "web_share_max_html_bytes": 15360,
+    "web_share_default_idle_timeout_secs": 60,
+    "web_share_pin_digits": 6,
+    "web_share_max_pin_attempts": 5,
+    "part_file_suffix": ".flxpart",
+    "meta_file_suffix": ".meta.json",
+    "root_hash_domain_prefix": "sovereign.transfer.v1:root:"
+  },
+  "enums": {
+    "TransferCarrier": {
+      "canonical_wire": [
+        "lan_wifi",
+        "mesh_p2p",
+        "mesh_relay",
+        "usb_mgo",
+        "web_share"
+      ],
+      "accepted_aliases": {
+        "wired_usb": "usb_mgo",
+        "wan_mesh": "mesh_p2p"
+      }
+    },
+    "TransferState": {
+      "canonical_wire": [
+        "offered",
+        "in_progress",
+        "paused",
+        "finalizing",
+        "completed",
+        "skipped_zero_bytes",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "QosClass": {
+      "default_transfer_class": "bulk",
+      "yields_to": [
+        "control_tunnel",
+        "signaling",
+        "realtime_av",
+        "spatial_sensor"
+      ]
+    }
+  },
+  "deterministic_blake3_anchor": {
+    "description": "6 MiB deterministic payload: chunk 0 = 2 MiB of 0x11, chunk 1 = 2 MiB of 0x22, chunk 2 = 2 MiB of 0x33; blake3_root = BLAKE3('sovereign.transfer.v1:root:' || le64(3) || h0 || h1 || h2).",
+    "chunk_size_bytes": 2097152,
+    "chunk_count": 3,
+    "total_bytes": 6291456,
+    "chunk_fill_bytes": [
+      17,
+      34,
+      51
+    ],
+    "chunk_hashes_hex": [
+      "0cfd578d4da0049d44f751d28444940b50ab24a45a684a24f8a3f6be33be1889",
+      "2485e6bfa61296ac1d7aff5c44930171e98b562784bd1eef539db5d61d67bfea",
+      "3fc8f0478a1fc54f9f10d73172e46ae4633a6c0e1d92d477a16dce1c73f70fad"
+    ],
+    "file_blake3": "8925548834eb4c7910ba785ff3373063f9f4490644ab123cb27c80cb9e8ce4d7",
+    "blake3_root": "2bd92d425ca31e5323168b1a690feee57c4aa2f3101cb1c55b0f600bcba8f32a"
+  },
+  "bitmap_vectors": [
+    {
+      "name": "empty_3_chunks",
+      "chunk_count": 3,
+      "chunk_bitmap": "AA",
+      "missing_chunks": [
+        0,
+        1,
+        2
+      ]
+    },
+    {
+      "name": "partial_chunk0_verified",
+      "chunk_count": 3,
+      "chunk_bitmap": "AQ",
+      "missing_chunks": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "partial_chunks0_1_verified",
+      "chunk_count": 3,
+      "chunk_bitmap": "Aw",
+      "missing_chunks": [
+        2
+      ]
+    },
+    {
+      "name": "complete_zero_byte_skip",
+      "chunk_count": 3,
+      "chunk_bitmap": "Bw",
+      "missing_chunks": []
+    },
+    {
+      "name": "multi_byte_10_chunks_bits_0_and_9",
+      "chunk_count": 10,
+      "chunk_bitmap": "AQI",
+      "missing_chunks": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ],
+  "positive_vectors": [
+    {
+      "name": "fresh_6mib_lan_wifi_default_bulk",
+      "expected_carrier": "lan_wifi",
+      "expected_qos_class": "bulk",
+      "expected_missing_chunks": [
+        0,
+        1,
+        2
+      ],
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5d",
+        "blake3_root": "2bd92d425ca31e5323168b1a690feee57c4aa2f3101cb1c55b0f600bcba8f32a",
+        "total_bytes": 6291456,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 3,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "videos/demo.mov",
+            "size_bytes": 6291456,
+            "mtime_unix_ms": 1797312000000,
+            "blake3": "8925548834eb4c7910ba785ff3373063f9f4490644ab123cb27c80cb9e8ce4d7"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "cross_carrier_usb_mgo_wired_usb_alias_resume",
+      "expected_carrier": "usb_mgo",
+      "expected_qos_class": "bulk",
+      "expected_missing_chunks": [
+        1,
+        2
+      ],
+      "manifest": {
+        "schema": "sovereign.transfer.v1",
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5e",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 6291456,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 3,
+        "chunk_bitmap": "AQ",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "photos/trip_01.heic",
+            "size_bytes": 6291456,
+            "mtime_unix_ms": 1797312000000,
+            "blake3": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "carrier": "wired_usb",
+        "qos_class": "bulk"
+      }
+    },
+    {
+      "name": "complete_zero_byte_skip_mesh_p2p_wan_mesh_alias",
+      "expected_carrier": "mesh_p2p",
+      "expected_qos_class": "object_stream",
+      "expected_missing_chunks": [],
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5f",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 6291456,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 3,
+        "chunk_bitmap": "Bw",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "archives/release_v1.tar",
+            "size_bytes": 6291456,
+            "mtime_unix_ms": 1797312000000,
+            "blake3": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          }
+        ],
+        "carrier": "wan_mesh",
+        "qos_class": "object_stream"
+      }
+    },
+    {
+      "name": "multi_file_4mib_chunks_mesh_relay",
+      "expected_carrier": "mesh_relay",
+      "expected_qos_class": "bulk",
+      "expected_missing_chunks": [
+        0,
+        1
+      ],
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c60",
+        "blake3_root": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "total_bytes": 5242880,
+        "chunk_size_bytes": 4194304,
+        "chunk_count": 2,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "docs/spec.pdf",
+            "size_bytes": 2097152,
+            "mtime_unix_ms": 1797312000000,
+            "blake3": "1111111111111111111111111111111111111111111111111111111111111111"
+          },
+          {
+            "file_id": "f1",
+            "rel_path": "docs/assets/diagram.png",
+            "size_bytes": 3145728,
+            "mtime_unix_ms": 1797312000000,
+            "blake3": "2222222222222222222222222222222222222222222222222222222222222222"
+          }
+        ],
+        "carrier": "mesh_relay",
+        "qos_class": "bulk"
+      }
+    }
+  ],
+  "negative_vectors": [
+    {
+      "name": "path_traversal_parent_dotdot",
+      "expected_error_code": "UNSAFE_PATH",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-path-traversal-01",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "../etc/passwd",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "path_absolute_unix",
+      "expected_error_code": "UNSAFE_PATH",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-path-absolute-02",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "/etc/shadow",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "path_windows_drive_letter",
+      "expected_error_code": "UNSAFE_PATH",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-path-drive-03",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "C:/Windows/System32/cmd.exe",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "path_unicode_bidi_rlo_spoof",
+      "expected_error_code": "UNSAFE_PATH",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-path-bidi-04",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "docs/invoice_\u202Egpj.exe",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "invalid_chunk_size_too_small",
+      "expected_error_code": "INVALID_CHUNK_SIZE",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-chunk-size-05",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 524288,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "invalid_chunk_size_over_4mib",
+      "expected_error_code": "INVALID_CHUNK_SIZE",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-chunk-size-06",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 8388608,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "empty_transfer_id",
+      "expected_error_code": "INVALID_TRANSFER_ID",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "duplicate_transfer_id",
+      "expected_error_code": "DUPLICATE_TRANSFER_ID",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "01946a1c-8f2a-7b3d-9c01-2f4e8a1b3c5d",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    },
+    {
+      "name": "forged_pubkey_verified_trust_state",
+      "expected_error_code": "UNTRUSTED_CALLER",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-forged-trust-09",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi",
+        "pubkey_verified": true
+      }
+    },
+    {
+      "name": "forged_untrusted_external_caller",
+      "expected_error_code": "UNTRUSTED_CALLER",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-untrusted-ext-10",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 1024,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 1,
+        "chunk_bitmap": "AA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 1024,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi",
+        "trust": "untrusted_external"
+      }
+    },
+    {
+      "name": "non_zero_trailing_bitmap_bits",
+      "expected_error_code": "INVALID_BITMAP",
+      "manifest": {
+        "schema_version": "sovereign.transfer.v1",
+        "transfer_id": "neg-bitmap-pad-11",
+        "blake3_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "total_bytes": 6291456,
+        "chunk_size_bytes": 2097152,
+        "chunk_count": 3,
+        "chunk_bitmap": "CA",
+        "files": [
+          {
+            "file_id": "f0",
+            "rel_path": "ok.bin",
+            "size_bytes": 6291456,
+            "mtime_unix_ms": 0,
+            "blake3": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "carrier": "lan_wifi"
+      }
+    }
+  ],
+  "filesystem_negative_controls": [
+    {
+      "name": "dangling_symlink_refused",
+      "expected_error_code": "SYMLINK_REFUSED",
+      "rule": "symlink_metadata + O_NOFOLLOW must fail-closed on dangling symlinks"
+    },
+    {
+      "name": "live_symlink_refused",
+      "expected_error_code": "SYMLINK_REFUSED",
+      "rule": "symlink_metadata + O_NOFOLLOW must fail-closed on live symlinks"
+    }
+  ]
+}

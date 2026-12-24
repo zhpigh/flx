@@ -10,7 +10,7 @@ final class LiveRustDaemonE2ETests: XCTestCase {
 
     func testEmbeddedDaemonLaunchArgsNeverMutateHostSysProxy() {
         let cfg = EmbeddedDaemonConfig(
-            binaryURL: URL(fileURLWithPath: "/Applications/Flx.app/Contents/Helpers/flxctl"),
+            binaryURL: URL(fileURLWithPath: "/Applications/flx.app/Contents/Helpers/flxctl"),
             runtimeDirectory: URL(fileURLWithPath: "/tmp/flx-unit-args", isDirectory: true)
         )
         let args = cfg.launchArguments()
@@ -41,7 +41,7 @@ final class LiveRustDaemonE2ETests: XCTestCase {
         let tmp = try EmbeddedDaemonManager.makeIsolatedTempDirectory(prefix: "flx-loc")
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let appBundle = tmp.appendingPathComponent("Flx.app", isDirectory: true)
+        let appBundle = tmp.appendingPathComponent("flx.app", isDirectory: true)
         let helpersDir = appBundle.appendingPathComponent("Contents/Helpers", isDirectory: true)
         try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
         let bundledBin = helpersDir.appendingPathComponent("flxctl")
@@ -288,6 +288,26 @@ final class LiveRustDaemonE2ETests: XCTestCase {
         XCTAssertEqual(inspectedPair.tokenFingerprintSha256, createdPair.tokenFingerprintSha256)
         XCTAssertEqual(inspectedPair.routingTag, createdPair.routingTag)
         XCTAssertTrue(inspectedPair.authDomainSeparated)
+
+        // 9b. Wave 49 Brain RPC live contract: override_mode="flx", wearable_relay IDs, TTL max, empty probe rejection
+        let flxRoute = await client.callBrainRpc("brain.route_model", extra: ["model": .string("deepseek-chat"), "override_mode": .string(BrainNetworkRoute.viaFlx.rpcOverrideMode)])
+        XCTAssertTrue(flxRoute.ok, "override_mode=flx must be accepted: \(flxRoute.diagnostic ?? flxRoute.message)")
+        XCTAssertEqual(flxRoute.facts["decision"]?["target"]?.stringValue, "flx_proxy")
+        let badMode = await client.callBrainRpc("brain.route_model", extra: ["model": .string("deepseek-chat"), "override_mode": .string("via_flx")])
+        XCTAssertFalse(badMode.ok); XCTAssertEqual(badMode.code, .invalidArgument)
+        let emptyProbe = await client.callBrainRpc("brain.route_model", extra: ["override_mode": .string("auto")])
+        XCTAssertFalse(emptyProbe.ok); XCTAssertEqual(emptyProbe.code, .invalidArgument)
+
+        let wearMissing = await client.callBrainRpc("brain.lease.issue", extra: ["kind": .string("wearable_relay"), "subject_id": .string("watch-u"), "allowed_models": .array([.string("gpt-4o")]), "max_calls": .int(5), "ttl_secs": .int(3600)])
+        XCTAssertFalse(wearMissing.ok); XCTAssertEqual(wearMissing.code, .invalidArgument)
+        let wearWithIds = await client.callBrainRpc("brain.lease.issue", extra: ["kind": .string("wearable_relay"), "subject_id": .string("watch-u"), "device_id": .string("watch-demo"), "parent_device_id": .string("local-host"), "allowed_models": .array([.string("gpt-4o")]), "max_calls": .int(5), "ttl_secs": .int(3600)])
+        XCTAssertFalse(wearWithIds.ok); XCTAssertEqual(wearWithIds.code, .notFound)
+        XCTAssertEqual(wearWithIds.facts["brain_error_code"]?.stringValue, "brain_device_not_found")
+
+        let ttlOk = await client.callBrainRpc("brain.lease.issue", extra: ["kind": .string("pure_inference_sandbox"), "subject_id": .string("guest-24h"), "allowed_models": .array([.string("gpt-4o")]), "max_calls": .int(10), "ttl_secs": .int(86_400)])
+        XCTAssertTrue(ttlOk.ok, "24h TTL must succeed: \(ttlOk.diagnostic ?? ttlOk.message)")
+        let ttlOver = await client.callBrainRpc("brain.lease.issue", extra: ["kind": .string("pure_inference_sandbox"), "subject_id": .string("guest-7d"), "allowed_models": .array([.string("gpt-4o")]), "max_calls": .int(10), "ttl_secs": .int(604_800)])
+        XCTAssertFalse(ttlOver.ok); XCTAssertEqual(ttlOver.code, .invalidArgument)
 
         // 10. EmbeddedDaemonManager.stop(): clean exit, 0 leftover socket/token, 0 zombie process
         daemon.stop()

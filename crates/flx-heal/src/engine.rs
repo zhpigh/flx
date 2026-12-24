@@ -2,7 +2,7 @@
 //! and the ordered Protocol Escalation Ladder with real bidirectional verification.
 
 use std::net::SocketAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flx_capture::KillSwitch;
 use flx_core::AntiSelfLockoutPins;
@@ -26,6 +26,8 @@ pub struct HealRequest {
     pub captive_portal_probe: Option<(SocketAddr, String)>,
     pub dns_heal: Option<(String, u16, SocketAddr, SocketAddr)>,
     pub pmtu_probe: Option<(SocketAddr, u16)>,
+    /// Optional wall-clock total budget capping sequential escalation probes.
+    pub total_budget: Option<Duration>,
 }
 
 impl HealRequest {
@@ -38,6 +40,7 @@ impl HealRequest {
             captive_portal_probe: None,
             dns_heal: None,
             pmtu_probe: None,
+            total_budget: None,
         }
     }
 }
@@ -101,6 +104,7 @@ impl SelfHealEngine {
         req: &HealRequest,
         kill_switch: Option<&KillSwitch>,
     ) -> HealReport {
+        let started = Instant::now();
         let mut detected_causes = Vec::new();
         let mut attempts = Vec::new();
         let mut effective_mtu = None;
@@ -175,10 +179,44 @@ impl SelfHealEngine {
         // Step 4: Sort candidates strictly along the Escalation Ladder (`Direct -> UdpQuic -> TcpTls -> Relay443`)
         let mut ordered = req.candidates.clone();
         ordered.extend(extra_healed_candidates);
-        ordered.sort_by_key(|c| c.tier);
+        flx_core::compact_sort_by_key(&mut ordered, |c| c.tier);
 
         for cand in &ordered {
-            let attempt = verify_candidate(cand, req.probe_timeout, req.min_throughput_kbps).await;
+            let attempt_timeout = if let Some(budget) = req.total_budget {
+                let remaining = budget.saturating_sub(started.elapsed());
+                if remaining.is_zero() {
+                    break;
+                }
+                req.probe_timeout.min(remaining)
+            } else {
+                req.probe_timeout
+            };
+            let attempt = match tokio::time::timeout(
+                attempt_timeout,
+                verify_candidate(cand, attempt_timeout, req.min_throughput_kbps),
+            )
+            .await
+            {
+                Ok(rec) => rec,
+                Err(_) => ProbeAttemptRecord {
+                    candidate: cand.name.clone(),
+                    tier: cand.tier,
+                    protocol_label: cand.protocol_label.clone(),
+                    ok: false,
+                    root_cause: match cand.tier {
+                        EscalationTier::UdpQuic => FailureRootCause::UdpBlocked,
+                        EscalationTier::Relay443 => FailureRootCause::PrimaryRelayDown,
+                        _ => FailureRootCause::DpiFirstPacketRst,
+                    },
+                    rtt_ms: None,
+                    throughput_kbps: None,
+                    verified_bytes: 0,
+                    detail: format!(
+                        "probe exceeded attempt budget ({} ms)",
+                        attempt_timeout.as_millis()
+                    ),
+                },
+            };
             let passed = attempt.ok;
             if !passed
                 && attempt.root_cause != FailureRootCause::None

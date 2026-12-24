@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<network-security-config>
+    <!-- Allow local loopback/LAN Web Share, adb reverse, and HTTP subscription links. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

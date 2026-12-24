@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use flx_core::{ProbeLatency, VecMap};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,7 @@ pub struct EwmaGroupSnapshot {
 #[derive(Debug)]
 pub struct EwmaFailoverGroup {
     config: EwmaConfig,
-    nodes: BTreeMap<String, NodeQuality>,
+    nodes: VecMap<String, NodeQuality>,
     active_node: Option<String>,
     last_switch_at: Option<Instant>,
     switch_count: u64,
@@ -99,7 +99,7 @@ pub struct EwmaFailoverGroup {
 
 impl EwmaFailoverGroup {
     pub fn new(config: EwmaConfig, candidates: impl IntoIterator<Item = String>) -> Self {
-        let mut nodes = BTreeMap::new();
+        let mut nodes = VecMap::new();
         let mut first = None;
         for name in candidates {
             if first.is_none() {
@@ -231,6 +231,22 @@ impl EwmaFailoverGroup {
         None
     }
 
+    /// Feed a strongly typed `ProbeLatency` measurement into the EWMA failover group.
+    /// `Untested` (skipped) nodes are ignored; `ReachableMs(>= 1)` records success;
+    /// `Timeout` / `Unreachable` record failure.
+    pub fn record_probe_latency(
+        &mut self,
+        node: &str,
+        latency: ProbeLatency,
+        now: Instant,
+    ) -> Option<String> {
+        match latency {
+            ProbeLatency::ReachableMs(ms) => self.record_success(node, f64::from(ms.get()), now),
+            ProbeLatency::Timeout | ProbeLatency::Unreachable => self.record_failure(node, now),
+            ProbeLatency::Untested => None,
+        }
+    }
+
     pub fn snapshot(&self) -> EwmaGroupSnapshot {
         EwmaGroupSnapshot {
             active_node: self.active_node.clone(),
@@ -253,7 +269,7 @@ pub async fn probe_tcp_and_record(
     let now = Instant::now();
     match res {
         Ok(Ok(_stream)) => {
-            let ms = started.elapsed().as_secs_f64() * 1000.0;
+            let ms = (started.elapsed().as_secs_f64() * 1000.0).max(1.0);
             group.record_success(node_name, ms, now);
             Some(ms)
         }

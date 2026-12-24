@@ -121,6 +121,8 @@ fn layer2_exhaustive_enum_sweep_en_and_zh_hans() {
         ("listen_addr", "127.0.0.1:41234"),
         ("theme", "dark"),
         ("locale", "zh-Hans"),
+        ("status", "502"),
+        ("group", "demo-group"),
     ]);
 
     for &key in MessageKey::ALL {
@@ -341,5 +343,35 @@ fn layer3_repo_root_26_locale_packs_load_and_rtl_verified() {
             "unresolved placeholder in {tag}: {}",
             msg.localized
         );
+    }
+
+    // Zero external competitor client brand names across ALL locale packs
+    let forbidden_brands = [
+        "clash",
+        "shadowrocket",
+        "surge",
+        "sing-box",
+        "v2ray",
+        "mihomo",
+        "quantumult",
+        "stash",
+        "nekobox",
+        "hiddify",
+    ];
+    for entry in fs::read_dir(&locales_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|s| s.to_str()) != Some("json")
+            || path.file_name().and_then(|s| s.to_str()) == Some("manifest.json")
+        {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap().to_ascii_lowercase();
+        for brand in forbidden_brands {
+            assert!(
+                !text.contains(brand),
+                "forbidden competitor brand '{brand}' leaked in {}",
+                path.display()
+            );
+        }
     }
 }

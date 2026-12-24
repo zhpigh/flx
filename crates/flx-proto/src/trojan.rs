@@ -1,6 +1,7 @@
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream};
@@ -30,7 +31,6 @@ pub fn trojan_password_hash(password: &str) -> String {
 }
 
 /// Real Trojan-over-TLS outbound adapter (`SHA224(pw) + CRLF + CMD + SOCKS5_ADDR + CRLF + payload`).
-#[derive(Debug)]
 pub struct TrojanOutbound {
     name: String,
     server: TargetAddr,
@@ -96,10 +96,19 @@ impl Outbound for TrojanOutbound {
     }
 }
 
+/// Live counters emitted by `TrojanServer` for zero-mock loopback verification.
+#[derive(Debug, Default)]
+pub struct TrojanServerStats {
+    pub auth_ok: AtomicU64,
+    pub auth_failed: AtomicU64,
+    pub streams_opened: AtomicU64,
+}
+
 /// Real local Trojan-over-TLS server for loopback E2E tests.
 #[derive(Debug)]
 pub struct TrojanServer {
     pub listen_addr: SocketAddr,
+    pub stats: Arc<TrojanServerStats>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
 }
@@ -111,13 +120,27 @@ impl TrojanServer {
         cert_der: Vec<u8>,
         key_der: Vec<u8>,
     ) -> Result<Self, OutboundError> {
-        let server_cfg = build_tls_server_config(vec![cert_der], key_der, vec![])?;
+        Self::bind_with_upstream_override(bind_addr, password, cert_der, key_der, vec![], None)
+            .await
+    }
+
+    pub async fn bind_with_upstream_override(
+        bind_addr: SocketAddr,
+        password: &str,
+        cert_der: Vec<u8>,
+        key_der: Vec<u8>,
+        alpn: Vec<Vec<u8>>,
+        upstream_override: Option<SocketAddr>,
+    ) -> Result<Self, OutboundError> {
+        let server_cfg = build_tls_server_config(vec![cert_der], key_der, alpn)?;
         let acceptor = TlsAcceptor::from(Arc::new(server_cfg));
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
         let expected_hash = Arc::new(trojan_password_hash(password));
+        let stats = Arc::new(TrojanServerStats::default());
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
 
+        let stats_loop = Arc::clone(&stats);
         let join = tokio::spawn(async move {
             loop {
                 tokio::select! {
@@ -126,8 +149,9 @@ impl TrojanServer {
                         if let Ok((tcp, _)) = res {
                             let acc = acceptor.clone();
                             let hash = Arc::clone(&expected_hash);
+                            let st = Arc::clone(&stats_loop);
                             tokio::spawn(async move {
-                                let _ = handle_trojan_client(tcp, acc, &hash).await;
+                                let _ = handle_trojan_client(tcp, acc, &hash, upstream_override, &st).await;
                             });
                         } else {
                             break;
@@ -138,6 +162,7 @@ impl TrojanServer {
         });
         Ok(Self {
             listen_addr,
+            stats,
             shutdown_tx: Some(shutdown_tx),
             join,
         })
@@ -155,16 +180,20 @@ async fn handle_trojan_client(
     tcp: TcpStream,
     acceptor: TlsAcceptor,
     expected_hash: &str,
+    upstream_override: Option<SocketAddr>,
+    stats: &TrojanServerStats,
 ) -> std::io::Result<()> {
     let mut tls = acceptor.accept(tcp).await?;
     let mut hash_buf = [0u8; TROJAN_HASH_HEX_LEN];
     tls.read_exact(&mut hash_buf).await?;
     if !constant_time_eq(&hash_buf, expected_hash.as_bytes()) {
+        stats.auth_failed.fetch_add(1, Ordering::Relaxed);
         return Err(Error::new(
             ErrorKind::PermissionDenied,
             "Trojan SHA-224 password hash mismatch",
         ));
     }
+    stats.auth_ok.fetch_add(1, Ordering::Relaxed);
     let mut crlf = [0u8; 2];
     tls.read_exact(&mut crlf).await?;
     if &crlf != b"\r\n" {
@@ -187,10 +216,14 @@ async fn handle_trojan_client(
         ));
     }
 
-    let mut upstream = match target {
-        TargetAddr::Socket(sa) => TcpStream::connect(sa).await?,
-        TargetAddr::Domain(h, p) => TcpStream::connect((h.as_str(), p)).await?,
+    let mut upstream = match upstream_override {
+        Some(sa) => TcpStream::connect(sa).await?,
+        None => match target {
+            TargetAddr::Socket(sa) => TcpStream::connect(sa).await?,
+            TargetAddr::Domain(h, p) => TcpStream::connect((h.as_str(), p)).await?,
+        },
     };
+    stats.streams_opened.fetch_add(1, Ordering::Relaxed);
     let _ = copy_bidirectional(&mut tls, &mut upstream).await;
     Ok(())
 }

@@ -62,6 +62,17 @@ fn cli_offline_status_exit_codes_and_two_layer_envelope() {
     assert!(p_arr.iter().any(|v| v == "hysteria2"));
     assert!(p_arr.iter().any(|v| v == "tuic"));
     assert!(p_arr.iter().any(|v| v == "wireguard"));
+    let p_stat = p_env["facts"]["protocol_status"].as_array().unwrap();
+    assert!(
+        p_stat
+            .iter()
+            .any(|v| v["name"] == "anytls" && v["dialable"] == true)
+    );
+    assert!(
+        p_stat
+            .iter()
+            .any(|v| v["name"] == "masque" && v["dialable"] == false)
+    );
 
     // 5. Daemon MUST fail fast with exit code 2 on non-loopback --mixed-listen
     let non_loopback = Command::new(flxctl_bin())
@@ -120,30 +131,23 @@ async fn mcp_stdio_subprocess_full_9_tool_e2e() {
     }));
     assert_eq!(init["result"]["serverInfo"]["name"], "flxctl-mcp");
 
-    // 2. tools/list must expose all 16 required tools (Wave 1-4 + Wave 5 + Wave 8A)
+    // 2. tools/list must expose all 62 V1 Open Access capabilities (flx-design.html L2363-2465)
     let list =
         send_recv(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }));
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 16);
+    assert_eq!(tools.len(), 62);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    for expected in [
-        "flx_status",
-        "flx_list_nodes",
-        "flx_probe_target",
-        "flx_diagnose",
-        "flx_switch_mode",
-        "flx_select_node",
-        "flx_add_temp_rule",
-        "flx_create_isolated_proxy",
-        "flx_rollback",
-        "flx_heal",
-        "flx_mesh_status",
-        "flx_mesh_peers",
-        "flx_mesh_expose",
-        "flx_intent_connect",
-        "flx_liquid_status",
-        "flx_liquid_route",
-    ] {
+    for expected in concat!(
+        "flx_status,flx_sub_list,flx_nodes_list,flx_diagnose_tcp,flx_diagnose,flx_mode_set,flx_nodes_select,",
+        "flx_rules_temp_add,flx_isolated_proxy_create,flx_rollback,flx_heal,flx_mesh_status,flx_mesh_peers,",
+        "flx_mesh_expose,flx_intent_connect,flx_liquid_status,flx_liquid_route,flx_feedback_preview,",
+        "flx_feedback_submit,flx_feedback_crash_pending,flx_feedback_crash_dismiss,flx_feedback_friction,",
+        "flx_l1_observability,flx_capture_waterfall,flx_capture_rewrite_list,flx_capture_replay,flx_capture_export_har,",
+        "flx_rules_list,flx_rules_test,flx_rules_draft,flx_dns_geo_status,flx_dns_explain_split,flx_dns_stats,",
+        "flx_route_evolve_status,flx_route_evolve_reset,flx_conn_timeline,flx_conn_diagnose"
+    )
+    .split(',')
+    {
         assert!(names.contains(&expected), "missing MCP tool {expected}");
     }
 

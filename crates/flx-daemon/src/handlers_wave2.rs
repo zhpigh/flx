@@ -1,58 +1,93 @@
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use flx_capture::{InterfaceKind, NetworkContext};
-use flx_core::{ChangeOutcome, OutboundProtocol};
+use flx_core::cjson as json;
+use flx_core::{ChangeOutcome, OutboundProtocol, ProbeLatency};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use flx_proto::{probe_tcp_and_record, protocol_capabilities};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::handlers::{err_env, ok_env, parse_actor};
+use crate::handlers::{err_env, parse_actor};
 use crate::handlers_ops::parse_plane_context;
+use crate::handlers_util::ok_connected;
 use crate::runtime::DaemonRuntime;
 
-pub(crate) async fn handle_protocols_list(
+pub(crate) async fn handle_wave2_read(
+    op: u8,
     rt: &DaemonRuntime,
     catalog: &LocaleCatalog,
     locale_pref: &str,
 ) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
-    let caps = protocol_capabilities();
-    ok_env(
-        catalog,
-        locale_pref,
-        "protocols.list",
-        json!({
-            "state_version": st.state_version,
-            "protocols": caps.protocols,
-            "transports": caps.transports,
-            "dns_protocols": caps.dns_protocols,
-            "features": caps.features,
-        }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
-    )
-}
-
-pub(crate) async fn handle_ewma_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
-    let snap = rt.ewma.read().await.snapshot();
-    ok_env(
-        catalog,
-        locale_pref,
-        "ewma.status",
-        json!({
-            "state_version": st.state_version,
-            "active_node": snap.active_node,
-            "switch_count": snap.switch_count,
-            "nodes": snap.nodes,
-        }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
-    )
+    let sv = rt.state_version().await;
+    let (step, facts) = match op {
+        0 => {
+            let caps = protocol_capabilities();
+            (
+                "protocols.list",
+                json!({
+                    "state_version": sv,
+                    "protocols": caps.protocols,
+                    "protocol_status": caps.protocol_status,
+                    "dialable_protocols": caps.dialable_protocols,
+                    "descriptor_only_protocols": caps.descriptor_only_protocols,
+                    "transports": caps.transports,
+                    "dns_protocols": caps.dns_protocols,
+                    "features": caps.features,
+                }),
+            )
+        }
+        1 => {
+            let snap = rt.ewma.read().await.snapshot();
+            (
+                "ewma.status",
+                json!({
+                    "state_version": sv,
+                    "active_node": snap.active_node,
+                    "switch_count": snap.switch_count,
+                    "nodes": snap.nodes,
+                }),
+            )
+        }
+        2 => {
+            let tun_cap = flx_capture::probe_tun_capability();
+            let facts = match rt.mixed_status().await {
+                Some(ms) => json!({
+                    "state_version": sv,
+                    "active": true,
+                    "listen_addr": ms.listen_addr,
+                    "active_connections": ms.active_connections,
+                    "connections": ms.connections,
+                    "last_invalidation": ms.last_invalidation,
+                    "tun_capability": tun_cap,
+                }),
+                None => json!({
+                    "state_version": sv,
+                    "active": false,
+                    "listen_addr": Value::Null,
+                    "active_connections": 0usize,
+                    "connections": Value::Array(Vec::new()),
+                    "tun_capability": tun_cap,
+                }),
+            };
+            ("inbound.status", facts)
+        }
+        3 => {
+            let ks = rt.kill_switch.status();
+            (
+                "killswitch.status",
+                json!({ "state_version": sv, "kill_switch": ks }),
+            )
+        }
+        _ => {
+            let scene = rt.scene.read().await.status();
+            (
+                "scene.status",
+                json!({ "state_version": sv, "scene": scene }),
+            )
+        }
+    };
+    ok_connected(catalog, locale_pref, step, sv, facts)
 }
 
 pub(crate) async fn handle_ewma_probe(
@@ -78,11 +113,12 @@ pub(crate) async fn handle_ewma_probe(
             }
         }
     } else {
-        for node in rt.cp.list_nodes().await {
+        for node in rt.list_nodes().await {
             if !matches!(
                 node.protocol,
                 OutboundProtocol::Direct | OutboundProtocol::Reject
-            ) && !node.server.is_empty()
+            ) && node.protocol.is_dialable()
+                && !node.server.is_empty()
                 && node.port > 0
             {
                 targets.push((node.name, node.server, node.port));
@@ -90,82 +126,57 @@ pub(crate) async fn handle_ewma_probe(
         }
     }
 
+    let mut observed: Vec<(String, ProbeLatency)> = Vec::with_capacity(targets.len());
     let mut guard = rt.ewma.write().await;
     for (name, host, port) in targets {
-        let _ = probe_tcp_and_record(&mut guard, &name, &host, port, probe_timeout).await;
+        let lat = match probe_tcp_and_record(&mut guard, &name, &host, port, probe_timeout).await {
+            Some(ms) => {
+                let ceil = (ms.ceil() as u64).clamp(1, u32::MAX as u64) as u32;
+                ProbeLatency::ReachableMs(NonZeroU32::new(ceil).unwrap_or(NonZeroU32::MIN))
+            }
+            None => ProbeLatency::Unreachable,
+        };
+        observed.push((name, lat));
     }
     let snap = guard.snapshot();
     drop(guard);
 
-    let st = rt.cp.status().await;
-    ok_env(
+    {
+        let mut cache = rt.latency_cache.write().await;
+        let mut status_cache = rt.probe_status_cache.write().await;
+        let mut failed = rt.failed_nodes.write().await;
+        for (name, lat) in observed {
+            match lat {
+                ProbeLatency::ReachableMs(ms) => {
+                    let rtt = u64::from(ms.get());
+                    cache.insert(name.clone(), rtt);
+                    status_cache.insert(name.clone(), ProbeLatency::ReachableMs(ms));
+                    failed.remove(&name);
+                    rt.adaptive_scorer.record_success(&name, rtt);
+                }
+                ProbeLatency::Timeout | ProbeLatency::Unreachable => {
+                    cache.remove(&name);
+                    status_cache.insert(name.clone(), lat);
+                    failed.insert(name.clone());
+                    rt.adaptive_scorer.record_failure(&name);
+                }
+                ProbeLatency::Untested => {}
+            }
+        }
+    }
+
+    let sv = rt.state_version().await;
+    ok_connected(
         catalog,
         locale_pref,
         "ewma.probe",
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "active_node": snap.active_node,
             "switch_count": snap.switch_count,
             "nodes": snap.nodes,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
-    )
-}
-
-pub(crate) async fn handle_inbound_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
-    let tun_cap = flx_capture::probe_tun_capability();
-    let facts = match rt.mixed_status().await {
-        Some(ms) => json!({
-            "state_version": st.state_version,
-            "active": true,
-            "listen_addr": ms.listen_addr,
-            "active_connections": ms.active_connections,
-            "connections": ms.connections,
-            "last_invalidation": ms.last_invalidation,
-            "tun_capability": tun_cap,
-        }),
-        None => json!({
-            "state_version": st.state_version,
-            "active": false,
-            "listen_addr": Value::Null,
-            "active_connections": 0,
-            "connections": [],
-            "tun_capability": tun_cap,
-        }),
-    };
-    ok_env(
-        catalog,
-        locale_pref,
-        "inbound.status",
-        facts,
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
-    )
-}
-
-pub(crate) async fn handle_killswitch_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
-    let ks = rt.kill_switch.status();
-    ok_env(
-        catalog,
-        locale_pref,
-        "killswitch.status",
-        json!({
-            "state_version": st.state_version,
-            "kill_switch": ks,
-        }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }
 
@@ -182,10 +193,7 @@ pub(crate) async fn handle_killswitch_set(
     };
     let armed = p.get("armed").and_then(Value::as_bool);
     let healthy = p.get("tunnel_healthy").and_then(Value::as_bool);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("killswitch update");
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("killswitch update");
 
     match rt
         .cp
@@ -197,30 +205,10 @@ pub(crate) async fn handle_killswitch_set(
             if let Some(h) = healthy {
                 rt.kill_switch.set_tunnel_healthy(h);
             }
-            handle_killswitch_status(rt, catalog, locale_pref).await
+            handle_wave2_read(3, rt, catalog, locale_pref).await
         }
         Err(err) => err_env(catalog, locale_pref, "killswitch.set", err),
     }
-}
-
-pub(crate) async fn handle_scene_status(
-    rt: &DaemonRuntime,
-    catalog: &LocaleCatalog,
-    locale_pref: &str,
-) -> ResponseEnvelope {
-    let st = rt.cp.status().await;
-    let scene = rt.scene.read().await.status();
-    ok_env(
-        catalog,
-        locale_pref,
-        "scene.status",
-        json!({
-            "state_version": st.state_version,
-            "scene": scene,
-        }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
-    )
 }
 
 pub(crate) async fn handle_scene_evaluate(
@@ -229,36 +217,25 @@ pub(crate) async fn handle_scene_evaluate(
     locale_pref: &str,
     p: &Value,
 ) -> ResponseEnvelope {
-    let actor = parse_actor(p);
-    let ctx = match parse_plane_context(p) {
-        Ok(c) => c,
-        Err(err) => return err_env(catalog, locale_pref, "scene.evaluate", err),
+    let reason = crate::handlers_util::param_str(p, "reason").unwrap_or("scene auto-switch");
+    let (actor, ctx) = match crate::handlers_util::parse_trusted_ctx(
+        rt,
+        catalog,
+        locale_pref,
+        p,
+        ("scene.evaluate", reason),
+        "untrusted_external cannot mutate scene state",
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(env) => return env,
     };
-    let ssid = p.get("ssid").and_then(Value::as_str).map(String::from);
-    let iface = p
-        .get("interface")
-        .and_then(Value::as_str)
+    let ssid = crate::handlers_util::param_str(p, "ssid").map(String::from);
+    let iface = crate::handlers_util::param_str(p, "interface")
         .map(InterfaceKind::parse)
         .unwrap_or(InterfaceKind::Wifi);
     let apply = p.get("apply").and_then(Value::as_bool).unwrap_or(true);
-    let reason = p
-        .get("reason")
-        .and_then(Value::as_str)
-        .unwrap_or("scene auto-switch");
-
-    if ctx.trust.is_untrusted() {
-        let err = rt
-            .cp
-            .reject_untrusted_action(
-                &actor,
-                "scene.evaluate",
-                reason,
-                "untrusted_external cannot mutate scene state",
-                &ctx,
-            )
-            .await;
-        return err_env(catalog, locale_pref, "scene.evaluate", err);
-    }
 
     let ctx_net = NetworkContext {
         ssid,
@@ -312,19 +289,18 @@ pub(crate) async fn handle_scene_evaluate(
         *rt.scene.write().await = preview_scene;
     }
 
-    let st = rt.cp.status().await;
+    let sv = rt.state_version().await;
     let scene = rt.scene.read().await.status();
-    ok_env(
+    ok_connected(
         catalog,
         locale_pref,
         "scene.evaluate",
+        sv,
         json!({
-            "state_version": st.state_version,
+            "state_version": sv,
             "committed": true,
             "transition": transition,
             "scene": scene,
         }),
-        MessageKey::StatusConnected,
-        params(&[("version", &st.state_version.to_string())]),
     )
 }

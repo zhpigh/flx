@@ -2,6 +2,7 @@
 
 import Foundation
 
+#if !FLX_LEAN_RELEASE
 /// Active sub-view inside the Mesh inspector tab.
 public enum MeshSubTab: String, CaseIterable, Identifiable, Sendable {
     case liquid
@@ -9,9 +10,10 @@ public enum MeshSubTab: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 }
+#endif
 
 /// Sovereignty policy governing whether this device shares verified internet egress (`ShareEgressPolicy`).
-public enum ShareEgressPolicy: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+public enum ShareEgressPolicy: String, CaseIterable, Identifiable, Equatable, Sendable {
     case auto
     case always
     case off
@@ -25,7 +27,7 @@ public enum ShareEgressPolicy: String, Codable, CaseIterable, Identifiable, Equa
 
 /// Strict End-State Truth for Liquid Mesh egress paths (`EgressTruth`).
 /// Green indicator is permitted ONLY when `self == .verified`.
-public enum EgressTruth: String, Codable, Equatable, Sendable {
+public enum EgressTruth: String, Equatable, Sendable {
     case verified
     case degraded
     case unreachable
@@ -40,7 +42,7 @@ public enum EgressTruth: String, Codable, Equatable, Sendable {
 }
 
 /// Selected route family emitted by `LiquidMeshEngine` (`LiquidRouteKind`).
-public enum LiquidRouteKind: String, Codable, Equatable, Sendable {
+public enum LiquidRouteKind: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case localDirect = "local_direct"
     case peerSingleHopEgress = "peer_single_hop_egress"
     case peerMultiHopCascade = "peer_multi_hop_cascade"
@@ -48,23 +50,20 @@ public enum LiquidRouteKind: String, Codable, Equatable, Sendable {
     case pinnedBypass = "pinned_bypass"
     case unreachable = "unreachable"
 
+    public static func parse(_ raw: String) -> LiquidRouteKind {
+        switch raw {
+        case "local_direct", "direct_local": return .localDirect
+        case "peer_single_hop_egress", "peer_single_hop": return .peerSingleHopEgress
+        case "peer_multi_hop_cascade": return .peerMultiHopCascade
+        case "upstream_proxy": return .upstreamProxy
+        case "pinned_bypass": return .pinnedBypass
+        default: return .unreachable
+        }
+    }
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
-        switch raw {
-        case "local_direct", "direct_local":
-            self = .localDirect
-        case "peer_single_hop_egress", "peer_single_hop":
-            self = .peerSingleHopEgress
-        case "peer_multi_hop_cascade":
-            self = .peerMultiHopCascade
-        case "upstream_proxy":
-            self = .upstreamProxy
-        case "pinned_bypass":
-            self = .pinnedBypass
-        default:
-            self = .unreachable
-        }
+        self = Self.parse(try container.decode(String.self))
     }
 
     public var copyKey: String {
@@ -73,7 +72,7 @@ public enum LiquidRouteKind: String, Codable, Equatable, Sendable {
 }
 
 /// Physical/overlay bearer medium on a Liquid Mesh hop (`LiquidMedium`).
-public enum LiquidMedium: String, Codable, Equatable, Sendable {
+public enum LiquidMedium: String, FlxDecodeOnlyModel, Equatable, Sendable {
     case lanDirect = "lan_direct"
     case ipv6Direct = "ipv6_direct"
     case p2pUdp = "p2p_udp"
@@ -94,7 +93,7 @@ public enum LiquidMedium: String, Codable, Equatable, Sendable {
 }
 
 /// Canonical QoS traffic classes matching `contracts/rpc-contract-vectors.json`.
-public enum QosClass: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+public enum QosClass: String, CaseIterable, Identifiable, Equatable, Sendable {
     case controlTunnel = "control_tunnel"
     case objectStream = "object_stream"
     case realtimeAv = "realtime_av"
@@ -137,24 +136,22 @@ public enum QosClass: String, Codable, CaseIterable, Identifiable, Equatable, Se
         }
     }
 
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
+    public static func parse(_ raw: String) -> QosClass {
         switch raw {
-        case "signaling", "Signaling": self = .signaling
-        case "realtime_av", "RealtimeAv": self = .realtimeAv
-        case "spatial_sensor", "SpatialSensor": self = .spatialSensor
-        case "control_tunnel", "ControlTunnel": self = .controlTunnel
-        case "database_long_lived", "DatabaseLongLived": self = .databaseLongLived
-        case "object_stream", "ObjectStream": self = .objectStream
-        case "bulk", "Bulk": self = .bulk
-        default: self = .controlTunnel
+        case "signaling", "Signaling": return .signaling
+        case "realtime_av", "RealtimeAv": return .realtimeAv
+        case "spatial_sensor", "SpatialSensor": return .spatialSensor
+        case "control_tunnel", "ControlTunnel": return .controlTunnel
+        case "database_long_lived", "DatabaseLongLived": return .databaseLongLived
+        case "object_stream", "ObjectStream": return .objectStream
+        case "bulk", "Bulk": return .bulk
+        default: return .controlTunnel
         }
     }
 }
 
 /// Snapshot returned in `facts.liquid` by `liquid.status` and `liquid.policy`.
-public struct LiquidStatusSnapshot: Codable, Equatable, Sendable {
+public struct LiquidStatusSnapshot: FlxJsonDecodable, FlxTestEquatable {
     public let localNodeId: String
     public let shareEgress: ShareEgressPolicy
     public let pairedNodesCount: Int
@@ -166,17 +163,14 @@ public struct LiquidStatusSnapshot: Codable, Equatable, Sendable {
     public let routeSwitches: UInt64
     public let endStateTruth: EgressTruth
 
-    enum CodingKeys: String, CodingKey {
-        case localNodeId = "local_node_id"
-        case shareEgress = "share_egress"
-        case pairedNodesCount = "paired_nodes_count"
-        case verifiedEgressCount = "verified_egress_count"
-        case activeEdgesCount = "active_edges_count"
-        case activeRouteCacheCount = "active_route_cache_count"
-        case activePinsCount = "active_pins_count"
-        case hysteresisHolds = "hysteresis_holds"
-        case routeSwitches = "route_switches"
-        case endStateTruth = "end_state_truth"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        localNodeId = d.reqStr("local_node_id"); shareEgress = d.reqEnum("share_egress", ShareEgressPolicy.self, .off)
+        pairedNodesCount = d.reqInt("paired_nodes_count"); verifiedEgressCount = d.reqInt("verified_egress_count")
+        activeEdgesCount = d.reqInt("active_edges_count"); activeRouteCacheCount = d.reqInt("active_route_cache_count")
+        activePinsCount = d.reqInt("active_pins_count"); hysteresisHolds = d.reqU64("hysteresis_holds")
+        routeSwitches = d.reqU64("route_switches"); endStateTruth = d.reqEnum("end_state_truth", EgressTruth.self, .unreachable)
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -205,7 +199,7 @@ public struct LiquidStatusSnapshot: Codable, Equatable, Sendable {
 }
 
 /// Evaluated candidate path included for explainability in `LiquidRouteDecision`.
-public struct LiquidAlternative: Codable, Equatable, Sendable {
+public struct LiquidAlternative: FlxJsonDecodable, FlxTestEquatable {
     public let kind: LiquidRouteKind
     public let hops: [String]
     public let score: UInt64
@@ -214,14 +208,13 @@ public struct LiquidAlternative: Codable, Equatable, Sendable {
     public let estimatedThroughputKbps: UInt32
     public let rejectedReason: String?
 
-    enum CodingKeys: String, CodingKey {
-        case kind
-        case hops
-        case score
-        case estimatedRttMs = "estimated_rtt_ms"
-        case estimatedJitterMs = "estimated_jitter_ms"
-        case estimatedThroughputKbps = "estimated_throughput_kbps"
-        case rejectedReason = "rejected_reason"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        kind = LiquidRouteKind.parse(d.reqStr("kind")); hops = d.reqArr("hops")
+        score = d.reqU64("score"); estimatedRttMs = d.reqU32("estimated_rtt_ms")
+        estimatedJitterMs = d.reqU32("estimated_jitter_ms"); estimatedThroughputKbps = d.reqU32("estimated_throughput_kbps")
+        rejectedReason = d.optStr("rejected_reason")
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -244,7 +237,7 @@ public struct LiquidAlternative: Codable, Equatable, Sendable {
 }
 
 /// Explainable per-destination decision returned in `facts.decision` by `liquid.route`.
-public struct LiquidRouteDecision: Codable, Equatable, Sendable {
+public struct LiquidRouteDecision: FlxJsonDecodable, FlxTestEquatable {
     public let target: String
     public let qosClass: QosClass
     public let selectedKind: LiquidRouteKind
@@ -256,17 +249,14 @@ public struct LiquidRouteDecision: Codable, Equatable, Sendable {
     public let reasonCode: String
     public let alternativesConsidered: [LiquidAlternative]
 
-    enum CodingKeys: String, CodingKey {
-        case target
-        case qosClass = "qos_class"
-        case selectedKind = "selected_kind"
-        case hops
-        case estimatedRttMs = "estimated_rtt_ms"
-        case estimatedJitterMs = "estimated_jitter_ms"
-        case estimatedThroughputKbps = "estimated_throughput_kbps"
-        case endStateTruth = "end_state_truth"
-        case reasonCode = "reason_code"
-        case alternativesConsidered = "alternatives_considered"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        target = d.reqStr("target"); qosClass = QosClass.parse(d.reqStr("qos_class"))
+        selectedKind = LiquidRouteKind.parse(d.reqStr("selected_kind")); hops = d.reqArr("hops")
+        estimatedRttMs = d.reqU32("estimated_rtt_ms"); estimatedJitterMs = d.reqU32("estimated_jitter_ms")
+        estimatedThroughputKbps = d.reqU32("estimated_throughput_kbps"); endStateTruth = d.reqEnum("end_state_truth", EgressTruth.self, .unreachable)
+        reasonCode = d.reqStr("reason_code"); alternativesConsidered = d.reqList("alternatives_considered", LiquidAlternative.self)
+        guard d.ok else { return nil }
     }
 
     public init(
@@ -294,95 +284,76 @@ public struct LiquidRouteDecision: Codable, Equatable, Sendable {
     }
 }
 
-/// Ephemeral one-time pairing session returned by `pair.create`.
-/// L-014 Security Invariant: `uri` is held transiently in memory for QR rendering and
-/// one-click copy ONLY; CustomDebugStringConvertible redacts `uri` so logs never leak it.
-public struct PairCreateResult: Codable, Equatable, Sendable, CustomDebugStringConvertible {
-    public let stateVersion: UInt64
-    public let uri: String
-    public let relayUrl: String
-    public let pubkeyHex: String
-    public let pubkeyFingerprint: String
-    public let tokenFingerprintSha256: String
-    public let routingTag: String
-    public let expiresAt: UInt64
-    public let ttlSecs: UInt64
-    public let zeroAuditPlaintext: Bool
-    public let authDomainSeparated: Bool
+/// Permanent or timed pairing credential returned by `pair.create` / `pair.regenerate`.
+/// L-014 Security Invariant: plaintext URI stays in memory ONLY; `debugDescription` redacts it.
+public struct PairCreateResult: FlxJsonDecodable, FlxTestEquatable, CustomDebugStringConvertible {
+    public let stateVersion: UInt64; public let uri: String
+    public let pairLink, qrPayload, shortCode: String?
+    public let relayUrl, pubkeyHex, pubkeyFingerprint, tokenFingerprintSha256, routingTag: String
+    public let pairEpoch: UInt64?; public let neverExpires: Bool?
+    public let expiresAt, ttlSecs: UInt64
+    public let zeroAuditPlaintext, authDomainSeparated: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case uri
-        case relayUrl = "relay_url"
-        case pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint"
-        case tokenFingerprintSha256 = "token_fingerprint_sha256"
-        case routingTag = "routing_tag"
-        case expiresAt = "expires_at"
-        case ttlSecs = "ttl_secs"
-        case zeroAuditPlaintext = "zero_audit_plaintext"
-        case authDomainSeparated = "auth_domain_separated"
+    public init?(json: JSONValue) {
+        guard var d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.u64("state_version"); uri = d.reqStr("uri")
+        pairLink = d.optStr("pair_link"); qrPayload = d.optStr("qr_payload")
+        shortCode = d.optStr("short_code"); relayUrl = d.str("relay_url")
+        pubkeyHex = d.str("pubkey_hex"); pubkeyFingerprint = d.str("pubkey_fingerprint")
+        tokenFingerprintSha256 = d.str("token_fingerprint_sha256"); routingTag = d.str("routing_tag")
+        pairEpoch = d.optU64("pair_epoch"); neverExpires = d.optBool("never_expires")
+        expiresAt = d.u64("expires_at"); ttlSecs = d.u64("ttl_secs")
+        zeroAuditPlaintext = d.flag("zero_audit_plaintext", true)
+        authDomainSeparated = d.flag("auth_domain_separated", true)
+        guard d.ok else { return nil }
     }
 
-    public var shortTokenFingerprint: String {
-        let prefix = String(tokenFingerprintSha256.prefix(16))
-        return "fp:\(prefix)"
+    public var effectivePairLink: String {
+        if let link = pairLink, !link.isEmpty { return link }
+        return uri
     }
-
+    public var effectiveQrPayload: String {
+        if let payload = qrPayload, !payload.isEmpty { return payload }
+        return uri
+    }
+    public var isPermanent: Bool { neverExpires == true || (expiresAt == 0 && ttlSecs == 0) }
+    public var shortTokenFingerprint: String { "fp:\(tokenFingerprintSha256.prefix(16))" }
     public var debugDescription: String {
         "PairCreateResult(relayUrl: \(relayUrl), tokenFingerprint: \(shortTokenFingerprint), expiresAt: \(expiresAt), uri: <redacted>)"
     }
 
     public init(
-        stateVersion: UInt64,
-        uri: String,
-        relayUrl: String,
-        pubkeyHex: String,
-        pubkeyFingerprint: String,
-        tokenFingerprintSha256: String,
-        routingTag: String,
-        expiresAt: UInt64,
-        ttlSecs: UInt64,
-        zeroAuditPlaintext: Bool = true,
-        authDomainSeparated: Bool = true
+        stateVersion: UInt64, uri: String, relayUrl: String, pubkeyHex: String, pubkeyFingerprint: String,
+        tokenFingerprintSha256: String, routingTag: String, expiresAt: UInt64, ttlSecs: UInt64,
+        zeroAuditPlaintext: Bool = true, authDomainSeparated: Bool = true,
+        pairLink: String? = nil, qrPayload: String? = nil, shortCode: String? = nil,
+        pairEpoch: UInt64? = nil, neverExpires: Bool? = nil
     ) {
-        self.stateVersion = stateVersion
-        self.uri = uri
-        self.relayUrl = relayUrl
-        self.pubkeyHex = pubkeyHex
-        self.pubkeyFingerprint = pubkeyFingerprint
-        self.tokenFingerprintSha256 = tokenFingerprintSha256
-        self.routingTag = routingTag
-        self.expiresAt = expiresAt
-        self.ttlSecs = ttlSecs
-        self.zeroAuditPlaintext = zeroAuditPlaintext
-        self.authDomainSeparated = authDomainSeparated
+        self.stateVersion = stateVersion; self.uri = uri; self.pairLink = pairLink; self.qrPayload = qrPayload
+        self.shortCode = shortCode; self.relayUrl = relayUrl; self.pubkeyHex = pubkeyHex
+        self.pubkeyFingerprint = pubkeyFingerprint; self.tokenFingerprintSha256 = tokenFingerprintSha256
+        self.routingTag = routingTag; self.pairEpoch = pairEpoch; self.neverExpires = neverExpires
+        self.expiresAt = expiresAt; self.ttlSecs = ttlSecs
+        self.zeroAuditPlaintext = zeroAuditPlaintext; self.authDomainSeparated = authDomainSeparated
     }
 }
 
-/// Domain-separated pairing metadata returned by `pair.inspect`.
-public struct PairInspectResult: Codable, Equatable, Sendable {
-    public let stateVersion: UInt64
-    public let valid: Bool
-    public let relayUrl: String
-    public let pubkeyHex: String
-    public let pubkeyFingerprint: String
-    public let tokenFingerprintSha256: String
-    public let routingTag: String
-    public let expiresAt: UInt64
-    public let expiresInSecs: UInt64
-    public let authDomainSeparated: Bool
+/// Domain-separated pairing metadata returned by `pair.inspect` (permanent URI + `FLX-XXXX-XXXX` short code).
+public struct PairInspectResult: FlxJsonDecodable, FlxTestEquatable {
+    public let stateVersion: UInt64; public let valid: Bool
+    public let codeKind: String?; public let shortCode: String?; public let neverExpires: Bool?
+    public let relayUrl: String; public let pubkeyHex: String; public let pubkeyFingerprint: String
+    public let tokenFingerprintSha256: String; public let routingTag: String
+    public let expiresAt: UInt64; public let expiresInSecs: UInt64; public let authDomainSeparated: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case stateVersion = "state_version"
-        case valid
-        case relayUrl = "relay_url"
-        case pubkeyHex = "pubkey_hex"
-        case pubkeyFingerprint = "pubkey_fingerprint"
-        case tokenFingerprintSha256 = "token_fingerprint_sha256"
-        case routingTag = "routing_tag"
-        case expiresAt = "expires_at"
-        case expiresInSecs = "expires_in_secs"
-        case authDomainSeparated = "auth_domain_separated"
+    public init?(json: JSONValue) {
+        guard let d = FlxJsonBox(json) else { return nil }
+        stateVersion = d.u64("state_version"); valid = d.flag("valid")
+        codeKind = d.optStr("code_kind"); shortCode = d.optStr("short_code")
+        neverExpires = d.optBool("never_expires"); relayUrl = d.str("relay_url")
+        pubkeyHex = d.str("pubkey_hex"); pubkeyFingerprint = d.str("pubkey_fingerprint")
+        tokenFingerprintSha256 = d.str("token_fingerprint_sha256"); routingTag = d.str("routing_tag")
+        expiresAt = d.u64("expires_at"); expiresInSecs = d.u64("expires_in_secs")
+        authDomainSeparated = d.flag("auth_domain_separated", true)
     }
 }

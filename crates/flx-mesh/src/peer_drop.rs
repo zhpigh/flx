@@ -74,7 +74,7 @@ pub async fn peer_drop_send<W: AsyncWrite + Unpin>(
         expected_sha256: whole_sha.clone(),
         salt,
     };
-    let hdr_bytes = serde_json::to_vec(&header)
+    let hdr_bytes = flx_core::to_compact_json_vec(&header)
         .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
     if hdr_bytes.len() > 4096 {
         return Err(Error::new(
@@ -162,7 +162,7 @@ pub async fn peer_drop_recv<R: AsyncRead + Unpin>(
     }
     let mut hdr_bytes = vec![0u8; hdr_len];
     io.read_exact(&mut hdr_bytes).await?;
-    let header: PeerDropHeader = serde_json::from_slice(&hdr_bytes)
+    let header: PeerDropHeader = flx_core::parse_json_utf8(&hdr_bytes)
         .map_err(|_| Error::new(ErrorKind::InvalidData, "malformed PeerDrop header"))?;
     if header.total_bytes > MAX_PEERDROP_FILE_BYTES {
         return Err(Error::new(

@@ -39,8 +39,8 @@ impl AeadCipher {
 
     pub fn parse_ss(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
-            "aes-128-gcm" | "2022-blake3-aes-128-gcm" => Some(Self::Aes128Gcm),
-            "aes-256-gcm" | "2022-blake3-aes-256-gcm" => Some(Self::Aes256Gcm),
+            "aes-128-gcm" => Some(Self::Aes128Gcm),
+            "aes-256-gcm" => Some(Self::Aes256Gcm),
             "chacha20-ietf-poly1305" | "chacha20-poly1305" => Some(Self::ChaCha20Poly1305),
             _ => None,
         }
@@ -75,14 +75,20 @@ impl AeadCipher {
 }
 
 /// Increment a 96-bit little-endian AEAD nonce counter.
-pub fn increment_nonce_le(nonce: &mut [u8; 12]) {
+/// Fails closed with `InvalidData` on 96-bit overflow rather than wrapping back to zero (P1-2).
+pub fn increment_nonce_le(nonce: &mut [u8; 12]) -> Result<(), Error> {
     for b in nonce.iter_mut() {
         let (next, overflow) = b.overflowing_add(1);
         *b = next;
         if !overflow {
-            break;
+            return Ok(());
         }
     }
+    *nonce = [0xFF; 12];
+    Err(Error::new(
+        ErrorKind::InvalidData,
+        "AEAD 96-bit nonce counter exhausted (refusing wraparound)",
+    ))
 }
 
 /// Legacy OpenSSL `EVP_BytesToKey` (MD5) password-to-key derivation for Shadowsocks AEAD.

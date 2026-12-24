@@ -301,9 +301,9 @@ impl CompactGeoBuilder {
     }
 
     pub fn build(mut self) -> CompactGeoDb {
-        self.v4_ranges.sort_by_key(|r| (r.start, r.end));
-        self.v6_ranges.sort_by_key(|r| (r.start, r.end));
-        self.domain_entries.sort();
+        flx_core::compact_sort_by_key(&mut self.v4_ranges, |r| (r.start, r.end));
+        flx_core::compact_sort_by_key(&mut self.v6_ranges, |r| (r.start, r.end));
+        flx_core::compact_sort(&mut self.domain_entries);
         self.domain_entries.dedup();
         let mut domain_trie = TrieNode::default();
         for (dom, tag_id) in &self.domain_entries {

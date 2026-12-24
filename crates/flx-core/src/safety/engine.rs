@@ -1,18 +1,22 @@
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock as StdRwLock};
 use std::time::{Duration, Instant};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params};
 use tokio::sync::{RwLock, watch};
 
-use crate::config::{EffectiveTheme, OutboundNode, Profile, RoutingMode, ThemeMode};
+use crate::config::{
+    EffectiveTheme, OutboundNode, Profile, RoutingMode, ThemeMode, is_reserved_outbound_name,
+};
 use crate::dns::FakeIpPool;
 use crate::isolated_proxy::IsolatedProxyManager;
-use crate::routing::{RouteRule, RoutingEngine};
+use crate::outbound::{DialerRegistry, Outbound};
+use crate::routing::{GeoPackSnapshot, RouteRule, RoutingEngine};
 use crate::safety::state::{
-    ControlPlaneState, bump_version, persist_if_configured, prune_expired_leases, record_audit,
-    unix_now_ms,
+    ControlPlaneState, build_routing_engine, bump_version, persist_profile_candidate,
+    prune_expired_leases, record_audit, unix_now_ms,
 };
 use crate::safety::{
     Actor, AntiSelfLockoutPins, GuardrailError, PendingTransaction, Snapshot, StatusView,
@@ -52,6 +56,7 @@ pub enum ChangeOutcome {
 pub struct ControlPlane {
     pub(crate) inner: Arc<RwLock<ControlPlaneState>>,
     pub(crate) proxies: IsolatedProxyManager,
+    dialer_registry: Arc<StdRwLock<Arc<DialerRegistry>>>,
 }
 
 impl Default for ControlPlane {
@@ -76,7 +81,10 @@ impl ControlPlane {
             next_seq: 1,
             profile,
             profile_path: None,
+            rules_path: None,
             system_appearance: EffectiveTheme::Light,
+            user_rules: Vec::new(),
+            node_policies: BTreeMap::new(),
             base_rules: Vec::new(),
             overlay_leases: Vec::new(),
             snapshots: vec![initial_snap],
@@ -85,6 +93,7 @@ impl ControlPlane {
             pending_cancel: None,
             pins: AntiSelfLockoutPins::default(),
             fake_ip_pool: FakeIpPool::default(),
+            geo_pack: Arc::new(GeoPackSnapshot::builtin()),
             catalog: LocaleCatalog::new(),
             confirm_window,
             version_tx,
@@ -92,7 +101,38 @@ impl ControlPlane {
         Self {
             inner: Arc::new(RwLock::new(state)),
             proxies: IsolatedProxyManager::new(),
+            dialer_registry: Arc::new(StdRwLock::new(Arc::new(
+                DialerRegistry::with_core_defaults(),
+            ))),
         }
+    }
+
+    /// Inject the full protocol `DialerRegistry` (e.g. `flx_proto::global_dialer_registry_arc()`)
+    /// so `diagnose`, `isolated_proxy`, and default-outbound checks use real protocol dialers.
+    pub fn set_dialer_registry(&self, registry: Arc<DialerRegistry>) {
+        if let Ok(mut guard) = self.dialer_registry.write() {
+            *guard = registry;
+        }
+    }
+
+    pub fn set_isolated_proxy_conn_hook(
+        &self,
+        hook: Arc<dyn crate::isolated_proxy::hook::ProxyConnHook>,
+    ) {
+        self.proxies.set_conn_hook(hook);
+    }
+
+    /// Return the active `DialerRegistry` bound to this `ControlPlane`.
+    pub fn dialer_registry(&self) -> Arc<DialerRegistry> {
+        self.dialer_registry
+            .read()
+            .map(|g| Arc::clone(&g))
+            .unwrap_or_else(|_| Arc::new(DialerRegistry::with_core_defaults()))
+    }
+
+    /// Build an executable `Outbound` for `node` using this control plane's `DialerRegistry`.
+    pub fn build_outbound_for_node(&self, node: &OutboundNode) -> Arc<dyn Outbound> {
+        self.dialer_registry().build_outbound(node)
     }
 
     pub async fn set_profile_path(&self, path: PathBuf) {
@@ -101,6 +141,16 @@ impl ControlPlane {
 
     pub async fn set_system_appearance(&self, appearance: EffectiveTheme) {
         self.inner.write().await.system_appearance = appearance;
+    }
+
+    /// Hot-swap the active GeoIP/GeoSite snapshot used by `build_routing_engine`.
+    pub async fn set_geo_pack(&self, snap: Arc<GeoPackSnapshot>) {
+        self.inner.write().await.geo_pack = snap;
+    }
+
+    /// Lightweight read-only snapshot of the monotonic `state_version` counter (zero clones).
+    pub async fn state_version(&self) -> u64 {
+        self.inner.read().await.state_version
     }
 
     pub async fn status(&self) -> StatusView {
@@ -143,17 +193,24 @@ impl ControlPlane {
     ) -> (u64, usize) {
         let started = Instant::now();
         let mut st = self.inner.write().await;
+        let mut next_profile = st.profile.clone();
         let mut added = 0usize;
         for node in nodes {
-            if let Some(existing) = st.profile.nodes.iter_mut().find(|n| n.name == node.name) {
+            if is_reserved_outbound_name(&node.name) {
+                continue;
+            }
+            if let Some(existing) = next_profile.nodes.iter_mut().find(|n| n.name == node.name) {
                 *existing = node;
             } else {
-                st.profile.nodes.push(node);
+                next_profile.nodes.push(node);
             }
             added += 1;
         }
+        if persist_profile_candidate(&st, &next_profile).is_err() {
+            return (st.state_version, 0);
+        }
+        st.profile = next_profile;
         bump_version(&mut st);
-        persist_if_configured(&st);
         let count_s = added.to_string();
         record_audit(
             &mut st,
@@ -186,19 +243,20 @@ impl ControlPlane {
             st.profile.locale
         );
 
+        let mut next_profile = st.profile.clone();
         if let Some(t_raw) = theme {
             let parsed =
                 ThemeMode::parse(t_raw).map_err(|_| GuardrailError::invalid_theme(t_raw))?;
-            st.profile.set_theme(parsed);
+            next_profile.set_theme(parsed);
         }
         if let Some(l_raw) = locale {
-            st.profile
+            next_profile
                 .set_locale(l_raw)
                 .map_err(|_| GuardrailError::invalid_locale(l_raw))?;
         }
-
+        persist_profile_candidate(&st, &next_profile)?;
+        st.profile = next_profile;
         bump_version(&mut st);
-        persist_if_configured(&st);
         let after = format!(
             "theme={},locale={}",
             st.profile.theme.as_str(),
@@ -252,11 +310,13 @@ impl ControlPlane {
             return Err(GuardrailError::pinned("kill_switch"));
         }
 
+        let mut next_profile = st.profile.clone();
         if let Some(a) = armed {
-            st.profile.kill_switch = a;
+            next_profile.kill_switch = a;
         }
+        persist_profile_candidate(&st, &next_profile)?;
+        st.profile = next_profile;
         let ver = bump_version(&mut st);
-        persist_if_configured(&st);
         let after = match tunnel_healthy {
             Some(h) => format!("armed={},tunnel_healthy={h}", st.profile.kill_switch),
             None => format!("armed={}", st.profile.kill_switch),
@@ -300,25 +360,11 @@ impl ControlPlane {
             .map(String::from)
     }
 
-    /// Build a live `RoutingSnapshot` combining AI overlay leases, permanent rules, and profile.
+    /// Build a live `RoutingSnapshot` combining AI overlay leases, per-node policies, permanent rules, and profile.
     pub async fn routing_snapshot(&self) -> RoutingSnapshot {
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);
-        let mut ai_overlay = Vec::new();
-        let mut base_rules = Vec::new();
-        for lease in &st.overlay_leases {
-            if lease.actor_id.starts_with("ai:") {
-                ai_overlay.push(lease.rule.clone());
-            } else {
-                base_rules.push(lease.rule.clone());
-            }
-        }
-        base_rules.extend(st.base_rules.clone());
-        let engine = RoutingEngine::compile_with_overlay(
-            &ai_overlay,
-            &base_rules,
-            &st.profile.selected_outbound,
-        );
+        let engine = build_routing_engine(&st);
         RoutingSnapshot {
             state_version: st.state_version,
             mode: st.profile.mode,

@@ -19,7 +19,7 @@ export RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}"
 #  11. Live release-cli flxctl relay --listen 127.0.0.1:0 -> flxctl pair create/inspect -> SIGTERM graceful shutdown (0 leftover processes)
 
 echo "=== [Wave 8A Live E2E] Building release-cli flxctl ==="
-cargo build --profile release-cli -p flx-cli --bin flxctl
+RUSTFLAGS="$(bash scripts/release-cli-flags.sh)" cargo build --profile release-cli -p flx-cli --bin flxctl
 
 BIN="target/release-cli/flxctl"
 if [[ ! -x "$BIN" ]]; then
@@ -138,6 +138,11 @@ def uds_rpc(sock_path: Path, token: str, method: str, params: dict) -> dict:
     return resp["result"]
 
 
+def require(cond: bool, msg: str = "assertion failed") -> None:
+    if not cond:
+        raise SystemExit(f"FAIL: {msg}")
+
+
 def http_connect_echo(proxy_host: str, proxy_port: int, target_port: int, payload: bytes):
     with socket.create_connection((proxy_host, proxy_port), timeout=5.0) as s:
         s.settimeout(5.0)
@@ -150,18 +155,18 @@ def http_connect_echo(proxy_host: str, proxy_port: int, target_port: int, payloa
         while b"\r\n\r\n" not in hdr:
             chunk = s.recv(1024)
             if not chunk:
-                raise AssertionError("EOF during HTTP CONNECT response")
+                raise SystemExit("FAIL: EOF during HTTP CONNECT response")
             hdr += chunk
         status_line = hdr.split(b"\r\n", 1)[0].decode("ascii", errors="replace")
-        assert " 200" in status_line, f"HTTP CONNECT failed: {status_line}"
+        require(" 200" in status_line, f"HTTP CONNECT failed: {status_line}")
         s.sendall(payload)
         got = b""
         while len(got) < len(payload):
             chunk = s.recv(len(payload) - len(got))
             if not chunk:
-                raise AssertionError("EOF during HTTP CONNECT echo")
+                raise SystemExit("FAIL: EOF during HTTP CONNECT echo")
             got += chunk
-        assert got == payload, f"HTTP CONNECT echo mismatch: {got!r} != {payload!r}"
+        require(got == payload, f"HTTP CONNECT echo mismatch: {got!r} != {payload!r}")
 
 
 def socks5_echo(proxy_host: str, proxy_port: int, target_port: int, payload: bytes):
@@ -169,24 +174,24 @@ def socks5_echo(proxy_host: str, proxy_port: int, target_port: int, payload: byt
         s.settimeout(5.0)
         s.sendall(b"\x05\x01\x00")
         auth = s.recv(2)
-        assert auth == b"\x05\x00", f"SOCKS5 greeting failed: {auth!r}"
+        require(auth == b"\x05\x00", f"SOCKS5 greeting failed: {auth!r}")
         req = b"\x05\x01\x00\x01" + socket.inet_aton("127.0.0.1") + struct.pack("!H", target_port)
         s.sendall(req)
         rep = b""
         while len(rep) < 10:
             chunk = s.recv(10 - len(rep))
             if not chunk:
-                raise AssertionError("EOF during SOCKS5 reply")
+                raise SystemExit("FAIL: EOF during SOCKS5 reply")
             rep += chunk
-        assert rep[0] == 0x05 and rep[1] == 0x00, f"SOCKS5 CONNECT failed: {rep!r}"
+        require(rep[0] == 0x05 and rep[1] == 0x00, f"SOCKS5 CONNECT failed: {rep!r}")
         s.sendall(payload)
         got = b""
         while len(got) < len(payload):
             chunk = s.recv(len(payload) - len(got))
             if not chunk:
-                raise AssertionError("EOF during SOCKS5 echo")
+                raise SystemExit("FAIL: EOF during SOCKS5 echo")
             got += chunk
-        assert got == payload, f"SOCKS5 echo mismatch: {got!r} != {payload!r}"
+        require(got == payload, f"SOCKS5 echo mismatch: {got!r} != {payload!r}")
 
 
 def parse_host_port(addr: str) -> tuple[str, int]:
@@ -237,23 +242,23 @@ try:
                 err = daemon.stderr.read().decode("utf-8", errors="replace")
                 raise RuntimeError(f"daemon exited prematurely: {err}")
             time.sleep(0.05)
-        assert sock_path.exists() and tok_path.exists(), "daemon socket/token did not appear"
+        require(sock_path.exists() and tok_path.exists(), "daemon socket/token did not appear")
         token = tok_path.read_text(encoding="utf-8").strip()
 
         # --- Check 1: status --json & read-only sysproxy status ---
         st = run_cli(sock_path, tok_path, ["status"])
-        assert st["ok"] is True and st["code"] == "OK"
-        assert "active_locale" in st and "message_key" in st and "message" in st
+        require(st["ok"] is True and st["code"] == "OK", f"status failed: {st}")
+        require("active_locale" in st and "message_key" in st and "message" in st, "status missing envelope keys")
         v0 = st["facts"]["state_version"]
-        assert isinstance(v0, int)
-        assert len(st["facts"]["available_themes"]) == 6
-        assert st["facts"]["supported_locales_count"] >= 200
+        require(isinstance(v0, int), "state_version not int")
+        require(len(st["facts"]["available_themes"]) == 6, "expected 6 available_themes")
+        require(st["facts"]["supported_locales_count"] >= 200, "supported_locales_count < 200")
         mixed_listen = st["facts"]["mixed_listen"]
-        assert isinstance(mixed_listen, str) and mixed_listen.startswith("127.0.0.1:")
+        require(isinstance(mixed_listen, str) and mixed_listen.startswith("127.0.0.1:"), f"bad mixed_listen: {mixed_listen}")
         mixed_host, mixed_port = parse_host_port(mixed_listen)
-        assert mixed_port > 0
+        require(mixed_port > 0, "mixed_port must be > 0")
         sp = run_cli(sock_path, tok_path, ["sysproxy", "status"])
-        assert sp["ok"] is True and sp["facts"]["managed_active"] is False
+        require(sp["ok"] is True and sp["facts"]["managed_active"] is False, f"sysproxy status failed: {sp}")
         print(
             f"[Check 1/11] status --json + read-only sysproxy PASS "
             f"(v={v0}, themes=6, locales={st['facts']['supported_locales_count']}, mixed={mixed_listen})"
@@ -315,13 +320,13 @@ try:
             ("standard_uri", vless_uri),
         ]:
             imp = run_cli(sock_path, tok_path, ["import", src])
-            assert imp["ok"] is True, f"import {label} failed: {imp}"
+            require(imp["ok"] is True, f"import {label} failed: {imp}")
             ver = imp["facts"]["state_version"]
-            assert ver > prev_ver, f"state_version did not increase for {label}"
+            require(ver > prev_ver, f"state_version did not increase for {label}")
             prev_ver = ver
             if label == "legacy_warn":
                 warns = imp["facts"].get("legacy_warnings", [])
-                assert len(warns) >= 1, f"expected legacy weak-crypto warning, got {imp}"
+                require(len(warns) >= 1, f"expected legacy weak-crypto warning, got {imp}")
 
         nodes_env = run_cli(sock_path, tok_path, ["nodes"])
         node_names = {n["name"] for n in nodes_env["facts"]["nodes"]}
@@ -332,7 +337,7 @@ try:
             "Legacy-PPTP-Warn",
             "URI-VLESS-Edge",
         ]:
-            assert expected in node_names, f"missing imported node {expected} in {node_names}"
+            require(expected in node_names, f"missing imported node {expected} in {node_names}")
         print(f"[Check 2/11] import 6 formats (Clash/SR/Surge/wg-quick/legacy-warn/URI) PASS (nodes={len(node_names)})")
 
         # --- Check 3: Live Mixed inbound HTTP CONNECT + SOCKS5 roundtrip ---
@@ -346,13 +351,13 @@ try:
             tok_path,
             ["isolated-proxy", "create", "--outbound", "direct", "--ttl", "60", "--actor", "ai"],
         )
-        assert iso["ok"] is True
+        require(iso["ok"] is True, f"isolated-proxy create failed: {iso}")
         proxy_id = iso["facts"]["proxy"]["proxy_id"]
         iso_addr = iso["facts"]["proxy"]["listen_addr"]
         iso_host, iso_port = parse_host_port(iso_addr)
         http_connect_echo(iso_host, iso_port, echo.port, b"wave6a-isolated-proxy-live-data!")
         rev = run_cli(sock_path, tok_path, ["isolated-proxy", "revoke", proxy_id])
-        assert rev["ok"] is True
+        require(rev["ok"] is True, f"isolated-proxy revoke failed: {rev}")
         time.sleep(0.15)
         closed_ok = False
         try:
@@ -360,18 +365,18 @@ try:
                 pass
         except OSError:
             closed_ok = True
-        assert closed_ok, f"isolated proxy {iso_addr} remained open after revoke"
+        require(closed_ok, f"isolated proxy {iso_addr} remained open after revoke")
         print(f"[Check 4/11] AI isolated_proxy live traffic + revoke close verify PASS ({proxy_id} @ {iso_addr})")
 
         # --- Check 5: AI 2PC Dead-Man's Switch auto-rollback + UntrustedExternal taint rejection ---
         propose = run_cli(sock_path, tok_path, ["mode", "global", "--actor", "ai"])
-        assert propose["code"] == "APPROVAL_REQUIRED", f"expected APPROVAL_REQUIRED, got {propose}"
+        require(propose["code"] == "APPROVAL_REQUIRED", f"expected APPROVAL_REQUIRED, got {propose}")
         tx_id = propose["facts"]["pending_tx"]["tx_id"]
-        assert tx_id
+        require(bool(tx_id), "missing pending tx_id")
         time.sleep(0.95)
         after_rb = run_cli(sock_path, tok_path, ["status"])
-        assert after_rb["facts"]["mode"] == "rule", f"2PC failed to auto-rollback: {after_rb['facts']}"
-        assert after_rb["facts"].get("pending_tx") is None
+        require(after_rb["facts"]["mode"] == "rule", f"2PC failed to auto-rollback: {after_rb['facts']}")
+        require(after_rb["facts"].get("pending_tx") is None, "pending_tx not cleared after rollback")
 
         for method, params in [
             ("mode.set", {"mode": "global", "actor_kind": "ai", "actor_id": "ext", "trust": "untrusted_external"}),
@@ -380,26 +385,26 @@ try:
             ("liquid.policy", {"share_egress": "off", "actor_kind": "ai", "actor_id": "ext", "trust": "untrusted_external"}),
         ]:
             res = uds_rpc(sock_path, token, method, params)
-            assert res["code"] == "UNAUTHORIZED", f"expected UNAUTHORIZED for untrusted {method}, got {res}"
+            require(res["code"] == "UNAUTHORIZED", f"expected UNAUTHORIZED for untrusted {method}, got {res}")
         print(f"[Check 5/11] AI 2PC Dead-Man's Switch rollback ({tx_id}) + UntrustedExternal taint guard PASS")
 
         # --- Check 6: flxctl heal & flxctl mesh status/peers ---
         heal_env = run_cli(sock_path, tok_path, ["heal", f"127.0.0.1:{echo.port}"])
-        assert heal_env["ok"] is True, f"heal failed: {heal_env}"
+        require(heal_env["ok"] is True, f"heal failed: {heal_env}")
         mesh_st = run_cli(sock_path, tok_path, ["mesh", "status"])
-        assert mesh_st["ok"] is True
+        require(mesh_st["ok"] is True, f"mesh status failed: {mesh_st}")
         mesh_obj = mesh_st["facts"]["mesh"]
         vip = ipaddress.ip_address(mesh_obj["local_virtual_ip"])
-        assert vip in ipaddress.ip_network("100.64.0.0/10"), f"unexpected mesh VIP: {vip}"
-        assert "overall_truth" in mesh_obj
+        require(vip in ipaddress.ip_network("100.64.0.0/10"), f"unexpected mesh VIP: {vip}")
+        require("overall_truth" in mesh_obj, "mesh status missing overall_truth")
         mesh_peers = run_cli(sock_path, tok_path, ["mesh", "peers"])
-        assert mesh_peers["ok"] is True
+        require(mesh_peers["ok"] is True, f"mesh peers failed: {mesh_peers}")
         print(
             f"[Check 6/11] flxctl heal + mesh status/peers PASS "
             f"(mesh_vip={mesh_obj['local_virtual_ip']}, node_id={mesh_obj['local_node_id'][:12]}..., truth={mesh_obj['overall_truth']})"
         )
 
-        # --- Check 7: flxctl mcp real stdio subprocess (16 tools) ---
+        # --- Check 7: flxctl mcp real stdio subprocess (21 tools) ---
         mcp_proc = subprocess.Popen(
             [
                 str(bin_path),
@@ -416,33 +421,36 @@ try:
         )
         try:
             def mcp_call(req_obj: dict) -> dict:
-                assert mcp_proc.stdin and mcp_proc.stdout
+                require(bool(mcp_proc.stdin and mcp_proc.stdout), "MCP stdio streams unavailable")
                 mcp_proc.stdin.write(json.dumps(req_obj) + "\n")
                 mcp_proc.stdin.flush()
                 line = mcp_proc.stdout.readline()
-                assert line, "EOF from MCP stdio server"
+                require(bool(line), "EOF from MCP stdio server")
                 return json.loads(line)
 
             init_resp = mcp_call({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-            assert "serverInfo" in init_resp["result"]
+            require("serverInfo" in init_resp["result"], "MCP initialize missing serverInfo")
             list_resp = mcp_call({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
             tools = list_resp["result"]["tools"]
-            assert len(tools) == 16, f"expected 16 MCP tools, got {len(tools)}"
+            require(len(tools) == 21, f"expected 21 MCP tools, got {len(tools)}")
             call_resp = mcp_call({
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
                 "params": {"name": "flx_status", "arguments": {}},
             })
-            assert call_resp["result"].get("isError") is not True
+            require(call_resp["result"].get("isError") is not True, f"flx_status MCP error: {call_resp}")
             liq_mcp = mcp_call({
                 "jsonrpc": "2.0",
                 "id": 4,
                 "method": "tools/call",
                 "params": {"name": "flx_liquid_route", "arguments": {"target": "github.com", "qos_class": "ControlTunnel"}},
             })
-            assert liq_mcp["result"].get("isError") is not True
-            assert liq_mcp["result"]["structuredContent"]["facts"]["decision"]["qos_class"] == "control_tunnel"
+            require(liq_mcp["result"].get("isError") is not True, f"flx_liquid_route MCP error: {liq_mcp}")
+            require(
+                liq_mcp["result"]["structuredContent"]["facts"]["decision"]["qos_class"] == "control_tunnel",
+                f"unexpected qos_class: {liq_mcp}",
+            )
             print(f"[Check 7/11] flxctl mcp real stdio subprocess PASS (tools={len(tools)})")
         finally:
             if mcp_proc.stdin:
@@ -461,31 +469,31 @@ try:
             stderr=subprocess.PIPE,
             text=True,
         )
-        assert ffi.returncode == 0, f"FFI C11 harness failed:\n{ffi.stdout}\n{ffi.stderr}"
+        require(ffi.returncode == 0, f"FFI C11 harness failed:\n{ffi.stdout}\n{ffi.stderr}")
         print("[Check 8/11] scripts/test-ffi-c-harness.sh real C11 Release static link & run PASS")
 
         # --- Check 9: Live Liquid Mesh CLI status + route (two-layer envelope verification) ---
         liq_st = run_cli(sock_path, tok_path, ["liquid", "status"])
-        assert liq_st["ok"] is True and liq_st["code"] == "OK"
-        assert "active_locale" in liq_st and "message_key" in liq_st and "message" in liq_st
-        assert liq_st["facts"]["liquid"]["end_state_truth"] == "verified"
-        assert liq_st["facts"]["liquid"]["share_egress"] == "auto"
+        require(liq_st["ok"] is True and liq_st["code"] == "OK", f"liquid status failed: {liq_st}")
+        require("active_locale" in liq_st and "message_key" in liq_st and "message" in liq_st, "liquid status missing envelope")
+        require(liq_st["facts"]["liquid"]["end_state_truth"] == "verified", f"liquid end_state_truth: {liq_st}")
+        require(liq_st["facts"]["liquid"]["share_egress"] == "auto", f"liquid share_egress: {liq_st}")
 
         liq_rt = run_cli(sock_path, tok_path, ["liquid", "route", "github.com", "--qos", "ControlTunnel"])
-        assert liq_rt["ok"] is True and liq_rt["code"] == "OK"
-        assert "active_locale" in liq_rt and "message_key" in liq_rt and "message" in liq_rt
+        require(liq_rt["ok"] is True and liq_rt["code"] == "OK", f"liquid route failed: {liq_rt}")
+        require("active_locale" in liq_rt and "message_key" in liq_rt and "message" in liq_rt, "liquid route missing envelope")
         dec = liq_rt["facts"]["decision"]
-        assert dec["target"] == "github.com"
-        assert dec["qos_class"] == "control_tunnel"
-        assert dec["selected_kind"] == "local_direct"
-        assert dec["end_state_truth"] == "verified"
-        assert isinstance(dec["alternatives_considered"], list)
+        require(dec["target"] == "github.com", f"target mismatch: {dec}")
+        require(dec["qos_class"] == "control_tunnel", f"qos_class mismatch: {dec}")
+        require(dec["selected_kind"] == "local_direct", f"selected_kind mismatch: {dec}")
+        require(dec["end_state_truth"] == "verified", f"end_state_truth mismatch: {dec}")
+        require(isinstance(dec["alternatives_considered"], list), "alternatives_considered must be list")
         print(
             f"[Check 9/11] Live Liquid Mesh status + route (github.com ControlTunnel -> {dec['selected_kind']}) PASS"
         )
 
     finally:
-        # --- Check 9: SIGTERM graceful shutdown -> socket/token cleanup + 0 leftover processes ---
+        # --- Check 10: SIGTERM graceful shutdown -> socket/token cleanup + 0 leftover processes ---
         pid = daemon.pid
         daemon.send_signal(signal.SIGTERM)
         try:
@@ -493,19 +501,19 @@ try:
         except subprocess.TimeoutExpired:
             daemon.kill()
             daemon.wait()
-            raise AssertionError("daemon did not exit within 5s after SIGTERM")
+            raise SystemExit("FAIL: daemon did not exit within 5s after SIGTERM")
 
-    assert rc == 0, f"daemon exited with non-zero rc={rc} on SIGTERM"
-    assert not sock_path.exists(), f"socket file left behind at {sock_path}"
-    assert not tok_path.exists(), f"token file left behind at {tok_path}"
+    require(rc == 0, f"daemon exited with non-zero rc={rc} on SIGTERM")
+    require(not sock_path.exists(), f"socket file left behind at {sock_path}")
+    require(not tok_path.exists(), f"token file left behind at {tok_path}")
     try:
         os.kill(pid, 0)
-        raise AssertionError(f"daemon process {pid} still alive after SIGTERM")
+        raise SystemExit(f"FAIL: daemon process {pid} still alive after SIGTERM")
     except ProcessLookupError:
         pass
     print("[Check 10/11] SIGTERM graceful shutdown + socket/token cleanup + 0 leftover processes PASS")
 
-    # --- Check 10: Live Release flxctl relay + flxctl pair create/inspect + SIGTERM graceful exit ---
+    # --- Check 11: Live Release flxctl relay + flxctl pair create/inspect + SIGTERM graceful exit ---
     relay_proc = subprocess.Popen(
         [str(bin_path), "relay", "--listen", "127.0.0.1:0", "--resume-grace-secs", "5", "--json"],
         stdout=subprocess.PIPE,
@@ -514,16 +522,16 @@ try:
     )
     relay_pid = relay_proc.pid
     try:
-        assert relay_proc.stdout is not None
+        require(relay_proc.stdout is not None, "relay stdout missing")
         ready_line = relay_proc.stdout.readline()
-        assert ready_line, "flxctl relay emitted no ready JSON line"
+        require(bool(ready_line), "flxctl relay emitted no ready JSON line")
         ready = json.loads(ready_line)
-        assert ready["ok"] is True and ready["code"] == "OK"
-        assert ready["facts"]["zero_disk_persistence"] is True
-        assert ready["facts"]["plaintext_token_stored"] is False
+        require(ready["ok"] is True and ready["code"] == "OK", f"relay ready failed: {ready}")
+        require(ready["facts"]["zero_disk_persistence"] is True, "relay zero_disk_persistence mismatch")
+        require(ready["facts"]["plaintext_token_stored"] is False, "relay plaintext_token_stored mismatch")
         relay_addr = ready["facts"]["listen_addr"]
         r_host, r_port = parse_host_port(relay_addr)
-        assert r_port > 0
+        require(r_port > 0, "relay port must be > 0")
         with socket.create_connection((r_host, r_port), timeout=2.0):
             pass
 
@@ -535,11 +543,11 @@ try:
             check=True,
         )
         created = json.loads(pair_create.stdout)
-        assert created["ok"] is True and created["code"] == "OK"
+        require(created["ok"] is True and created["code"] == "OK", f"pair create failed: {created}")
         pair_uri = created["facts"]["uri"]
         tok_fp = created["facts"]["token_fingerprint_sha256"]
-        assert pair_uri.startswith("flx://pair?relay=") and len(tok_fp) == 64
-        assert created["facts"]["auth_domain_separated"] is True
+        require(pair_uri.startswith("flx://pair?relay=") and len(tok_fp) == 64, f"bad pair uri/fp: {created}")
+        require(created["facts"]["auth_domain_separated"] is True, "auth_domain_separated must be True")
         raw_tok = [kv.split("=", 1)[1] for kv in pair_uri.split("&") if kv.startswith("token=")][0]
 
         pair_inspect = subprocess.run(
@@ -549,11 +557,11 @@ try:
             text=True,
             check=True,
         )
-        assert raw_tok not in pair_inspect.stdout, "pair inspect leaked plaintext token"
+        require(raw_tok not in pair_inspect.stdout, "pair inspect leaked plaintext token")
         inspected = json.loads(pair_inspect.stdout)
-        assert inspected["ok"] is True and inspected["facts"]["valid"] is True
-        assert inspected["facts"]["token_fingerprint_sha256"] == tok_fp
-        assert inspected["facts"]["relay_url"] == f"tcp://{relay_addr}"
+        require(inspected["ok"] is True and inspected["facts"]["valid"] is True, f"pair inspect failed: {inspected}")
+        require(inspected["facts"]["token_fingerprint_sha256"] == tok_fp, "token_fingerprint_sha256 mismatch")
+        require(inspected["facts"]["relay_url"] == f"tcp://{relay_addr}", "relay_url mismatch")
     finally:
         relay_proc.send_signal(signal.SIGTERM)
         try:
@@ -561,12 +569,12 @@ try:
         except subprocess.TimeoutExpired:
             relay_proc.kill()
             relay_proc.wait()
-            raise AssertionError("flxctl relay did not exit within 5s after SIGTERM")
+            raise SystemExit("FAIL: flxctl relay did not exit within 5s after SIGTERM")
 
-    assert relay_rc == 0, f"flxctl relay exited non-zero rc={relay_rc} on SIGTERM"
+    require(relay_rc == 0, f"flxctl relay exited non-zero rc={relay_rc} on SIGTERM")
     try:
         os.kill(relay_pid, 0)
-        raise AssertionError(f"flxctl relay process {relay_pid} still alive after SIGTERM")
+        raise SystemExit(f"FAIL: flxctl relay process {relay_pid} still alive after SIGTERM")
     except ProcessLookupError:
         pass
     print(f"[Check 11/11] Live release-cli flxctl relay ({relay_addr}) + pair create/inspect + SIGTERM 0-leftover PASS")

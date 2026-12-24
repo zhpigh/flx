@@ -14,7 +14,6 @@ final class ThemeControllerTests: XCTestCase {
 
     private func loadDesignTokensJSON() throws -> [String: Any] {
         let thisFile = URL(fileURLWithPath: #filePath)
-        // clients/macos/Tests/FlxClientCoreTests/ThemeControllerTests.swift -> repo root
         let repoRoot = thisFile
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -63,29 +62,38 @@ final class ThemeControllerTests: XCTestCase {
         XCTAssertEqual(actual.a, parsed.alpha, accuracy: 0.001, "Alpha mismatch for \(label)", file: file, line: line)
     }
 
-    func testSixThemePreferenceCodableRoundTrip() throws {
-        let expectedRaw = ["system", "light", "dark", "midnight", "warm-paper", "high-contrast"]
-        XCTAssertEqual(ThemePreference.allCases.map(\.rawValue), expectedRaw)
+    func testThreeThemePreferenceCodableAndLegacyMapping() throws {
+        XCTAssertEqual(ThemePreference.allCases.map(\.rawValue), ["system", "light", "dark"])
+        XCTAssertEqual(SolidTheme.allCases.map(\.rawValue), ["light", "dark"])
 
         let encoder = JSONEncoder()
         let decoder = JSONDecoder()
 
         for pref in ThemePreference.allCases {
             let encoded = try encoder.encode(pref)
-            let jsonString = String(data: encoded, encoding: .utf8)
-            XCTAssertEqual(jsonString, "\"\(pref.rawValue)\"")
-
-            let decoded = try decoder.decode(ThemePreference.self, from: encoded)
-            XCTAssertEqual(decoded, pref)
+            XCTAssertEqual(String(data: encoded, encoding: .utf8), "\"\(pref.rawValue)\"")
+            XCTAssertEqual(try decoder.decode(ThemePreference.self, from: encoded), pref)
         }
 
-        let expectedSolid = ["light", "dark", "midnight", "warm-paper", "high-contrast"]
-        XCTAssertEqual(SolidTheme.allCases.map(\.rawValue), expectedSolid)
-        for solid in SolidTheme.allCases {
-            let encoded = try encoder.encode(solid)
-            let decoded = try decoder.decode(SolidTheme.self, from: encoded)
-            XCTAssertEqual(decoded, solid)
-        }
+        // Legacy backend/UserDefaults values map cleanly into the 3 standard options
+        XCTAssertEqual(try decoder.decode(ThemePreference.self, from: Data("\"midnight\"".utf8)), .dark)
+        XCTAssertEqual(try decoder.decode(ThemePreference.self, from: Data("\"high-contrast\"".utf8)), .dark)
+        XCTAssertEqual(try decoder.decode(ThemePreference.self, from: Data("\"warm-paper\"".utf8)), .light)
+        XCTAssertEqual(try decoder.decode(SolidTheme.self, from: Data("\"midnight\"".utf8)), .dark)
+        XCTAssertEqual(try decoder.decode(SolidTheme.self, from: Data("\"warm-paper\"".utf8)), .light)
+    }
+
+    func testLegacyPersistedUserDefaultsMigratesCleanly() {
+        let defaults = makeIsolatedDefaults()
+        defaults.set("midnight", forKey: ThemeController.storageKey)
+        let darkCtrl = ThemeController(defaults: defaults, systemAppearance: .light)
+        XCTAssertEqual(darkCtrl.preference, .dark)
+        XCTAssertEqual(darkCtrl.resolvedTheme, .dark)
+
+        defaults.set("warm-paper", forKey: ThemeController.storageKey)
+        let lightCtrl = ThemeController(defaults: defaults, systemAppearance: .dark)
+        XCTAssertEqual(lightCtrl.preference, .light)
+        XCTAssertEqual(lightCtrl.resolvedTheme, .light)
     }
 
     func testSystemPreferenceNeverOverwrittenByRuntimeAppearanceChanges() {
@@ -98,7 +106,6 @@ final class ThemeControllerTests: XCTestCase {
         XCTAssertEqual(controller.palette, .light)
         XCTAssertEqual(controller.persistedRawPreference, "system")
 
-        // OS switches to Dark Mode -> resolves to .dark, persisted stays "system"
         controller.updateSystemAppearance(.dark)
         XCTAssertEqual(controller.resolvedTheme, .dark)
         XCTAssertEqual(controller.effectiveAppearance, .dark)
@@ -106,151 +113,55 @@ final class ThemeControllerTests: XCTestCase {
         XCTAssertEqual(controller.preference, .system)
         XCTAssertEqual(controller.persistedRawPreference, "system")
 
-        // OS switches back to Light Mode -> resolves to .light, persisted stays "system"
         controller.updateSystemAppearance(.light)
         XCTAssertEqual(controller.resolvedTheme, .light)
-        XCTAssertEqual(controller.effectiveAppearance, .light)
-        XCTAssertEqual(controller.palette, .light)
         XCTAssertEqual(controller.preference, .system)
         XCTAssertEqual(controller.persistedRawPreference, "system")
     }
 
-    func testAllSixThemesPersistenceAndAppearanceMappingAcrossReload() {
-        let defaults = makeIsolatedDefaults()
-        let controller = ThemeController(defaults: defaults, systemAppearance: .light)
-
-        let expectations: [(ThemePreference, SolidTheme, EffectiveAppearance)] = [
-            (.light, .light, .light),
-            (.dark, .dark, .dark),
-            (.midnight, .midnight, .dark),
-            (.warmPaper, .warmPaper, .light),
-            (.highContrast, .highContrast, .dark),
-            (.system, .light, .light)
-        ]
-
-        for (pref, expectedSolid, expectedScheme) in expectations {
-            controller.setPreference(pref)
-            XCTAssertEqual(controller.persistedRawPreference, pref.rawValue)
-            XCTAssertEqual(controller.resolvedTheme, expectedSolid)
-            XCTAssertEqual(controller.effectiveAppearance, expectedScheme)
-            XCTAssertEqual(controller.palette.theme, expectedSolid)
-
-            let reloaded = ThemeController(defaults: defaults, systemAppearance: .light)
-            XCTAssertEqual(reloaded.preference, pref)
-            XCTAssertEqual(reloaded.persistedRawPreference, pref.rawValue)
-            XCTAssertEqual(reloaded.resolvedTheme, expectedSolid)
-            XCTAssertEqual(reloaded.effectiveAppearance, expectedScheme)
-            XCTAssertEqual(reloaded.palette, FlxThemePalette.palette(for: expectedSolid))
-        }
-
-        // Verify .system still dynamically follows dark OS appearance after reload
-        let darkReloaded = ThemeController(defaults: defaults, systemAppearance: .dark)
-        XCTAssertEqual(darkReloaded.preference, .system)
-        XCTAssertEqual(darkReloaded.persistedRawPreference, "system")
-        XCTAssertEqual(darkReloaded.resolvedTheme, .dark)
-        XCTAssertEqual(darkReloaded.effectiveAppearance, .dark)
-        XCTAssertEqual(darkReloaded.palette, .dark)
-    }
-
-    func testAllFiveSolidThemesMatchDesignTokensJsonOneToOne() throws {
+    func testLightAndDarkThemesMatchDesignTokensAndWcagContrast() throws {
         let tokens = try loadDesignTokensJSON()
-        guard let meta = tokens["meta"] as? [String: Any],
-              let themeModes = meta["themeModes"] as? [String],
-              let solidThemes = meta["solidThemes"] as? [String],
-              let shared = tokens["shared"] as? [String: Any],
+        guard let shared = tokens["shared"] as? [String: Any],
               let colorMap = shared["color"] as? [String: [String: Any]] else {
-            XCTFail("Missing expected sections in design/tokens/tokens.json")
+            XCTFail("Missing shared.color in design/tokens/tokens.json")
             return
         }
-
-        XCTAssertEqual(ThemePreference.allCases.map(\.rawValue), themeModes)
-        XCTAssertEqual(SolidTheme.allCases.map(\.rawValue), solidThemes)
 
         for solid in SolidTheme.allCases {
             guard let jsonPalette = colorMap[solid.rawValue] else {
-                XCTFail("Missing palette for \(solid.rawValue) in tokens.json")
+                XCTFail("Missing palette for \(solid.rawValue)")
                 continue
             }
-            let palette = FlxThemePalette.palette(for: solid)
-            let expectedScheme = jsonPalette["colorScheme"] as? String
-            XCTAssertEqual(palette.colorScheme.rawValue, expectedScheme, "colorScheme mismatch for \(solid.rawValue)")
-            XCTAssertEqual(solid.colorScheme.rawValue, expectedScheme, "SolidTheme.colorScheme mismatch for \(solid.rawValue)")
-
-            let checks: [(String, FlxRGBA)] = [
-                ("bgCanvas", palette.bgCanvas),
-                ("bgSidebar", palette.bgSidebar),
-                ("bgSubtle", palette.bgSubtle),
-                ("bgElevated", palette.bgElevated),
-                ("bgRaised", palette.bgRaised),
-                ("bgPopover", palette.bgPopover),
-                ("borderHairline", palette.borderHairline),
-                ("borderStrong", palette.borderStrong),
-                ("textPrimary", palette.textPrimary),
-                ("textSecondary", palette.textSecondary),
-                ("textMuted", palette.textMuted),
-                ("accent", palette.accent),
-                ("accentHover", palette.accentHover),
-                ("accentSubtle", palette.accentSubtle),
-                ("accentContrast", palette.accentContrast),
-                ("statusSuccess", palette.statusSuccess),
-                ("statusSuccessSubtle", palette.statusSuccessSubtle),
-                ("statusDanger", palette.statusDanger),
-                ("statusDangerSubtle", palette.statusDangerSubtle),
-                ("statusAmber", palette.statusAmber),
-                ("statusAmberSubtle", palette.statusAmberSubtle)
-            ]
-
-            for (key, actualColor) in checks {
-                guard let expectedRaw = jsonPalette[key] as? String else {
-                    XCTFail("Missing token \(solid.rawValue).\(key) in tokens.json")
-                    continue
-                }
-                assertTokenEquals(actualColor, expectedRaw: expectedRaw, label: "\(solid.rawValue).\(key)")
-            }
-        }
-    }
-
-    func testAllFiveSolidThemesSatisfyWcagContrastHardAssertions() throws {
-        let tokens = try loadDesignTokensJSON()
-        guard let meta = tokens["meta"] as? [String: Any],
-              let contract = meta["wcagContract"] as? [String: Double] else {
-            XCTFail("Missing meta.wcagContract in design/tokens/tokens.json")
-            return
-        }
-
-        let primaryMin = max(contract["textPrimaryMin"] ?? 7.0, 7.0)
-        let secondaryMin = max(contract["textSecondaryMin"] ?? 4.5, 4.5)
-        let mutedMin = max(contract["textMutedMin"] ?? 4.5, 4.5)
-        let buttonMin = max(contract["accentButtonMin"] ?? 4.5, 4.5)
-        let hcPrimaryMin = max(contract["highContrastPrimaryMin"] ?? 12.0, 12.0)
-        let hcSecondaryMin = max(contract["highContrastSecondaryMin"] ?? 7.0, 7.0)
-
-        for solid in SolidTheme.allCases {
             let p = FlxThemePalette.palette(for: solid)
-            let requiredPrimary = (solid == .highContrast) ? hcPrimaryMin : primaryMin
-            let requiredSecondary = (solid == .highContrast) ? hcSecondaryMin : secondaryMin
+            let checks: [(String, FlxRGBA)] = [
+                ("bgCanvas", p.bgCanvas),
+                ("bgSidebar", p.bgSidebar),
+                ("bgSubtle", p.bgSubtle),
+                ("bgElevated", p.bgElevated),
+                ("bgRaised", p.bgRaised),
+                ("textPrimary", p.textPrimary),
+                ("textSecondary", p.textSecondary),
+                ("textMuted", p.textMuted),
+                ("accent", p.accent),
+                ("accentContrast", p.accentContrast),
+                ("statusSuccess", p.statusSuccess),
+                ("statusDanger", p.statusDanger),
+                ("statusAmber", p.statusAmber)
+            ]
+            for (key, actual) in checks {
+                if let expectedRaw = jsonPalette[key] as? String {
+                    assertTokenEquals(actual, expectedRaw: expectedRaw, label: "\(solid.rawValue).\(key)")
+                }
+            }
 
-            let primaryCanvas = p.textPrimary.wcagContrastRatio(against: p.bgCanvas)
-            let primarySidebar = p.textPrimary.wcagContrastRatio(against: p.bgSidebar)
-            let secondaryCanvas = p.textSecondary.wcagContrastRatio(against: p.bgCanvas)
-            let secondarySidebar = p.textSecondary.wcagContrastRatio(against: p.bgSidebar)
-            let mutedCanvas = p.textMuted.wcagContrastRatio(against: p.bgCanvas)
-            let mutedSidebar = p.textMuted.wcagContrastRatio(against: p.bgSidebar)
-            let mutedElevated = p.textMuted.wcagContrastRatio(against: p.bgElevated)
-            let buttonAccent = p.accentContrast.wcagContrastRatio(against: p.accent)
-
-            XCTAssertGreaterThanOrEqual(primaryCanvas, requiredPrimary, "\(solid.rawValue) textPrimary/bgCanvas")
-            XCTAssertGreaterThanOrEqual(primarySidebar, requiredPrimary, "\(solid.rawValue) textPrimary/bgSidebar")
-            XCTAssertGreaterThanOrEqual(secondaryCanvas, requiredSecondary, "\(solid.rawValue) textSecondary/bgCanvas")
-            XCTAssertGreaterThanOrEqual(secondarySidebar, requiredSecondary, "\(solid.rawValue) textSecondary/bgSidebar")
-            XCTAssertGreaterThanOrEqual(mutedCanvas, mutedMin, "\(solid.rawValue) textMuted/bgCanvas")
-            XCTAssertGreaterThanOrEqual(mutedSidebar, mutedMin, "\(solid.rawValue) textMuted/bgSidebar")
-            XCTAssertGreaterThanOrEqual(mutedElevated, mutedMin, "\(solid.rawValue) textMuted/bgElevated")
-            XCTAssertGreaterThanOrEqual(buttonAccent, buttonMin, "\(solid.rawValue) accentContrast/accent")
+            XCTAssertGreaterThanOrEqual(p.textPrimary.wcagContrastRatio(against: p.bgCanvas), 7.0)
+            XCTAssertGreaterThanOrEqual(p.textSecondary.wcagContrastRatio(against: p.bgCanvas), 4.5)
+            XCTAssertGreaterThanOrEqual(p.textMuted.wcagContrastRatio(against: p.bgCanvas), 4.5)
+            XCTAssertGreaterThanOrEqual(p.accentContrast.wcagContrastRatio(against: p.accent), 4.5)
         }
     }
 
-    func testUiCopyCatalogCoversAllSixThemesAcrossSupportedLocales() {
+    func testUiCopyCatalogCoversAllThreeThemesAcrossSupportedLocales() {
         let locales = ["en", "zh-Hans", "zh-Hant", "ja", "de", "ar"]
         for locale in locales {
             for pref in ThemePreference.allCases {

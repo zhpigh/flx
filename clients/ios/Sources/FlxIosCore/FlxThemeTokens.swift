@@ -5,20 +5,17 @@ import Foundation
 import SwiftUI
 #endif
 
-/// Six-theme preference matching flx cross-platform specification.
+/// V1 pure-neutral mirrored dual-theme (`system | light | dark`).
 /// Persisted verbatim as rawValue; `.system` is never overwritten by runtime appearance.
 public enum FlxThemeId: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
     case system = "system"
     case light = "light"
     case dark = "dark"
-    case midnight = "midnight"
-    case warmPaper = "warm-paper"
-    case highContrast = "high-contrast"
 
     public var id: String { rawValue }
 }
 
-/// Immutable sRGB color token.
+/// Immutable sRGB color token with pure-neutral R===G===B verification helper.
 public struct FlxColorToken: Equatable, Sendable {
     public let hex: String
     public let r: Double
@@ -36,6 +33,8 @@ public struct FlxColorToken: Equatable, Sendable {
         self.b = Double(value & 0xFF) / 255.0
     }
 
+    public var isPureNeutral: Bool { r == g && g == b }
+
     #if canImport(SwiftUI)
     public var color: Color {
         Color(.sRGB, red: r, green: g, blue: b, opacity: a)
@@ -43,17 +42,27 @@ public struct FlxColorToken: Equatable, Sendable {
     #endif
 }
 
-/// Two-layer semantic palette aligned byte-for-byte with `design/tokens/tokens.json`.
+/// V1 pure-neutral mirrored dual-theme palette aligned byte-for-byte with `design/tokens/tokens.json`.
+/// Zero card shadows; 0.5pt Retina hairline borders.
 public struct FlxIosPalette: Equatable, Sendable {
     public let themeId: FlxThemeId
+    public let isDark: Bool
+    public let bgOuter: FlxColorToken
     public let bgCanvas: FlxColorToken
     public let bgSidebar: FlxColorToken
+    public let bgSidebarActive: FlxColorToken
     public let bgSubtle: FlxColorToken
+    public let bgExpand: FlxColorToken
     public let bgElevated: FlxColorToken
     public let bgRaised: FlxColorToken
+    public let bgInput: FlxColorToken
+    public let bgTrack: FlxColorToken
+    public let bgSegActive: FlxColorToken
     public let borderHairline: FlxColorToken
+    public let borderStrong: FlxColorToken
     public let textPrimary: FlxColorToken
     public let textSecondary: FlxColorToken
+    public let textMuted: FlxColorToken
     public let accent: FlxColorToken
     public let accentContrast: FlxColorToken
     public let statusSuccess: FlxColorToken
@@ -62,87 +71,54 @@ public struct FlxIosPalette: Equatable, Sendable {
 
     public static let light = FlxIosPalette(
         themeId: .light,
-        bgCanvas: FlxColorToken("#FFFFFF"),
-        bgSidebar: FlxColorToken("#F7F8FA"),
-        bgSubtle: FlxColorToken("#F2F3F5"),
+        isDark: false,
+        bgOuter: FlxColorToken("#E2E2E2"),
+        bgCanvas: FlxColorToken("#ECECEC"),
+        bgSidebar: FlxColorToken("#F8F8F8"),
+        bgSidebarActive: FlxColorToken("#E9E9E9"),
+        bgSubtle: FlxColorToken("#F5F5F5"),
+        bgExpand: FlxColorToken("#F5F5F5"),
         bgElevated: FlxColorToken("#FFFFFF"),
-        bgRaised: FlxColorToken("#ECEEF2"),
-        borderHairline: FlxColorToken("#000000", alpha: 0.07),
-        textPrimary: FlxColorToken("#111316"),
-        textSecondary: FlxColorToken("#4B515E"),
-        accent: FlxColorToken("#2F6FEB"),
+        bgRaised: FlxColorToken("#E9E9E9"),
+        bgInput: FlxColorToken("#000000", alpha: 0.045),
+        bgTrack: FlxColorToken("#000000", alpha: 0.08),
+        bgSegActive: FlxColorToken("#FFFFFF"),
+        borderHairline: FlxColorToken("#000000", alpha: 0.145),
+        borderStrong: FlxColorToken("#000000", alpha: 0.24),
+        textPrimary: FlxColorToken("#111111"),
+        textSecondary: FlxColorToken("#474747"),
+        textMuted: FlxColorToken("#666666"),
+        accent: FlxColorToken("#111111"),
         accentContrast: FlxColorToken("#FFFFFF"),
-        statusSuccess: FlxColorToken("#15803D"),
-        statusDanger: FlxColorToken("#C93137"),
-        statusAmber: FlxColorToken("#B45309")
+        statusSuccess: FlxColorToken("#157A4B"),
+        statusDanger: FlxColorToken("#C92A2A"),
+        statusAmber: FlxColorToken("#A85400")
     )
 
     public static let dark = FlxIosPalette(
         themeId: .dark,
-        bgCanvas: FlxColorToken("#111316"),
-        bgSidebar: FlxColorToken("#16181D"),
-        bgSubtle: FlxColorToken("#1C1F26"),
-        bgElevated: FlxColorToken("#1C1F26"),
-        bgRaised: FlxColorToken("#272B35"),
-        borderHairline: FlxColorToken("#FFFFFF", alpha: 0.08),
-        textPrimary: FlxColorToken("#F2F4F8"),
-        textSecondary: FlxColorToken("#9FA7B5"),
-        accent: FlxColorToken("#58A6FF"),
-        accentContrast: FlxColorToken("#0C1118"),
-        statusSuccess: FlxColorToken("#3FB950"),
-        statusDanger: FlxColorToken("#F87171"),
-        statusAmber: FlxColorToken("#F59E0B")
-    )
-
-    public static let midnight = FlxIosPalette(
-        themeId: .midnight,
-        bgCanvas: FlxColorToken("#000000"),
-        bgSidebar: FlxColorToken("#090B0E"),
-        bgSubtle: FlxColorToken("#12151B"),
-        bgElevated: FlxColorToken("#141820"),
-        bgRaised: FlxColorToken("#1E2430"),
-        borderHairline: FlxColorToken("#FFFFFF", alpha: 0.08),
-        textPrimary: FlxColorToken("#F2F4F8"),
-        textSecondary: FlxColorToken("#8C93A1"),
-        accent: FlxColorToken("#58A6FF"),
-        accentContrast: FlxColorToken("#0C1118"),
-        statusSuccess: FlxColorToken("#3FB950"),
-        statusDanger: FlxColorToken("#E5484D"),
-        statusAmber: FlxColorToken("#F59E0B")
-    )
-
-    public static let warmPaper = FlxIosPalette(
-        themeId: .warmPaper,
-        bgCanvas: FlxColorToken("#FAF7F2"),
-        bgSidebar: FlxColorToken("#F3EFE6"),
-        bgSubtle: FlxColorToken("#ECE6DA"),
-        bgElevated: FlxColorToken("#FFFFFF"),
-        bgRaised: FlxColorToken("#E5DEC9"),
-        borderHairline: FlxColorToken("#1E1B18", alpha: 0.09),
-        textPrimary: FlxColorToken("#1E1B18"),
-        textSecondary: FlxColorToken("#625B53"),
-        accent: FlxColorToken("#2F6FEB"),
-        accentContrast: FlxColorToken("#FFFFFF"),
-        statusSuccess: FlxColorToken("#15803D"),
-        statusDanger: FlxColorToken("#E5484D"),
-        statusAmber: FlxColorToken("#D97706")
-    )
-
-    public static let highContrast = FlxIosPalette(
-        themeId: .highContrast,
-        bgCanvas: FlxColorToken("#000000"),
-        bgSidebar: FlxColorToken("#0A0A0A"),
-        bgSubtle: FlxColorToken("#141414"),
-        bgElevated: FlxColorToken("#1A1A1A"),
-        bgRaised: FlxColorToken("#262626"),
-        borderHairline: FlxColorToken("#FFFFFF", alpha: 0.30),
-        textPrimary: FlxColorToken("#FFFFFF"),
-        textSecondary: FlxColorToken("#E5E7EB"),
-        accent: FlxColorToken("#79B8FF"),
-        accentContrast: FlxColorToken("#000000"),
-        statusSuccess: FlxColorToken("#56D364"),
-        statusDanger: FlxColorToken("#FF6B6B"),
-        statusAmber: FlxColorToken("#FFB84D")
+        isDark: true,
+        bgOuter: FlxColorToken("#080808"),
+        bgCanvas: FlxColorToken("#0A0A0A"),
+        bgSidebar: FlxColorToken("#131313"),
+        bgSidebarActive: FlxColorToken("#222222"),
+        bgSubtle: FlxColorToken("#111111"),
+        bgExpand: FlxColorToken("#111111"),
+        bgElevated: FlxColorToken("#171717"),
+        bgRaised: FlxColorToken("#222222"),
+        bgInput: FlxColorToken("#121212"),
+        bgTrack: FlxColorToken("#131313"),
+        bgSegActive: FlxColorToken("#2C2C2C"),
+        borderHairline: FlxColorToken("#FFFFFF", alpha: 0.15),
+        borderStrong: FlxColorToken("#FFFFFF", alpha: 0.25),
+        textPrimary: FlxColorToken("#F5F5F5"),
+        textSecondary: FlxColorToken("#B2B2B2"),
+        textMuted: FlxColorToken("#8C8C8C"),
+        accent: FlxColorToken("#F5F5F5"),
+        accentContrast: FlxColorToken("#0B0B0B"),
+        statusSuccess: FlxColorToken("#3DD68C"),
+        statusDanger: FlxColorToken("#F56565"),
+        statusAmber: FlxColorToken("#F5B82E")
     )
 
     public static func resolve(_ preference: FlxThemeId, systemIsDark: Bool) -> FlxIosPalette {
@@ -150,27 +126,29 @@ public struct FlxIosPalette: Equatable, Sendable {
         case .system: return systemIsDark ? .dark : .light
         case .light: return .light
         case .dark: return .dark
-        case .midnight: return .midnight
-        case .warmPaper: return .warmPaper
-        case .highContrast: return .highContrast
         }
     }
 }
 
-/// Mobile Layer-2 form-factor redlines matching `design/tokens/tokens.json`.
+/// Mobile / iPadOS Layer-2 form-factor redlines matching `design/tokens/tokens.json`.
 public enum FlxMobileMetrics {
     public static let minTouchTargetPt: CGFloat = 44
     public static let minInputFontPt: CGFloat = 16
     public static let bodyFontPt: CGFloat = 15
-    public static let headingFontPt: CGFloat = 28
-    public static let stagePaddingPt: CGFloat = 20
+    public static let headingFontPt: CGFloat = 22
+    public static let stagePaddingPt: CGFloat = 16
+    public static let hairlinePt: CGFloat = 0.5
+    public static let shadowRadiusPt: CGFloat = 0
+    public static let ipadSidebarWidthPt: CGFloat = 168
+    public static let ipadSettingsSidebarWidthPt: CGFloat = 184
     public static let iconStrokeWidthPt: CGFloat = 1.5
-    public static let extensionMemoryBudgetBytes: UInt64 = 25 * 1024 * 1024
+    public static let extensionMemorySoftWatermarkBytes: UInt64 = 12 * 1024 * 1024
+    public static let extensionMemoryBudgetBytes: UInt64 = 15 * 1024 * 1024
 }
 
 /// App Group shared theme store preventing `.system` overwrite.
 public final class FlxIosThemeStore: ObservableObject {
-    public static let appGroupSuite = "group.dev.flx.shared"
+    public static let appGroupSuite = "group.com.zhpigh.flx"
     public static let storageKey = "flx.themeMode"
 
     @Published public private(set) var preference: FlxThemeId

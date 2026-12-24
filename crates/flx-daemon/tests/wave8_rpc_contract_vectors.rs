@@ -302,6 +302,85 @@ async fn l014_contract_live_rpc_methods_match_wire_vectors() {
     .await;
     assert_envelope_and_keys(&v, "intent.connect", &intent);
 
+    // 7. Wave 10A contracts: sub.fetch, nodes.test_latency, nodes.remove, sysproxy.apply, traffic.stats, connections.list
+    verify_wave10_contracts(&rt, &v).await;
     let _ = rt.cp.shutdown_isolated_proxies().await;
     echo_task.abort();
+}
+
+async fn verify_wave10_contracts(rt: &DaemonRuntime, v: &Value) {
+    let sub_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let sub_addr = sub_listener.local_addr().unwrap();
+    let sub_task = tokio::spawn(async move {
+        if let Ok((mut s, _)) = sub_listener.accept().await {
+            let _ = s.read(&mut [0u8; 512]).await;
+            let body =
+                "vless://550e8400-e29b-41d4-a716-446655440000@198.51.100.10:443#ContractNode\n";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+    });
+    let m = &v["rpc_methods"];
+    rt.set_allow_loopback_sub_fetch_for_test(true);
+    let mut sub_p = m["sub.fetch"]["request_params_template"].clone();
+    sub_p["url"] = json!(format!("http://{sub_addr}/sub"));
+    assert_envelope_and_keys(v, "sub.fetch", &rpc_json(rt, "sub.fetch", sub_p).await);
+    let sub_taint = rpc_json(
+        rt,
+        "sub.fetch",
+        m["sub.fetch"]["taint_rejection_params"].clone(),
+    )
+    .await;
+    assert_eq!(sub_taint["code"], m["sub.fetch"]["taint_expected_code"]);
+
+    let mut rm_p = m["nodes.remove"]["request_params_template"].clone();
+    rm_p["name"] = json!("ContractNode");
+    assert_envelope_and_keys(v, "nodes.remove", &rpc_json(rt, "nodes.remove", rm_p).await);
+    let rm_taint = rpc_json(
+        rt,
+        "nodes.remove",
+        m["nodes.remove"]["taint_rejection_params"].clone(),
+    )
+    .await;
+    assert_eq!(rm_taint["code"], m["nodes.remove"]["taint_expected_code"]);
+
+    let snap_tmp =
+        std::env::temp_dir().join(format!("flx-contract-sp-{}.json", std::process::id()));
+    rt.set_sysproxy_snapshot_path(snap_tmp.clone());
+    rt.set_sysproxy_dry_run(true);
+    let _ = rt
+        .start_mixed_inbound("127.0.0.1:0".parse().unwrap())
+        .await
+        .unwrap();
+    let sp = &m["sysproxy.apply"];
+    assert_eq!(
+        rpc_json(rt, "sysproxy.apply", sp["ai_rejection_params"].clone()).await["code"],
+        sp["ai_expected_code"]
+    );
+    assert_eq!(
+        rpc_json(rt, "sysproxy.apply", sp["taint_rejection_params"].clone()).await["code"],
+        sp["taint_expected_code"]
+    );
+    assert_envelope_and_keys(
+        v,
+        "sysproxy.apply",
+        &rpc_json(rt, "sysproxy.apply", sp["request_params"].clone()).await,
+    );
+    let _ = rpc_json(
+        rt,
+        "sysproxy.apply",
+        json!({ "enable": false, "actor_kind": "human" }),
+    )
+    .await;
+
+    for method in ["nodes.test_latency", "traffic.stats", "connections.list"] {
+        let p = m[method]["request_params"].clone();
+        assert_envelope_and_keys(v, method, &rpc_json(rt, method, p).await);
+    }
+    rt.shutdown_mixed().await;
+    let _ = std::fs::remove_file(&snap_tmp);
+    sub_task.abort();
 }

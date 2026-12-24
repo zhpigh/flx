@@ -2,18 +2,10 @@
 
 import Foundation
 import CFlxCore
+@_exported import FlxIosModels
 
 /// Platform socket protection callback imported via Clang module `CFlxCore` (true C ABI).
 public typealias FlxTunnelProtectCallback = flx_tunnel_protect_callback
-
-/// Routing modes matching `flx_core::RoutingMode`.
-public enum FlxRoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
-    case rule
-    case global
-    case direct
-
-    public var id: String { rawValue }
-}
 
 /// Fake-IP reserved host offsets (`+1/+2/+3/+4`) on `198.18.0.0/15`.
 public struct FlxFakeIpPlan: Codable, Equatable, Sendable {
@@ -168,6 +160,27 @@ public final class FlxCoreFfiEngine {
 
     public static func abiVersion() -> UInt32 {
         flx_abi_version()
+    }
+
+    public static func l1SummaryJson() -> String? {
+        guard let ptr = flx_ffi_l1_summary_json() else {
+            return nil
+        }
+        defer { flx_string_free(ptr) }
+        return String(cString: ptr)
+    }
+
+    /// Decodes the Wave 83-85 `flx_ffi_l1_summary_json()` payload into `FlxL1Summary`.
+    public static func l1Summary() -> FlxL1Summary? {
+        guard let raw = l1SummaryJson() else {
+            return nil
+        }
+        return FlxL1Summary.parse(json: raw)
+    }
+
+    /// Enforces the strict iOS PacketTunnel `< 15 MB` Jetsam hard memory guard.
+    public static func isWithinPacketTunnelMemoryBudget(footprintBytes: UInt64) -> Bool {
+        footprintBytes < FlxTunnelMemoryBudget.hardLimitBytes
     }
 
     public static func freeCString(_ ptr: UnsafeMutablePointer<CChar>?) {

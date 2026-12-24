@@ -5,14 +5,12 @@ import Foundation
 /// Pure BCP-47 canonicalization, explicit multi-level fallback chain, RTL detection,
 /// system locale detection, and `{var}` named placeholder interpolation.
 public enum BCP47Resolver {
-    private static let rtlPrimaryLangs: Set<String> = [
-        "ae", "ar", "ckb", "dv", "fa", "he", "ks", "ps", "sd", "ug", "ur", "yi"
-    ]
+    private static let rtlPrimaryLangs: Set<String> = _flxSet("ae,ar,ckb,dv,fa,he,ks,ps,sd,ug,ur,yi")
 
     /// Canonicalize a BCP-47 or POSIX locale tag matching `flx_i18n::canonicalize_bcp47`.
     public static func canonicalize(_ input: String) -> String? {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.lowercased() != "system" else { return nil }
+        let trimmed = _flxTrim(input)
+        guard !trimmed.isEmpty, _flxLow(trimmed) != "system" else { return nil }
         let core = trimmed.split(whereSeparator: { $0 == "." || $0 == "@" }).first
             .map(String.init)?
             .trimmingCharacters(in: .whitespaces) ?? ""
@@ -27,7 +25,7 @@ public enum BCP47Resolver {
             return nil
         }
 
-        var formatted = [primary.lowercased()]
+        var formatted = [_flxLow(primary)]
         for part in rawParts.dropFirst() {
             guard !part.isEmpty, part.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else {
                 return nil
@@ -38,7 +36,7 @@ public enum BCP47Resolver {
                         || (part.count == 3 && part.allSatisfy(\.isNumber)) {
                 formatted.append(part.uppercased())
             } else if (5...8).contains(part.count) {
-                formatted.append(part.lowercased())
+                formatted.append(_flxLow(part))
             } else {
                 return nil
             }
@@ -72,8 +70,9 @@ public enum BCP47Resolver {
         case "zh-SG": return ["zh-SG", "zh-Hans", "en"]
         case "zh-Hans": return ["zh-Hans", "en"]
         case "zh": return ["zh-Hans", "en"]
+        case "pt": return ["pt", "pt-BR", "en"]
         case "pt-BR": return ["pt-BR", "pt", "en"]
-        case "pt-PT": return ["pt-PT", "pt", "en"]
+        case "pt-PT": return ["pt-PT", "pt", "pt-BR", "en"]
         case "es-MX": return ["es-MX", "es", "en"]
         case "es-419": return ["es-419", "es", "en"]
         case "ar-SA": return ["ar-SA", "ar", "en"]

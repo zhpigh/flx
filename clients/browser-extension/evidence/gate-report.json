@@ -8,16 +8,17 @@
     },
     "g2": {
       "passed": true,
-      "filesScanned": 13,
+      "filesScanned": 21,
       "jsFilesScanned": 6,
       "cssFilesScanned": 1,
       "emojiViolations": [],
       "jsViolations": [],
-      "cssViolations": []
+      "cssViolations": [],
+      "brandViolations": []
     },
     "g3": {
       "passed": true,
-      "assertionsPassed": 56,
+      "assertionsPassed": 128,
       "contractVectorSchema": "flx-rpc-contract-v1"
     },
     "g4": {
@@ -50,6 +51,9 @@
         "copiedOk": true,
         "clearedAfterDismiss": true,
         "pairOverflow": false,
+        "siteRuleUiOk": true,
+        "wave36GroupsUiOk": true,
+        "recoverUiOk": true,
         "liteReadOnlyNotGreen": true,
         "liteOverflow": false
       },
@@ -71,36 +75,67 @@
         "warm-paper": 0,
         "high-contrast": 0
       },
-      "failures": []
+      "failures": [],
+      "rsi21": {
+        "protoClean": true,
+        "imeGuarded": true,
+        "popoverClosedWithoutBubble": true,
+        "themeProtoGuarded": true,
+        "wave24Ok": true,
+        "segFillRatio": 0.96,
+        "darkCanvas": "#0A0A0A",
+        "darkSubtle": "#151515",
+        "darkRaised": "#212121",
+        "darkMuted": "#828282"
+      }
     },
     "g7": {
       "passed": true,
-      "totalBytes": 227261,
-      "totalKb": 221.9,
+      "all2x": true,
+      "totalBytes": 400332,
+      "totalKb": 390.9,
       "screenshots": [
         {
           "file": "01-ext-dark-zh-active-lease.png",
-          "bytes": 36579
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 66599
         },
         {
           "file": "02-ext-light-en-empty-lease.png",
-          "bytes": 30116
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 71928
         },
         {
           "file": "03-ext-dark-de-tab-router.png",
-          "bytes": 41670
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 68330
         },
         {
           "file": "04-ext-dark-ar-rtl-lang-popover.png",
-          "bytes": 34065
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 49764
         },
         {
           "file": "05-ext-dark-lite-fallback.png",
-          "bytes": 45276
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 73713
         },
         {
           "file": "06-ext-dark-zh-mesh-popover.png",
-          "bytes": 39555
+          "width": 720,
+          "height": 832,
+          "scale": 2,
+          "bytes": 69998
         }
       ]
     }

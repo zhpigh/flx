@@ -18,6 +18,7 @@
       {
         "name": "EntryAbility",
         "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "icon": "$media:app_icon",
         "exported": true,
         "continuable": true,
         "skills": [

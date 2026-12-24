@@ -12,10 +12,10 @@
 
 Traditional VPN clients wrap copyleft cores in heavy desktop shells and assume only humans click buttons. `flx` is a clean-room **Apache-2.0** Rust single core (`unsafe_code = "forbid"` across all 8 core/data/mesh/heal/control/CLI crates, with a thin panic-safe `flx-ffi` C11 ABI library) featuring:
 
-- **100% Backward-Compatible Config Importers & Weak-Crypto Guard (`flx-core::config`)**: Lossless import of Share URIs, Base64 subscriptions, Clash YAML, Sing-box JSON, **Shadowrocket & Surge `.conf`** (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`), **WireGuard `wg-quick .conf`** (`[Interface]` + multiple `[Peer]`), and legacy enterprise VPN descriptors (`L2TP/IPsec`, `PPTP`, `SoftEther`) with explicit `LegacyWeakCryptoWarning` diagnostics recommending `WireGuard`/`VLESS`/`Hysteria2`.
+- **100% Backward-Compatible Config Importers, Real Subscriptions & Usability Backend (`flx-core::config`, `flx-daemon`, `flx-capture`)**: Lossless import of Share URIs, Base64 subscriptions (including real HTTP/HTTPS `sub.fetch` with SSRF/taint guard & redacted audit + node grouping & safe `nodes.remove`), Clash YAML, Sing-box JSON, **Shadowrocket & Surge `.conf`** (`[General]`, `[Proxy]`, `[Proxy Group]`, `[Rule]`), **WireGuard `wg-quick .conf`** (`[Interface]` + multiple `[Peer]`), concurrent TCP latency probing (`nodes.test_latency`, bounded Semaphore `<= 8`), Human-only atomic `0600`-snapshot macOS/OS system proxy toggle (`sysproxy.apply`), lock-free Mixed throughput & bounded 64-connection telemetry (`traffic.stats`, `connections.list`), and legacy enterprise VPN descriptors (`L2TP/IPsec`, `PPTP`, `SoftEther`) with explicit `LegacyWeakCryptoWarning` diagnostics recommending `WireGuard`/`VLESS`/`Hysteria2`.
 - **Zero-Config Universal P2P & Liquid Mesh (`crates/flx-mesh`)**: Sovereign Ed25519 identity (`flx://peer/<pubkey_hex>`), zero-account deterministic CGNAT (`100.64.0.0/10`), **Liquid Mesh** bidirectional shortest/fastest cycle-free path engine (`MAX_LIQUID_HOPS = 3`) with per-destination optimal egress & QoS lane separation (`ControlTunnel`/`RealtimeAv` low-jitter vs `ObjectStream`/`Bulk` high-throughput), hysteresis damping, battery/metered down-weighting, `ShareEgressPolicy` sovereignty & 0ms Human preemption, RFC 5389 STUN + UPnP/NAT-PMP/PCP + IPv6-first RFC 8445 ICE + Disco + ChaCha20-Poly1305 443 encrypted relay, default-deny `PortExposureAcl`, `PeerDrop`, and anti-HoL multi-QoS scheduler.
 - **One-Click Self-Healing Connectivity (`crates/flx-heal`)**: Automatic protocol escalation ladder (`Direct -> UDP/QUIC -> TCP+TLS/ClientHello Fragment -> 443 WSS/H3/Proxy-over-Proxy/Decentralized Relay`), Captive Portal HTTP 302 isolated auth (never disarms Kill Switch), Happy Eyeballs v2 (RFC 8305), automatic PMTU blackhole clamping (`1420 -> 1280`), corporate HTTP CONNECT chaining, and DNS poison failover — verified by real bidirectional end-state truth probes.
-- **100-Year Forward Abstractions (`flx-core::future`, ADR 0005)**: Pluggable post-quantum `KeyExchangeSuite` (`X25519` + `HybridX25519MlKem768`), goal-driven AI `IntentRoute` (`flx_intent_connect`), and medium-agnostic `TransportMedium` (`IpInternet`, `QuicDatagram`, `HttpsRelay`, `LocalNearFieldMesh`, `DelayTolerantDtn`).
+- **100-Year Forward Abstractions, Multi-Protocol Data Plane, Self-Evolving Routing & Unified Anti-Leak DNS (`flx-core::{dns,routing::adaptive}`, `flx-proto::{anytls,trojan,vless,ss_aead,ss2022,hysteria2}`, ADR 0005)**: Pluggable `OutboundDialer` + `DialerRegistry` with `CryptoSuiteId::X25519MlKem1024Hybrid`, `CarrierKind` (`RealtimeStream`/`NearFieldMesh`/`DelayTolerantBundle`), and `TransportPolymorph`; real zero-GPL AnyTLS v2, Hysteria2 (QUIC HTTP/3 `/auth` 233 + `0x401` TCP framing + `PinnedCertVerifier` + `BootstrapResolver`), Shadowsocks-2022 (`2022-blake3-aes-256-gcm` & `2022-blake3-chacha20-poly1305` with auto-routing from Clash/Shadowrocket `type: ss`), Trojan-over-TLS, VLESS-over-TLS/TCP, and Shadowsocks AEAD (`aes-256-gcm` / `chacha20-ietf-poly1305`) wired directly into `MixedInbound` with fail-closed `outbound_protocol` telemetry; single-kernel `UnifiedDnsEngine` (`*.flx.mesh` + `custom_records` zero-hijack, bounded 4,096-entry LRU `198.18.0.0/15` Fake-IP with `MixedInbound` reverse-lookup, `china_direct`/overseas split, `dns.resolve`/`dns.stats` RPCs); bounded `AdaptiveNodeScorer` (EMA RTT + `Closed`/`Open`/`HalfOpen` circuit breaker) with 3-hop in-region failover, sleep-wake `network.recover` pool/DNS flush RPC, strict anti-drift `auto:<REGION>` policy groups, 8 built-in zero-regex Service Packs, `AppProcess` matching, RSI #09 `0600` anti-TOCTOU `.bak` dual-generation persistence for `profile.json`/`rules.json`, and `rules.{list,set,test}` RPCs.
 
 - **Kernel-Level AI Safety Guardrails + Five-Plane Taint Isolation (`ori · emo · flx · mgo · sen`)**: Anti-Self-Lockout Pin, 2PC + Dead-Man's Switch auto-rollback, Ephemeral TTL Overlay, Human Preemption + redacted monotonic Audit Ledger, AI Isolated Local Proxy (`127.0.0.1:0`), isomorphic `client_plane` / `qos_class` / `trust` metadata, and hard `UntrustedExternal` taint isolation (blocks permanent config edits, Kill Switch disarm, or Human preemption; caps ephemeral TTL `<= 300s`).
 - **Full Clean-Room Protocol Stack (P0 + P1/P2 Enterprise + Orthogonal P2P Mesh)**:
@@ -58,22 +58,22 @@ flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
 flxctl pair create --relay https://relay.example.com --ttl-secs 300 --json
 flxctl pair inspect "flx://pair?relay=..." --json
 
-# Start the 0600 UDS daemon with capability token auth (optional loopback Mixed inbound)
-flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token --mixed-listen 127.0.0.1:7890
+# Start the 0600 UDS daemon with capability token auth (defaults to $XDG_RUNTIME_DIR/flx or ~/.flx/run)
+flxctl daemon --mixed-listen 127.0.0.1:7890
 
 # Import nodes, diagnose/self-heal a target, inspect Mesh, or spin up an intent/isolated proxy
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos ControlTunnel --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token isolated-proxy create --outbound direct --ttl 60 --reason "probe" --json
+flxctl import ./profile.conf --json
+flxctl diagnose https://example.com --json
+flxctl heal 127.0.0.1:443 --json
+flxctl mesh status --json
+flxctl liquid status --json
+flxctl liquid route github.com --qos ControlTunnel --json
+flxctl intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
+flxctl isolated-proxy create --outbound direct --ttl 60 --reason "probe" --json
 
 # 6-tier theme & global BCP-47 locale preferences
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token theme warm-paper --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token locale zh-Hans --json
+flxctl theme warm-paper --json
+flxctl locale zh-Hans --json
 ```
 
 ### Native MCP Server (`flxctl mcp`)
@@ -126,9 +126,9 @@ Measured locally on macOS arm64 (`CARGO_BUILD_JOBS=2 RUST_TEST_THREADS=2`, Swift
 | `flxctl --version` cold start (10 runs median / P95) | `< 100 ms` | **`4.48 ms`** / **`5.84 ms`** |
 | `flxctl status --offline --json` cold start (10 runs median / P95) | `< 100 ms` (`< 10 ms` median) | **`9.73 ms`** / **`18.96 ms`** |
 | `flxctl daemon` idle RSS | `< 25.0 MB` (`< 5.0 MB` goal) | **`3.39 MB`** (`3,472 KB`) |
-| All-in-one macOS `Flx.app` (`FlxMacApp` + signed `flxctl` + 26 locales) | `<= 5.00 MB` (`<= 4.00 MB` goal) | **`3.815 MB`** (`3,999,795 bytes`; 52.7x smaller than 201 MB) |
-| `Flx.app` signed GUI cold start (`--bench-startup-json`, 5 runs median) | `< 500 ms` (inspector deferred) | **`82.59 ms`** init / **`93.43 ms`** process wall |
-| `Flx.app` signed GUI idle memory (`--bench-startup-json`, 5 runs median) | `< 100 MB` RSS | **`27.03 MB`** RSS (`27,680 KB`) / **`9.16 MB`** `phys_footprint` |
+| All-in-one macOS `flx.app` (`FlxMacApp` + signed `flxctl` + 26 locales) | `<= 5.00 MB` (`<= 4.00 MB` goal) | **`3.815 MB`** (`3,999,795 bytes`; 52.7x smaller than 201 MB) |
+| `flx.app` signed GUI cold start (`--bench-startup-json`, 5 runs median) | `< 500 ms` (inspector deferred) | **`82.59 ms`** init / **`93.43 ms`** process wall |
+| `flx.app` signed GUI idle memory (`--bench-startup-json`, 5 runs median) | `< 100 MB` RSS | **`27.03 MB`** RSS (`27,680 KB`) / **`9.16 MB`** `phys_footprint` |
 | Router WebUI bundle (`clients/router-webui/public/`, zero-dep) | `< 300 KB` raw / `< 80 KB` gzip | **`152.04 KB`** raw / **`39.44 KB`** gzip (`7/7` + contract vectors) |
 | Browser Extension (`clients/browser-extension/`) | `7/7` Chrome + contract vectors | **PASS** (`7/7`, 56 assertions, 0% idle diff) |
 | macOS XCTest + Live Swift<->Rust UDS E2E & `<= 400`-line full Swift gate | `>= 32` tests, 0 over-limit | **PASS** (`33/33` XCTest, 50/50 `.swift` files `<= 400` lines) |

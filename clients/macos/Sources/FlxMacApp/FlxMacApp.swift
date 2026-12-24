@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Combine
 import FlxClientCore
 import SwiftUI
 
-/// Entry point supporting normal interactive `Flx.app` launch, headless 2x Retina SwiftUI
+/// Entry point supporting normal interactive `flx.app` launch, headless 2x Retina SwiftUI
 /// screenshot rendering (`--render-evidence <dir>`), and read-only startup/RSS benchmarking
 /// (`--bench-startup-json`).
 @main
@@ -17,37 +18,64 @@ enum FlxAppEntry {
                 StartupBenchmark.runAndExit(entryNanos: entryNanos)
             }
         }
-        if let idx = args.firstIndex(of: "--render-evidence"), idx + 1 < args.count {
-            let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
-            MainActor.assumeIsolated {
-                let app = NSApplication.shared
-                app.setActivationPolicy(.prohibited)
-                do {
-                    try EvidenceScreenshotExporter.renderAll(to: outputDir)
-                    Darwin.exit(0)
-                } catch {
-                    fputs("ERROR rendering 2x screenshots: \(error)\n", stderr)
-                    Darwin.exit(1)
+        #if FLX_INCLUDE_EVIDENCE
+        let evidenceJobs: [(String, @MainActor (URL) throws -> Void)] = [
+            ("--render-evidence", { dir in
+                try EvidenceScreenshotExporter.renderAll(to: dir)
+                try EvidenceScreenshotExporter.renderWave31(to: dir.appendingPathComponent("wave31", isDirectory: true))
+                try EvidenceMotionExporter.renderAll(to: dir.appendingPathComponent("motion", isDirectory: true))
+            }),
+            ("--render-evidence-wave16b", EvidenceScreenshotExporter.renderWave16B),
+            ("--render-evidence-wave67", EvidenceScreenshotExporter.renderWave67),
+            ("--render-evidence-wave68", EvidenceScreenshotExporter.renderWave68),
+            ("--render-evidence-wave69", EvidenceScreenshotExporter.renderWave69),
+            ("--render-evidence-wave77", EvidenceScreenshotExporter.renderWave77),
+            ("--render-evidence-wave78", EvidenceScreenshotExporter.renderWave78),
+            ("--render-evidence-v1", EvidenceScreenshotExporter.renderV1)
+        ]
+        for (flag, render) in evidenceJobs {
+            if let idx = args.firstIndex(of: flag), idx + 1 < args.count {
+                let outputDir = URL(fileURLWithPath: args[idx + 1], isDirectory: true)
+                MainActor.assumeIsolated {
+                    NSApplication.shared.setActivationPolicy(.prohibited)
+                    do { try render(outputDir); Darwin.exit(0) }
+                    catch { fputs("ERROR rendering \(flag): \(error)\n", stderr); Darwin.exit(1) }
                 }
             }
         }
+        #endif
         FlxMacApp.main()
     }
 }
 
-/// Shared holder keeping the embedded `flxctl daemon` lifecycle anchored to app lifetime.
+/// Shared holder keeping the embedded `flxctl daemon` lifecycle anchored to app lifetime
+/// and cleanly restoring macOS system proxy before process termination.
 final class EmbeddedDaemonHolder: @unchecked Sendable {
     static let shared = EmbeddedDaemonHolder()
     private let lock = NSLock()
     private var manager: EmbeddedDaemonManager?
+    private var rpcClient: UdsRpcClient?
+    private var terminationCleanup: (@Sendable () -> Void)?
+
+    func registerTerminationCleanup(_ cleanup: @escaping @Sendable () -> Void) {
+        lock.lock()
+        terminationCleanup = cleanup
+        lock.unlock()
+    }
 
     func bootstrapIfBundled() -> UdsRpcClient {
         let env = ProcessInfo.processInfo.environment
         if let explicitSocket = env["FLX_SOCKET"], !explicitSocket.isEmpty {
-            return UdsRpcClient(
+            let defaultTokenPath = EmbeddedDaemonManager.defaultRuntimeDirectory()
+                .appendingPathComponent("flx.token").path
+            let client = UdsRpcClient(
                 socketPath: explicitSocket,
-                tokenFilePath: env["FLX_TOKEN_FILE"] ?? "/tmp/flx.token"
+                tokenFilePath: env["FLX_TOKEN_FILE"] ?? defaultTokenPath
             )
+            lock.lock()
+            rpcClient = client
+            lock.unlock()
+            return client
         }
 
         if let binaryURL = EmbeddedDaemonManager.locateDaemonBinary() {
@@ -57,43 +85,151 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
                 mixedListenAddr: "127.0.0.1:0"
             )
             let mgr = EmbeddedDaemonManager(config: config)
-            do {
-                try mgr.start()
-                lock.lock()
-                manager = mgr
-                lock.unlock()
-                return mgr.makeRpcClient()
-            } catch {
-                fputs("flx embedded daemon startup warning: \(error.localizedDescription)\n", stderr)
-                return mgr.makeRpcClient()
+            let client = mgr.makeRpcClient()
+            lock.lock()
+            manager = mgr
+            rpcClient = client
+            lock.unlock()
+            // Launch embedded flxctl daemon asynchronously with bounded TerminateAndSpawn self-heal retries.
+            Task.detached(priority: .userInitiated) {
+                let maxAttempts = 3
+                for attempt in 1...maxAttempts {
+                    do {
+                        try mgr.start()
+                        return
+                    } catch {
+                        fputs(
+                            "flx embedded daemon startup attempt \(attempt)/\(maxAttempts) warning: \(error.localizedDescription)\n",
+                            stderr
+                        )
+                        if attempt < maxAttempts {
+                            try? await Task.sleep(nanoseconds: 250_000_000)
+                        }
+                    }
+                }
             }
+            return client
         }
 
-        return UdsRpcClient()
+        let client = UdsRpcClient()
+        lock.lock()
+        rpcClient = client
+        lock.unlock()
+        return client
     }
 
-    func shutdown() {
+    /// Synchronously disable/restore macOS system proxy if active, stop wake observer, then stop embedded daemon.
+    func shutdownAndRestoreSysProxy() {
         lock.lock()
+        let client = rpcClient
         let current = manager
+        let cleanup = terminationCleanup
         manager = nil
+        rpcClient = nil
+        terminationCleanup = nil
         lock.unlock()
+
+        cleanup?()
+
+        if let client {
+            let sem = DispatchSemaphore(value: 0)
+            Task.detached(priority: .userInitiated) {
+                let st = await client.status()
+                if st.ok, st.facts["sysproxy_enabled"]?.boolValue == true {
+                    _ = await client.applySysProxy(
+                        enable: false,
+                        reason: "macos app quit restore"
+                    )
+                }
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 2.0)
+        }
         current?.stop()
     }
 }
 
-/// AppKit delegate ensuring immediate zero-FOUC system appearance detection on launch
-/// and clean SIGTERM shutdown of the embedded `flxctl` daemon on quit.
+/// AppKit delegate ensuring zero-FOUC launch, single-authority Dock icon theme sync,
+/// Dock click Youkun micro-motion, and clean system proxy restore on quit.
+@MainActor
 final class FlxAppDelegate: NSObject, NSApplicationDelegate {
+    static weak var sharedThemeController: ThemeController?
+
+    private var appearanceObservation: NSKeyValueObservation?
+    private var systemThemeObserver: NSObjectProtocol?
+    private var themeChangeCancellable: AnyCancellable?
+
+    func syncAuthoritativeDockIcon(force: Bool = false) {
+        if let themeController = Self.sharedThemeController {
+            let targetAppearance = themeController.preference.windowAppearance
+            if NSApp?.appearance != targetAppearance {
+                NSApp?.appearance = targetAppearance
+            }
+            let liveSys = SystemAppearanceResolver.currentAppearance()
+            if themeController.systemAppearance != liveSys {
+                themeController.updateSystemAppearance(liveSys)
+            }
+            _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme, force: force)
+        } else {
+            _ = FlxRuntimeAppIconSync.shared.sync(for: SystemAppearanceResolver.currentTheme(), force: force)
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        installAppearanceObservers()
+        syncAuthoritativeDockIcon(force: true)
+        FlxDockMotionPlayer.shared.playIfAllowed(for: FlxRuntimeAppIconSync.shared.dockIconTheme)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        syncAuthoritativeDockIcon(force: false)
+        FlxDockMotionPlayer.shared.playIfAllowed(for: FlxRuntimeAppIconSync.shared.dockIconTheme)
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        EmbeddedDaemonHolder.shared.shutdown()
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
+        if let obs = systemThemeObserver {
+            DistributedNotificationCenter.default().removeObserver(obs)
+            systemThemeObserver = nil
+        }
+        themeChangeCancellable?.cancel()
+        themeChangeCancellable = nil
+        EmbeddedDaemonHolder.shared.shutdownAndRestoreSysProxy()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    private func installAppearanceObservers() {
+        appearanceObservation?.invalidate()
+        appearanceObservation = NSApp?.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                self?.syncAuthoritativeDockIcon(force: false)
+            }
+        }
+        if systemThemeObserver == nil {
+            systemThemeObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Notification.Name("AppleInterfaceThemeChangedNotification"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.syncAuthoritativeDockIcon(force: false)
+                }
+            }
+        }
+        if let tc = Self.sharedThemeController {
+            themeChangeCancellable?.cancel()
+            themeChangeCancellable = tc.objectWillChange.sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.syncAuthoritativeDockIcon(force: false)
+                }
+            }
+        }
     }
 }
 
@@ -104,24 +240,65 @@ struct FlxMacApp: App {
     @StateObject private var themeController: ThemeController
     @StateObject private var localeStore: GlobalLocaleStore
     @StateObject private var viewModel: AppViewModel
+    @State private var menuBarMotionProgress: Double = 0.0
 
     init() {
-        let initialAppearance: EffectiveAppearance
-        if let app = NSApp {
-            initialAppearance = WindowZeroFoucHelper.Coordinator.resolveSystemAppearance(app.effectiveAppearance)
-        } else {
-            let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
-            initialAppearance = (defaultsStyle == "Dark") ? .dark : .light
-        }
+        let initialAppearance = SystemAppearanceResolver.currentAppearance(app: NSApp)
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
-        let theme = ThemeController(systemAppearance: initialAppearance)
-        let locales = GlobalLocaleStore()
+        let prefsStore = SovereignPrefsStore()
+        let brainStore = SovereignBrainStore()
+        let theme = ThemeController(
+            systemAppearance: initialAppearance,
+            initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.themePreference : nil
+        )
+        FlxAppDelegate.sharedThemeController = theme
+        FlxDockMotionPlayer.shared.setLiveThemeResolver { [weak theme] in
+            theme?.resolvedTheme ?? SystemAppearanceResolver.currentTheme()
+        }
+        if let app = NSApp {
+            app.appearance = theme.preference.windowAppearance
+            _ = FlxRuntimeAppIconSync.shared.sync(for: theme.resolvedTheme, force: true)
+        }
+        let locales = GlobalLocaleStore(
+            deferArchiveLoad: true,
+            initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.language : nil
+        )
         let vm = AppViewModel(
             transport: rpcClient,
             themeController: theme,
-            localeStore: locales
+            localeStore: locales,
+            sovereignPrefsStore: prefsStore,
+            sovereignBrainStore: brainStore
         )
+        // Defer non-critical first-frame work (network wake observer, SMAppService status,
+        // 200-locale LZMA archive hydration, sovereign prefs/brain hot sync) after first frame paints.
+        // Authoritative Dock icon sync + cold-start motion run in applicationDidFinishLaunching.
+        Task { @MainActor [weak vm, weak locales] in
+            locales?.prewarmArchiveInBackground()
+            vm?.startNetworkWakeObserver()
+            vm?.syncLaunchAtLoginStatus()
+            vm?.startPermissionCenter()
+            vm?.startSovereignPrefsSync()
+            vm?.startSovereignBrainSync()
+        }
+        EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    vm?.stopNetworkWakeObserver()
+                    vm?.stopPermissionCenter()
+                    vm?.stopSovereignPrefsSync()
+                    vm?.stopSovereignBrainSync()
+                }
+            } else {
+                Task { @MainActor in
+                    vm?.stopNetworkWakeObserver()
+                    vm?.stopPermissionCenter()
+                    vm?.stopSovereignPrefsSync()
+                    vm?.stopSovereignBrainSync()
+                }
+            }
+        }
 
         _themeController = StateObject(wrappedValue: theme)
         _localeStore = StateObject(wrappedValue: locales)
@@ -137,22 +314,59 @@ struct FlxMacApp: App {
             )
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1080, height: 680)
+        .defaultSize(width: 920, height: 620)
         .commands {
-            CommandMenu("View") {
-                Button(localeStore.ui("inspector.toggle")) {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        viewModel.toggleInspector()
+            CommandGroup(replacing: .appSettings) {
+                Button(localeStore.ui(_Uk.nav_settings)) {
+                    viewModel.openSettings(section: viewModel.activeSettingsSection)
+                    if viewModel.releaseScope == .v1 {
+                        openWindow(id: "main")
+                    } else {
+                        openWindow(id: "settings")
                     }
+                    NSApp.activate(ignoringOtherApps: true)
                 }
-                .keyboardShortcut("\\", modifiers: [.command])
+                .keyboardShortcut(",", modifiers: [.command])
+            }
 
-                Button(localeStore.ui("import.title")) {
-                    viewModel.isImportSheetPresented = true
+            CommandMenu("flx") {
+                Button(localeStore.ui(_Uk.iceberg_cmdk_menu_title)) {
+                    viewModel.toggleCommandPalette()
+                }
+                .keyboardShortcut("k", modifiers: [.command])
+
+                Button(localeStore.ui(_Uk.add_title)) {
+                    viewModel.isAddSheetPresented = true
                 }
                 .keyboardShortcut("i", modifiers: [.command])
+
+                Button(localeStore.ui(_Uk.action_speed_test)) {
+                    Task { await viewModel.testLatency() }
+                }
+                .keyboardShortcut("t", modifiers: [.command])
+
+                if viewModel.releaseScope.showsLiveConnections {
+                    Button(localeStore.ui("liveconn.open_entry")) {
+                        viewModel.openLiveConnectionsSheet()
+                    }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                }
             }
         }
+
+        Window(localeStore.ui(_Uk.settings_title), id: "settings") {
+            SettingsWindowContent(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore,
+                openMainWindow: {
+                    openWindow(id: "main")
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            )
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 760, height: 520)
 
         MenuBarExtra {
             MenuBarPopoverView(
@@ -164,17 +378,10 @@ struct FlxMacApp: App {
                     openWindow(id: "main")
                 }
             )
+            .onAppear { FlxYoukunMotion.runOnce(slot: 2) { p, _ in menuBarMotionProgress = p } }
         } label: {
-            Image(systemName: menuBarSymbolName)
-                .symbolRenderingMode(.monochrome)
+            Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive, progress: menuBarMotionProgress))
         }
         .menuBarExtraStyle(.window)
-    }
-
-    private var menuBarSymbolName: String {
-        if viewModel.totalActiveAiGovernanceCount > 0 {
-            return "dot.radiowaves.left.and.right"
-        }
-        return viewModel.isProtectedActive ? "shield.lefthalf.filled" : "shield"
     }
 }

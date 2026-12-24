@@ -20,7 +20,13 @@ let package = Package(
     ],
     targets: [
         .target(
+            name: "FlxCopyBlob",
+            path: "Sources/FlxCopyBlob",
+            publicHeadersPath: "include"
+        ),
+        .target(
             name: "FlxClientCore",
+            dependencies: ["FlxCopyBlob"],
             path: "Sources/FlxClientCore"
         ),
         .executableTarget(

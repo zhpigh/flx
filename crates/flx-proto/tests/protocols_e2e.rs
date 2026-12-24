@@ -106,7 +106,7 @@ async fn shadowsocks_legacy_aead_and_ss2022_loopback_with_replay_rejection() {
         fixed_hdr.extend_from_slice(&(var_hdr.len() as u16).to_be_bytes());
         let mut nonce = [0u8; 12];
         aead.seal_in_place(&subkey, nonce, &mut fixed_hdr).unwrap();
-        increment_nonce_le(&mut nonce);
+        increment_nonce_le(&mut nonce).unwrap();
         aead.seal_in_place(&subkey, nonce, &mut var_hdr).unwrap();
 
         let mut raw_handshake = Vec::new();

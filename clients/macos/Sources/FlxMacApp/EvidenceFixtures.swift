@@ -3,18 +3,22 @@
 import FlxClientCore
 import Foundation
 
-/// Deterministic realistic fixtures for offline 2x Retina SwiftUI screenshot rendering.
+#if FLX_INCLUDE_EVIDENCE
+
+/// Deterministic realistic fixtures for offline 2x Retina native macOS screenshot rendering (Wave 10D).
 @MainActor
 enum EvidenceFixtures {
     static func makeBaseViewModel(
         theme: ThemePreference,
-        locale: String
+        locale: String = "zh-Hans",
+        systemAppearance: EffectiveAppearance? = nil
     ) -> (AppViewModel, ThemeController, GlobalLocaleStore) {
         let suite = "dev.flx.evidence.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
 
-        let tc = ThemeController(defaults: defaults, systemAppearance: theme == .light ? .light : .dark)
+        let resolvedSys = systemAppearance ?? (theme == .dark ? .dark : .light)
+        let tc = ThemeController(defaults: defaults, systemAppearance: resolvedSys)
         tc.setPreference(theme)
         let ls = GlobalLocaleStore(defaults: defaults, preferredLanguages: [locale])
         ls.setPreference(locale)
@@ -24,20 +28,42 @@ enum EvidenceFixtures {
             transport: StaticNoopTransport(),
             themeController: tc,
             localeStore: ls,
-            nowProvider: { fixedNow }
+            nowProvider: { fixedNow },
+            nodeOverrideDefaults: defaults
         )
-        vm.inspectorVisible = true
         vm.connectionPhase = .connected
-        vm.nodes = [
-            OutboundNode(name: "jp-tokyo-01", protocolName: "vless", server: "tokyo.flx.example", port: 443),
-            OutboundNode(name: "sg-edge-02", protocolName: "hysteria2", server: "sg.flx.example", port: 443),
-            OutboundNode(name: "de-frankfurt-01", protocolName: "wireguard", server: "fra.flx.example", port: 51820),
-            OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
+        vm.isSysProxyEnabled = true
+        vm.trafficStats = TrafficStats(
+            stateVersion: 14,
+            upBps: 24 * 1024,
+            downBps: 1_887_437,
+            totalUpBytes: 18 * 1024 * 1024,
+            totalDownBytes: 420 * 1024 * 1024,
+            activeConnections: 12
+        )
+        vm.trafficHistory = [
+            420_000, 510_000, 480_000, 760_000, 1_120_000, 980_000,
+            1_480_000, 1_360_000, 1_940_000, 1_720_000, 2_080_000, 1_890_000
         ]
+        vm.recentConnections = sampleConnections(outbound: "香港 01 · 专线")
+        vm.nodes = sampleNodes()
+        vm.subscriptions = sampleSubscriptions()
+        vm.servicePacks = ServicePackSummary.builtinFallbacks
+        vm.regionGroups = sampleRegionGroups()
+        vm.userRules = sampleUserRules()
+        vm.latencyByNode = [
+            "香港 01 · 专线": 28,
+            "新加坡 02 · 极速": 52,
+            "日本 东京 01": 74,
+            "台湾 台北 01": 146,
+            "美国 硅谷 01": 188,
+            "德国 法兰克福": 342
+        ]
+        vm.latencyFailedNodes = ["英国 伦敦 02"]
         vm.status = StatusSnapshot(
             stateVersion: 14,
             mode: .rule,
-            selectedOutbound: "jp-tokyo-01",
+            selectedOutbound: "auto:fastest",
             theme: theme,
             effectiveTheme: tc.resolvedTheme,
             locale: locale,
@@ -45,307 +71,296 @@ enum EvidenceFixtures {
             fakeIp: true,
             sniffing: true,
             killSwitch: true,
-            nodeCount: 4,
+            nodeCount: vm.nodes.count,
             activeLeases: 0,
             activeIsolatedProxies: 0,
-            pendingTx: nil,
-            availableThemes: ThemePreference.allCases.map(\.rawValue),
-            supportedLocalesCount: 200,
-            mixedListen: "127.0.0.1:54120",
-            tunCapability: TunCapabilityReport(
-                platform: "macos",
-                backend: "macos_utun",
-                privileged: false,
-                deviceAvailable: true,
-                effectiveMode: .mixedFallback,
-                reason: "non-root user uses loopback mixed proxy fallback"
-            )
+            mixedListen: "127.0.0.1:7890",
+            sysproxyEnabled: true,
+            lastRttMs: 28
         )
-        vm.sysProxyStatus = SysProxyStatusReport(
-            stateVersion: 14,
-            managedActive: false,
-            probeOk: true,
-            probe: OsSysProxyProbe(
-                platform: "macos",
-                serviceName: "Wi-Fi",
-                detectedServices: ["Wi-Fi"],
-                snapshot: ProxySnapshot(capturedAtMs: 1_760_000_000_000)
-            )
-        )
+        vm.nodePolicies = sampleNodePolicies()
         return (vm, tc, ls)
     }
 
-    static func configureLightMain(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .nodes
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 28)
+    static func configureHome(_ vm: AppViewModel) {
+        vm.activePage = .home
+        vm.meshPeers = samplePeers()
     }
 
-    static func configureDarkMeshHeal(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .mesh
+    static func configureLightConnect(_ vm: AppViewModel) {
+        vm.activePage = .connect
+    }
+
+    static func configureDarkConnect(_ vm: AppViewModel) {
+        vm.activePage = .connect
         vm.status = StatusSnapshot(
-            stateVersion: 18,
-            mode: .rule,
-            selectedOutbound: "sg-edge-02",
+            stateVersion: 15,
+            mode: .global,
+            selectedOutbound: "新加坡 02 · 极速",
             theme: .dark,
             effectiveTheme: .dark,
-            locale: "en",
-            activeLocale: "en",
+            locale: "zh-Hans",
+            activeLocale: "zh-Hans",
             fakeIp: true,
             sniffing: true,
             killSwitch: true,
-            nodeCount: 4,
+            nodeCount: vm.nodes.count,
             activeLeases: 0,
             activeIsolatedProxies: 0,
-            mixedListen: "127.0.0.1:54120"
+            mixedListen: "127.0.0.1:7890",
+            sysproxyEnabled: true,
+            lastRttMs: 52
         )
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 34)
-        vm.lastHealReport = HealReport(
-            target: "1.1.1.1:443",
-            state: .healthyVerified,
-            detectedCauses: ["udp_blocked"],
-            winningCandidate: "sg-tls-fallback",
-            winningTier: .tcpTls,
-            winningProtocol: "vless_reality",
-            verifiedRttMs: 34,
-            verifiedThroughputKbps: 18400,
-            verifiedBidirectionalBytes: 4096,
-            killSwitchKeptArmed: true,
-            attempts: [
-                ProbeAttemptRecord(candidate: "direct-target", tier: .direct, protocolLabel: "direct", ok: false, rootCause: "dpi_first_packet_rst", detail: "RST"),
-                ProbeAttemptRecord(candidate: "sg-quic", tier: .udpQuic, protocolLabel: "hysteria2", ok: false, rootCause: "udp_blocked", detail: "timeout"),
-                ProbeAttemptRecord(candidate: "sg-tls-fallback", tier: .tcpTls, protocolLabel: "vless", ok: true, rootCause: "none", rttMs: 34, verifiedBytes: 4096, detail: "echo verified")
-            ]
+        vm.trafficStats = TrafficStats(
+            stateVersion: 15,
+            upBps: 18 * 1024,
+            downBps: 2_621_440,
+            totalUpBytes: 22 * 1024 * 1024,
+            totalDownBytes: 640 * 1024 * 1024,
+            activeConnections: 16
         )
-        vm.meshStatus = makeMeshStatus()
-        vm.meshPeers = makeMeshPeers()
-        vm.meshSubTab = .liquid
-        vm.liquidStatus = makeLiquidStatus()
-        vm.liquidTargetInput = "github.com"
-        vm.liquidQosClass = .controlTunnel
-        vm.lastLiquidDecision = makeLiquidDecision()
-        vm.activePairSession = makePairSession()
+        vm.trafficHistory = [
+            540_000, 720_000, 680_000, 1_180_000, 1_640_000, 1_490_000,
+            2_120_000, 1_960_000, 2_760_000, 2_420_000, 2_840_000, 2_620_000
+        ]
+        vm.recentConnections = sampleConnections(outbound: "新加坡 02 · 极速")
+        vm.preferredConnectInspectorTab = "connections"
+        vm.inspectedNodeName = "新加坡 02 · 极速"
+        vm.nodeOverridePolicies = [
+            "新加坡 02 · 极速": .forceGlobal,
+            "美国 硅谷 01": .ruleOnly
+        ]
+        vm.nodePolicies = sampleNodePolicies()
+        vm.isModeOverriddenByNode = true
     }
 
-    static func configureMidnightImportWarning(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .nodes
-        vm.isImportSheetPresented = true
-        vm.importPayloadInput = """
-        [Proxy]
-        sg-edge = trojan, sg.flx.example, 443, password=demo
-        corp-legacy-pptp = pptp, vpn.corp.example, 1723
-        [Rule]
-        DOMAIN-SUFFIX,anthropic.com,sg-edge
-        FINAL,DIRECT
-        """
-        vm.lastImportResult = NodesImportResult(
-            stateVersion: 21,
-            format: "surge_shadowrocket",
-            imported: 2,
-            names: ["sg-edge", "corp-legacy-pptp"],
-            rulesImported: 2,
-            proxyGroupsImported: 0,
-            legacyWarnings: [
-                LegacyWeakCryptoWarning(
-                    code: "LEGACY_WEAK_CRYPTO",
-                    nodeName: "corp-legacy-pptp",
-                    protocolName: "pptp",
-                    severity: "warning",
-                    recommendedUpgrades: ["WireGuard", "VLESS", "Hysteria2"],
-                    detail: "PPTP uses MS-CHAPv2/MPPE which is cryptographically broken; migrate to modern authenticated transport."
-                )
-            ]
-        )
+    static func configureRulesPage(_ vm: AppViewModel) {
+        vm.activePage = .rules
+        vm.lastRuleTestResult = nil
+        vm.lastRuleTestError = nil
     }
 
-    static func configureWarmPaperAiLease(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .preferences
-        let nowMs: UInt64 = 1_760_000_000_000
-        vm.status = StatusSnapshot(
-            stateVersion: 27,
-            mode: .rule,
-            selectedOutbound: "de-frankfurt-01",
-            theme: .warmPaper,
-            effectiveTheme: .warmPaper,
-            locale: "en",
-            activeLocale: "en",
-            fakeIp: true,
-            sniffing: true,
-            killSwitch: true,
-            nodeCount: 4,
-            activeLeases: 1,
-            activeIsolatedProxies: 1,
-            pendingTx: PendingTransaction(
-                txId: "tx-0004",
-                snapshotId: "snap-0003",
-                actorId: "codex-agent",
-                reason: "switch to global for registry fetch",
-                deadlineMs: nowMs + 8_000,
-                proposedMode: .global,
-                proposedOutbound: "jp-tokyo-01"
+    static func configureAddRuleModal(_ vm: AppViewModel) {
+        configureRulesPage(vm)
+        vm.isAddRuleSheetPresented = true
+    }
+
+    static func configureLogsPage(_ vm: AppViewModel) {
+        vm.activePage = .logs
+        let baseMs: UInt64 = 1_760_000_000_000
+        let ls = vm.localeStore
+        vm.runtimeLogEvents = [
+            RuntimeLogEntry(
+                id: "rt-1",
+                timestampMs: baseMs - 4_000,
+                category: .connection,
+                source: .connection,
+                summary: ls.ui("logs.ev_latency_tested", params: ["ok": "6", "total": "7"]),
+                detail: "min 28 ms"
             ),
-            mixedListen: "127.0.0.1:54120"
-        )
-        vm.isolatedProxies = [
-            IsolatedProxyInfo(
-                proxyId: "px-01",
-                listenAddr: "127.0.0.1:58412",
-                outbound: "jp-tokyo-01",
-                actorId: "claude-code",
-                reason: "package registry fetch",
-                expiresAtMs: nowMs + 112_000
+            RuntimeLogEntry(
+                id: "rt-2",
+                timestampMs: baseMs - 18_000,
+                category: .rule,
+                source: .rule,
+                summary: ls.ui("logs.ev_rule_tested", params: ["host": "gemini.google.com", "target": "美国 硅谷 01"]),
+                detail: "rule-gemini"
+            ),
+            RuntimeLogEntry(
+                id: "rt-3",
+                timestampMs: baseMs - 42_000,
+                category: .connection,
+                source: .system,
+                summary: ls.ui("logs.ev_sub_refreshed", params: ["group": "亚洲专线", "count": "7"]),
+                detail: "sub.asia.flx.example"
+            ),
+            RuntimeLogEntry(
+                id: "rt-4",
+                timestampMs: baseMs - 75_000,
+                category: .warning,
+                source: .system,
+                summary: ls.ui("logs.ev_node_timeout", params: ["node": "英国 伦敦 02"]),
+                detail: "2500 ms"
+            ),
+            RuntimeLogEntry(
+                id: "rt-5",
+                timestampMs: baseMs - 110_000,
+                category: .connection,
+                source: .system,
+                summary: ls.ui("recover.done_with_count", params: ["count": "4"]),
+                detail: ls.ui("logs.ev_recover_wake")
             )
         ]
-        vm.leases = [
-            TempRuleLease(
-                leaseId: "ls-01",
-                rule: TempRuleLease.RuleInfo(id: "r-1", expr: .string("domain_suffix:npmjs.org"), outbound: "sg-edge-02"),
-                actorId: "claude-code",
-                reason: "scoped registry route",
-                createdAtMs: nowMs - 12_000,
-                expiresAtMs: nowMs + 48_000
-            )
+        configureAiGovernanceAudit(vm)
+    }
+
+    private static func configureAiGovernanceAudit(_ vm: AppViewModel) {
+        let auditJson = """
+        [
+          {"seq":12,"state_version":12,"timestamp_ms":1759999400000,"stage":"committed","code":"OK","elapsed_ms":4,"actor_id":"macos","reason":"切换默认出口节点至 香港 01 · 专线","message_key":"ok","params":{}},
+          {"seq":13,"state_version":13,"timestamp_ms":1759999700000,"stage":"expired","code":"OK","elapsed_ms":3,"actor_id":"mcp-agent","reason":"临时加速拉取文档依赖（已自动到期释放）","message_key":"ok","params":{}},
+          {"seq":14,"state_version":14,"timestamp_ms":1759999900000,"stage":"committed","code":"OK","elapsed_ms":6,"actor_id":"macos","reason":"开启本机系统代理（规则模式自动分流）","message_key":"ok","params":{}}
         ]
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 42)
+        """
+        if let data = auditJson.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([AuditEntry].self, from: data) {
+            vm.auditEntries = decoded
+        }
     }
 
-    static func configureHighContrastArabicRtl(_ vm: AppViewModel) {
-        vm.activeInspectorTab = .mesh
-        vm.lastDiagnoseReport = makeDiagnose(latencyMs: 29)
-        vm.lastHealReport = HealReport(
-            target: "1.1.1.1:443",
-            state: .healthyVerified,
-            winningCandidate: "jp-tokyo-01",
-            winningTier: .tcpTls,
-            winningProtocol: "vless",
-            verifiedRttMs: 29,
-            verifiedBidirectionalBytes: 4096,
-            killSwitchKeptArmed: true
-        )
-        vm.meshStatus = makeMeshStatus()
-        vm.meshPeers = makeMeshPeers()
-        vm.meshSubTab = .liquid
-        vm.liquidStatus = makeLiquidStatus()
-        vm.liquidTargetInput = "github.com"
-        vm.liquidQosClass = .controlTunnel
-        vm.lastLiquidDecision = makeLiquidDecision()
-        vm.activePairSession = makePairSession()
+    static func configureAiGovernance(_ vm: AppViewModel) {
+        vm.activePage = .ai
+        vm.leases = []
+        vm.isolatedProxies = []
+        configureAiGovernanceAudit(vm)
     }
 
-    private static func makeLiquidStatus() -> LiquidStatusSnapshot {
-        LiquidStatusSnapshot(
-            localNodeId: "mac-studio-01",
+    static func configureDevicesAndPairModal(_ vm: AppViewModel) {
+        vm.activePage = .devices
+        vm.liquidStatus = LiquidStatusSnapshot(
+            localNodeId: "macbook-pro",
             shareEgress: .auto,
-            pairedNodesCount: 3,
+            pairedNodesCount: 2,
             verifiedEgressCount: 2,
-            activeEdgesCount: 4,
-            activeRouteCacheCount: 6,
-            activePinsCount: 1,
-            hysteresisHolds: 3,
-            routeSwitches: 1,
+            activeEdgesCount: 2,
+            activeRouteCacheCount: 4,
+            activePinsCount: 0,
+            hysteresisHolds: 0,
+            routeSwitches: 0,
             endStateTruth: .verified
         )
-    }
-
-    private static func makeLiquidDecision() -> LiquidRouteDecision {
-        LiquidRouteDecision(
-            target: "github.com",
-            qosClass: .controlTunnel,
-            selectedKind: .peerSingleHopEgress,
-            hops: ["mac-studio-01", "sg-edge-peer"],
-            estimatedRttMs: 28,
-            estimatedJitterMs: 3,
-            estimatedThroughputKbps: 85_000,
-            endStateTruth: .verified,
-            reasonCode: "best_verified_peer_egress"
-        )
-    }
-
-    private static func makePairSession() -> PairCreateResult {
-        PairCreateResult(
+        vm.meshPeers = samplePeers()
+        vm.isPairSheetPresented = true
+        let samplePairUri = "flx://pair?v=2&relay=https%3A%2F%2Frelay.flx.example&token=k8Rm2vN7pQx4Wz9Lj5Ht3Yc6Bf1Da8Sg0Eu4Vn2Kp7M&pub=8d4f92c17b3e60a5c812e47f93a05d1cb64e82f73a90c154e7b82d6f10c39a4e"
+        vm.activePairSession = PairCreateResult(
             stateVersion: 18,
-            uri: "flx://pair?relay=https%3A%2F%2Frelay.flx.example&token=ZGVtb19vbmVfdGltZV9wYWlyX3Rva2VuXzMyYnl0ZXM&pub=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&exp=1760000300",
+            uri: samplePairUri,
             relayUrl: "https://relay.flx.example",
-            pubkeyHex: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            pubkeyFingerprint: "fp:0123456789abcdef",
+            pubkeyHex: "8d4f92c17b3e60a5c812e47f93a05d1cb64e82f73a90c154e7b82d6f10c39a4e",
+            pubkeyFingerprint: "fp:8d4f92c17b3e60a5",
             tokenFingerprintSha256: "9b4f21c8e7a03d55612a9c4e7f8810bc2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f70",
-            routingTag: "a1b2c3d4e5f60718",
-            expiresAt: 1_760_000_240,
-            ttlSecs: 300,
+            routingTag: "7a3c9e4d5b1f82e0",
+            expiresAt: 0,
+            ttlSecs: 0,
             zeroAuditPlaintext: true,
-            authDomainSeparated: true
+            authDomainSeparated: true,
+            pairLink: samplePairUri,
+            qrPayload: samplePairUri,
+            shortCode: "FLX-7QK3-M9PD",
+            pairEpoch: 1,
+            neverExpires: true
         )
     }
 
-    private static func makeDiagnose(latencyMs: UInt64) -> DiagnoseReport {
-        DiagnoseReport(
-            url: "https://api.anthropic.com",
-            host: "api.anthropic.com",
-            port: 443,
-            fakeIp: "198.18.0.42",
-            matchedRule: "domain_suffix:anthropic.com",
-            selectedOutbound: "jp-tokyo-01",
-            outboundProtocol: "vless",
-            outcome: "ok",
-            probeOk: true,
-            latencyMs: latencyMs,
-            steps: [],
-            advice: LocalizedTriplet(key: "status.connected", params: [:], localized: "Connected"),
-            diagnostic: nil
-        )
+    static func configureSettings(_ vm: AppViewModel) {
+        vm.activePage = .settings
+        vm.advancedExpanded = false
+        vm.localeStore.setPreference("system")
     }
 
-    private static func makeMeshStatus() -> MeshStatusSnapshot {
-        MeshStatusSnapshot(
-            networkName: "studio",
-            magicDnsSuffix: "studio.flx.mesh",
-            localNodeId: "flx://peer/7e3a9c1b4d82f0e6",
-            localPubkeyFingerprint: "fp:7e3a9c1b4d82f0e6",
-            localVirtualIp: "100.64.18.42",
-            overallTruth: .directVerified,
-            activeInterface: "en0",
-            suppressedLinkFlickers: 2,
-            peerCount: 2,
-            exposedPorts: [
-                PortExposureRule(port: 17322, allowedPeers: ["mac-studio-home"], requirePeerSignature: true, label: "mgo-sync")
-            ],
-            subnetRoutes: [
-                SubnetRoute(cidr: "192.168.10.0/24", gatewayPeerId: "mac-studio-home", metric: 10, verified: true)
-            ],
-            exitNode: nil
-        )
+    static func configureAddNodeModal(_ vm: AppViewModel) {
+        vm.activePage = .connect
+        vm.isAddSheetPresented = true
     }
 
-    private static func makeMeshPeers() -> [MeshPeerRecord] {
+    static func configureSubManagerModal(_ vm: AppViewModel) {
+        vm.activePage = .connect
+        vm.isSubManagerSheetPresented = true
+    }
+
+    private static func sampleSubscriptions() -> [SubscriptionMetaView] {
         [
-            MeshPeerRecord(
-                identity: PublicPeerIdentity(
-                    nodeId: "flx://peer/a1b2c3d4e5f60718",
-                    pubkeyHex: "a1b2c3d4e5f60718",
-                    pubkeyFingerprint: "fp:a1b2c3d4e5f60718",
-                    hostname: "mac-studio-home",
-                    virtualIp: "100.64.18.11"
-                ),
-                endpoints: ["203.0.113.10:51820"],
-                linkTruth: .directVerified,
-                lastRttMs: 12,
-                advertisedSubnets: ["192.168.10.0/24"]
+            SubscriptionMetaView(
+                group: "亚洲专线",
+                urlHost: "sub.asia.flx.example",
+                nodeCount: 4,
+                uploadBytes: 6 * 1024 * 1024 * 1024,
+                downloadBytes: 36 * 1024 * 1024 * 1024,
+                totalBytes: 200 * 1024 * 1024 * 1024,
+                expireUnixSecs: 1_799_884_800
             ),
-            MeshPeerRecord(
-                identity: PublicPeerIdentity(
-                    nodeId: "flx://peer/9f8e7d6c5b4a3210",
-                    pubkeyHex: "9f8e7d6c5b4a3210",
-                    pubkeyFingerprint: "fp:9f8e7d6c5b4a3210",
-                    hostname: "linux-build-box",
-                    virtualIp: "100.64.18.27"
-                ),
-                endpoints: ["198.51.100.22:443"],
-                linkTruth: .relayedVerified,
-                lastRttMs: 41,
-                advertisedSubnets: []
+            SubscriptionMetaView(
+                group: "欧美节点",
+                urlHost: "sub.eu.flx.example",
+                nodeCount: 3,
+                uploadBytes: 2 * 1024 * 1024 * 1024,
+                downloadBytes: 18 * 1024 * 1024 * 1024,
+                totalBytes: 100 * 1024 * 1024 * 1024,
+                expireUnixSecs: 1_804_032_000
             )
+        ]
+    }
+
+    private static func samplePeers() -> [MeshPeerRecord] {
+        [
+            MeshPeerRecord(identity: PublicPeerIdentity(nodeId: "peer-1", pubkeyHex: "a1b2c3d4", pubkeyFingerprint: "fp:a1b2c3d4", hostname: "Mac Studio 客厅", virtualIp: "100.64.18.11"), endpoints: [], linkTruth: .directVerified, lastRttMs: 12),
+            MeshPeerRecord(identity: PublicPeerIdentity(nodeId: "peer-2", pubkeyHex: "9f8e7d6c", pubkeyFingerprint: "fp:9f8e7d6c", hostname: "iPhone 16 Pro", virtualIp: "100.64.18.27"), endpoints: [], linkTruth: .relayedVerified, lastRttMs: 28)
+        ]
+    }
+
+    private static func sampleConnections(outbound: String) -> [TrafficConnectionRecord] {
+        [
+            TrafficConnectionRecord(id: "conn-1", target: "api.github.com:443", protocolName: "tcp", outbound: outbound, ruleMatch: "RULE", upBytes: 184 * 1024, downBytes: 4_820 * 1024, active: true, startedAtMs: 1_759_999_900_000),
+            TrafficConnectionRecord(id: "conn-2", target: "generativelanguage.googleapis.com:443", protocolName: "tcp", outbound: outbound, ruleMatch: "RULE", upBytes: 62 * 1024, downBytes: 1_940 * 1024, active: true, startedAtMs: 1_759_999_940_000),
+            TrafficConnectionRecord(id: "conn-3", target: "cdn.jsdelivr.net:443", protocolName: "tcp", outbound: "direct", ruleMatch: "DIRECT", upBytes: 12 * 1024, downBytes: 860 * 1024, active: true, startedAtMs: 1_759_999_960_000),
+            TrafficConnectionRecord(id: "conn-4", target: "crates.io:443", protocolName: "tcp", outbound: outbound, ruleMatch: "RULE", upBytes: 34 * 1024, downBytes: 1_210 * 1024, active: true, startedAtMs: 1_759_999_972_000),
+            TrafficConnectionRecord(id: "conn-5", target: "dns.alidns.com:443", protocolName: "tcp", outbound: "direct", ruleMatch: "DIRECT", upBytes: 8 * 1024, downBytes: 124 * 1024, active: true, startedAtMs: 1_759_999_985_000)
+        ]
+    }
+
+    private static func sampleNodes() -> [OutboundNode] {
+        [
+            OutboundNode(name: "香港 01 · 专线", protocolName: "vless", server: "hk-01.edge.internal", port: 443, group: "亚洲专线", lastRttMs: 28),
+            OutboundNode(name: "新加坡 02 · 极速", protocolName: "hysteria2", server: "sg-02.edge.internal", port: 443, group: "亚洲专线", lastRttMs: 52),
+            OutboundNode(name: "日本 东京 01", protocolName: "anytls", server: "jp-01.edge.internal", port: 443, group: "亚洲专线", lastRttMs: 74),
+            OutboundNode(name: "台湾 台北 01", protocolName: "trojan", server: "tw-01.edge.internal", port: 8388, group: "亚洲专线", lastRttMs: 146),
+            OutboundNode(name: "Traffic Reset: 29 Days Left", protocolName: "vless", server: "127.0.0.53", port: 443, group: "亚洲专线", isInfoNode: true),
+            OutboundNode(name: "美国 硅谷 01", protocolName: "vless", server: "us-01.edge.internal", port: 443, group: "欧美节点", lastRttMs: 188),
+            OutboundNode(name: "德国 法兰克福", protocolName: "wireguard", server: "de-01.edge.internal", port: 51820, group: "欧美节点", lastRttMs: 342),
+            OutboundNode(name: "英国 伦敦 02", protocolName: "hysteria2", server: "uk-02.edge.internal", port: 443, group: "欧美节点"),
+            OutboundNode(name: "日本 自建 01", protocolName: "vless", server: "jp-diy.edge.internal", port: 443, lastRttMs: 66),
+            OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0)
+        ]
+    }
+
+    private static func sampleUserRules() -> [UserRuleView] {
+        [
+            UserRuleView(id: "rule-openai-api", enabled: true, conditionType: "api_endpoint", conditionValue: "api.openai.com:443/v1", host: "api.openai.com", port: 443, pathPrefix: "/v1", outbound: "auto:US"),
+            UserRuleView(id: "rule-cursor-gh", enabled: true, conditionType: "process_and_target", conditionValue: "Cursor -> github.com", process: "Cursor", targetHost: "github.com", outbound: "auto:JP"),
+            UserRuleView(id: "rule-gemini", enabled: true, conditionType: "service_pack", conditionValue: "gemini", outbound: "auto:US"),
+            UserRuleView(id: "rule-cursor", enabled: true, conditionType: "app_process", conditionValue: "Cursor", includeChildren: true, outbound: "auto:US", note: "Cursor"),
+            UserRuleView(id: "rule-china", enabled: true, conditionType: "service_pack", conditionValue: "china_direct", outbound: "direct")
+        ]
+    }
+
+    private static func sampleNodePolicies() -> [String: NodePolicyView] {
+        [
+            "新加坡 02 · 极速": NodePolicyView(
+                nodeName: "新加坡 02 · 极速",
+                modeOverride: .forceGlobal,
+                allowOnly: [
+                    UserRuleConditionView(conditionType: "api_endpoint", value: "api.openai.com/v1", host: "api.openai.com", pathPrefix: "/v1"),
+                    UserRuleConditionView(conditionType: "app_process", value: "Cursor", includeChildren: true)
+                ],
+                directBypass: [
+                    UserRuleConditionView(conditionType: "domain_suffix", value: "internal.company.cn")
+                ]
+            ),
+            "美国 硅谷 01": NodePolicyView(nodeName: "美国 硅谷 01", modeOverride: .ruleOnly)
+        ]
+    }
+
+    private static func sampleRegionGroups() -> [RegionGroupSummary] {
+        [
+            RegionGroupSummary(target: "auto:fastest", region: "fastest", nodeCount: 7, reachableCount: 6, fastestNode: "香港 01 · 专线", fastestRttMs: 28, candidates: ["香港 01 · 专线"]),
+            RegionGroupSummary(target: "auto:HK", region: "HK", nodeCount: 1, reachableCount: 1, fastestNode: "香港 01 · 专线", fastestRttMs: 28, candidates: ["香港 01 · 专线"]),
+            RegionGroupSummary(target: "auto:SG", region: "SG", nodeCount: 1, reachableCount: 1, fastestNode: "新加坡 02 · 极速", fastestRttMs: 52, candidates: ["新加坡 02 · 极速"]),
+            RegionGroupSummary(target: "auto:JP", region: "JP", nodeCount: 1, reachableCount: 1, fastestNode: "日本 东京 01", fastestRttMs: 74, candidates: ["日本 东京 01"]),
+            RegionGroupSummary(target: "auto:US", region: "US", nodeCount: 1, reachableCount: 1, fastestNode: "美国 硅谷 01", fastestRttMs: 188, candidates: ["美国 硅谷 01"])
         ]
     }
 }
+#endif
 
 struct StaticNoopTransport: FlxRpcTransport {
     func call(method: String, params: JSONValue, locale: String?) async -> ResponseEnvelope {
@@ -355,7 +370,7 @@ struct StaticNoopTransport: FlxRpcTransport {
             stepId: method,
             retryable: false,
             facts: .object([:]),
-            activeLocale: locale ?? "en",
+            activeLocale: locale ?? "zh-Hans",
             direction: .ltr,
             messageKey: "status.connected",
             params: [:],

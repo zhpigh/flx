@@ -163,8 +163,25 @@ FLX_API flx_json_buffer_t flx_engine_handle_rpc(
 );
 
 /**
+ * Returns a heap-allocated NUL-terminated UTF-8 JSON summary of core L1
+ * capabilities (`protocol_ladder` including `strict_hold_supported`,
+ * `pq_hybrid`, `l1_pipes`, `l1_observability` with `active_tunnels` /
+ * `split_dns` / `zero_fake_0ms_probe`, `multipath_dtn` with
+ * `roam_target_ms: 300` / `bounded_outage_queue`, `capture_har` with
+ * `fail_closed_privacy_bypass` / `har_version: "1.2"`, `routing_5d` with
+ * `mn_multi_exit` / `geo_hot_reload` / `magicdns_flx_isolated`,
+ * `anti_dpi_morph` with `enabled` / `max_overhead_pct: 15`,
+ * `utun_self_heal` with `anti_loopback_tcp_udp_quic` / `roam_target_ms: 300`,
+ * `nat_traversal` with `multi_stun` / `upnp_pcp` / `relay_zero_sec_p2p_upgrade`,
+ * and `routing_modes`).
+ *
+ * Caller MUST release the returned pointer with `flx_string_free`.
+ */
+FLX_API char *flx_ffi_l1_summary_json(void);
+
+/**
  * Releases a NUL-terminated UTF-8 string allocated by flx core.
- * Passing NULL is a safe no-op.
+ * Passing NULL or an already-freed pointer is a safe no-op.
  */
 FLX_API void flx_string_free(char *ptr);
 

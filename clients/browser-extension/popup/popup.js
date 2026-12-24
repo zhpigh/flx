@@ -14,14 +14,14 @@
   var I18n = root.FlxExtI18n;
   var RpcMod = root.FlxExtRpc;
 
-  var VALID_THEMES = {
+  var VALID_THEMES = Object.assign(Object.create(null), {
     system: 1,
     light: 1,
     dark: 1,
     midnight: 1,
     'warm-paper': 1,
     'high-contrast': 1
-  };
+  });
   var THEME_MODES = ['system', 'light', 'dark', 'midnight', 'warm-paper', 'high-contrast'];
 
   var DEFAULT_NODES = [
@@ -32,7 +32,7 @@
     { name: 'hk-core-01', iso: 'HK', cityKey: 'city.hongkong', protocol: 'trojan', rttMs: 26 }
   ];
 
-  var PROTOCOL_LABELS = {
+  var PROTOCOL_LABELS = Object.assign(Object.create(null), {
     vless: 'VLESS Reality',
     hysteria2: 'Hysteria2',
     wireguard: 'WireGuard',
@@ -43,7 +43,7 @@
     http_connect: 'HTTP',
     direct: 'Direct',
     reject: 'Reject'
-  };
+  });
 
   function normalizeTruth(raw) {
     if (!raw) return 'pending_verify';
@@ -110,15 +110,35 @@
     return '';
   }
 
+  function isSafeMapKey(key) {
+    if (typeof key !== 'string' || !key) return false;
+    return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+  }
+
+  function toSafeMap(src) {
+    var out = Object.create(null);
+    if (!src || typeof src !== 'object') return out;
+    var keys = Object.keys(src);
+    var i;
+    for (i = 0; i < keys.length; i += 1) {
+      var k = keys[i];
+      if (isSafeMapKey(k)) out[k] = src[k];
+    }
+    return out;
+  }
+
   function parseQueryParams() {
-    var out = {};
+    var out = Object.create(null);
     try {
       var qs = (root.location && root.location.search ? root.location.search : '').replace(/^\?/, '').split('&');
       var i;
       for (i = 0; i < qs.length; i += 1) {
         if (!qs[i]) continue;
         var pair = qs[i].split('=');
-        out[decodeURIComponent(pair[0])] = decodeURIComponent(pair[1] || '');
+        var key = decodeURIComponent(pair[0]);
+        if (isSafeMapKey(key)) {
+          out[key] = decodeURIComponent(pair[1] || '');
+        }
       }
     } catch (e) {}
     return out;
@@ -156,9 +176,26 @@
     return '';
   }
 
-  function enrichNode(rawNode, idx) {
+  function isInfoPlaceholderNode(rawNode) {
+    if (!rawNode || !rawNode.name) return false;
+    if (rawNode.is_info_node === true || rawNode.isInfoNode === true) return true;
+    var srv = String(rawNode.server || '').trim().toLowerCase();
+    if (srv === '127.0.0.53' || srv === '127.0.0.1' || srv === '0.0.0.0' || srv.indexOf('198.18.') === 0) return true;
+    var nm = String(rawNode.name || '').toLowerCase();
+    return nm.indexOf('traffic reset') !== -1 || nm.indexOf('expire date') !== -1 || nm.indexOf('剩余流量') !== -1 || nm.indexOf('套餐到期') !== -1;
+  }
+
+  function formatLatencyMs(rttMs) {
+    if (RpcMod && typeof RpcMod.formatLatencyMs === 'function') {
+      return RpcMod.formatLatencyMs(rttMs);
+    }
+    return (typeof rttMs === 'number' && isFinite(rttMs) && rttMs > 0) ? (Math.round(rttMs) + ' ms') : '—';
+  }
+
+  function enrichNode(rawNode) {
     if (!rawNode || !rawNode.name) return null;
     if (rawNode.name === 'direct' || rawNode.name === 'reject') return null;
+    if (isInfoPlaceholderNode(rawNode)) return null;
     var iso = rawNode.iso || extractIsoFromNodeName(rawNode.name);
     var existing = null;
     var i;
@@ -168,17 +205,18 @@
         break;
       }
     }
-    var rtt = typeof rawNode.rttMs === 'number'
+    var rawRtt = typeof rawNode.rttMs === 'number'
       ? rawNode.rttMs
-      : (rawNode.transport_options && rawNode.transport_options.rtt_ms
+      : (rawNode.transport_options && rawNode.transport_options.rtt_ms !== undefined && rawNode.transport_options.rtt_ms !== ''
         ? Number(rawNode.transport_options.rtt_ms)
-        : (existing ? existing.rttMs : (36 + (idx * 19))));
+        : (existing ? existing.rttMs : NaN));
+    var rtt = (isFinite(rawRtt) && rawRtt > 0) ? Math.round(rawRtt) : null;
     return {
       name: rawNode.name,
       iso: iso,
       cityKey: rawNode.cityKey || (existing ? existing.cityKey : cityKeyForIso(iso, rawNode.name)),
       protocol: rawNode.protocol || (existing ? existing.protocol : 'vless'),
-      rttMs: isNaN(rtt) ? 42 : rtt
+      rttMs: rtt
     };
   }
 
@@ -228,10 +266,18 @@
       activeTabMeshPeer: null,
       liquidStatus: null,
       liquidRoute: null,
+      l1Summary: null,
+      siteRuleTest: null,
+      siteRuleTarget: '',
+      nodePolicies: Object.create(null),
+      recoverReport: null,
       pairMeta: null,
       lastEnvelope: null,
       activePopover: null,
-      langSearch: ''
+      langSearch: '',
+      outboundGroups: [],
+      activeExitGroupId: '',
+      exitPopoverTab: 'default'
     };
 
     /* L-014: ephemeral flx://pair URI lives strictly in closure memory (never persisted, never logged, never in DOM) */
@@ -311,6 +357,28 @@
       return node.cityKey ? tr(node.cityKey) : node.name;
     }
 
+    function formatFriendlyNodeName(rawName) {
+      var nm = String(rawName || '');
+      if (!nm) return nm;
+      var m = nm.match(/^([a-z]{2})-[a-z0-9]+-(\d+)$/i);
+      if (!m) return nm;
+      var iso = m[1].toUpperCase();
+      var num = m[2];
+      var ck = cityKeyForIso(iso, nm);
+      var city = ck ? tr(ck) : '';
+      var country = tr('country.' + iso);
+      if (country === 'country.' + iso) country = '';
+      if (country && city && country !== city) return country + ' ' + city + ' ' + num;
+      if (city) return city + ' ' + num;
+      return nm;
+    }
+
+    function humanizeSlugsInText(text) {
+      return String(text || '').replace(/\b(jp|sg|us|de|hk)-[a-z0-9]+-\d+\b/gi, function (slug) {
+        return formatFriendlyNodeName(slug);
+      });
+    }
+
     function getPrimaryIsolatedPort() {
       if (state.isolatedProxies.length > 0 && state.isolatedProxies[0].listen_addr) {
         var addr = String(state.isolatedProxies[0].listen_addr);
@@ -320,17 +388,27 @@
       return '';
     }
 
+    function hasRawDevModeJargon(msg) {
+      if (!msg) return false;
+      return /控制平面运行中|当前模式为\s*(rule|global|direct)|路由模式为\s*(rule|global|direct)|im Modus\s+(rule|global|direct)|in\s+(rule|global|direct)\s+mode|\u0648\u0636\u0639\s+(rule|global|direct)/i.test(msg);
+    }
+
     function computeFooterText() {
       if (state.connectionMode === 'lite') {
         return tr('err.daemon_unreachable');
       }
       if (state.lastEnvelope) {
         var rendered = I18n.renderEnvelopeMessage(state.lastEnvelope, state.localePref);
-        if (rendered) return rendered;
+        if (rendered && !hasRawDevModeJargon(rendered)) return humanizeSlugsInText(rendered);
+        if (state.lastEnvelope.message_key === 'audit.mode_switch_confirmed') {
+          return tr('audit.mode_switch_confirmed', {
+            mode: tr('mode.' + state.routingMode)
+          });
+        }
       }
       return tr('status.running', {
         mode: tr('mode.' + state.routingMode),
-        outbound: formatNodeDisplay(getSelectedNodeObj())
+        outbound: formatFriendlyNodeName(state.selectedOutbound) || formatNodeDisplay(getSelectedNodeObj())
       });
     }
 
@@ -354,10 +432,23 @@
         amp: state.activeTabMeshPeer,
         ls: state.liquidStatus ? (state.liquidStatus.share_egress + ':' + state.liquidStatus.end_state_truth) : null,
         lr: state.liquidRoute,
+        srt: state.siteRuleTarget,
+        rr: state.recoverReport ? state.recoverReport.state_version : null,
         pm: state.pairMeta ? state.pairMeta.token_fingerprint_sha256 : null,
         ft: computeFooterText(),
-        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; })
+        ns: state.nodes.map(function (n) { return n.name + ':' + n.rttMs; }),
+        ag: state.activeExitGroupId,
+        og: state.outboundGroups.map(function (g) { return g.group_id + ':' + (g.enabled ? '1' : '0'); })
       });
+    }
+
+    function getActiveExitGroup() {
+      if (!state.activeExitGroupId) return null;
+      var i;
+      for (i = 0; i < state.outboundGroups.length; i += 1) {
+        if (state.outboundGroups[i].group_id === state.activeExitGroupId) return state.outboundGroups[i];
+      }
+      return null;
     }
 
     function renderMain() {
@@ -397,28 +488,26 @@
       }
 
       var leaseValueHtml;
+      var proxyHoverTitle = (firstProxy && firstProxy.listen_addr)
+        ? (' title="' + escapeHtml(firstProxy.listen_addr) + '"')
+        : '';
       if (totalAiActive === 0) {
         leaseValueHtml = '<span class="ext-row-text ext-row-muted">' + escapeHtml(tr('leases.none')) + '</span>';
-      } else if (firstProxy && firstProxy.listen_addr) {
-        leaseValueHtml =
-          '<span class="ext-row-text mono ext-row-amber tech-ltr" data-tech-field="1" dir="ltr">' +
-          escapeHtml(firstProxy.listen_addr) +
-          '</span>';
       } else {
         leaseValueHtml =
-          '<span class="ext-row-text ext-row-amber">' +
-          escapeHtml(tr('leases.activeMany', { count: totalAiActive })) +
+          '<span class="ext-row-text ext-row-amber"' + proxyHoverTitle + '>' +
+          escapeHtml(tr('leases.inUse')) +
           '</span>';
       }
 
       var preemptHtml = '';
       if (!isLite && totalAiActive > 0) {
-        var preemptLabel = primaryPort
-          ? tr('leases.preemptBtn', { port: primaryPort })
-          : tr('leases.preemptShort');
+        var preemptTitle = (firstProxy && firstProxy.listen_addr)
+          ? firstProxy.listen_addr
+          : (primaryPort ? ('127.0.0.1:' + primaryPort) : tr('leases.preemptShort'));
         preemptHtml =
-          '<button type="button" class="ext-preempt-pill tabular-nums" data-action="preempt">' +
-          escapeHtml(preemptLabel) +
+          '<button type="button" class="ext-preempt-pill" data-action="preempt" title="' + escapeHtml(preemptTitle) + '">' +
+          escapeHtml(tr('leases.inUse')) +
           '</button>';
       }
 
@@ -450,19 +539,30 @@
             '</div>' +
           '</div>';
       } else {
+        var activeGrp = getActiveExitGroup();
+        var exitChipText = activeGrp
+          ? (activeGrp.name + ' · ' + tr('exit.groupNodes', { count: (activeGrp.node_ids || []).length }))
+          : (formatNodeDisplay(node) + ' · ' + formatLatencyMs(node.rttMs));
         middleRowHtml =
           '<div class="ext-row">' +
             '<span class="ext-row-label">' + escapeHtml(tr('row.exit')) + '</span>' +
             '<div class="ext-row-value">' +
-              '<button type="button" class="ext-trigger-chip" data-action="open-exit">' +
+              '<button type="button" class="ext-trigger-chip" data-action="open-exit" data-active-group="' + escapeHtml(activeGrp ? activeGrp.group_id : '') + '">' +
                 '<span class="ext-trigger-chip-text tabular-nums">' +
-                  escapeHtml(formatNodeDisplay(node) + ' · ' + node.rttMs + ' ms') +
+                  escapeHtml(exitChipText) +
                 '</span>' +
                 Icons.svgMarkup('chevronDown', 14) +
               '</button>' +
             '</div>' +
           '</div>';
       }
+
+      var siteRuleBtnHtml = !isLite
+        ? '<button type="button" class="ext-heal-btn" data-action="open-site-rule" title="' + escapeHtml(tr('siteRule.popoverTitle')) + '">' +
+            Icons.svgMarkup('sliders', 12) +
+            '<span>' + escapeHtml(tr('siteRule.btn')) + '</span>' +
+          '</button>'
+        : '';
 
       var healBtnHtml = !isLite
         ? '<button type="button" class="ext-heal-btn" data-action="run-site-heal" title="' + escapeHtml(tr('heal.btnTitle')) + '">' +
@@ -475,10 +575,10 @@
         ? '<button type="button" class="ext-trigger-chip" data-action="open-tab-exit">' +
             '<span class="ext-trigger-chip-text">' + escapeHtml(tabExitLabel) + '</span>' +
             Icons.svgMarkup('chevronDown', 14) +
-          '</button>' + healBtnHtml
+          '</button>' + siteRuleBtnHtml + healBtnHtml
         : '<span class="ext-row-text mono tech-ltr" data-tech-field="1" dir="ltr">' +
             escapeHtml(state.activeTabHost) +
-          '</span>' + healBtnHtml;
+          '</span>' + siteRuleBtnHtml + healBtnHtml;
 
       var tabRowLabel = state.firefoxTabRouting && !isLite
         ? tr('row.tabExit')
@@ -527,7 +627,7 @@
         var hTone = healTruthTone(hs);
         var hDetail = '';
         if (state.healReport.winning_candidate) {
-          hDetail = state.healReport.winning_candidate + (typeof state.healReport.verified_rtt_ms === 'number' ? ' · ' + state.healReport.verified_rtt_ms + ' ms' : '');
+          hDetail = formatFriendlyNodeName(state.healReport.winning_candidate) + (typeof state.healReport.verified_rtt_ms === 'number' ? ' · ' + state.healReport.verified_rtt_ms + ' ms' : '');
         } else if (state.healReport.captive_portal_allowed_domain) {
           hDetail = state.healReport.captive_portal_allowed_domain;
         } else {
@@ -559,7 +659,7 @@
         var lKind = lr ? normalizeLiquidKind(lr.selected_kind) : 'unreachable';
         var lTruth = lr ? normalizeTruth(lr.end_state_truth) : 'unreachable';
         var lTone = (lr && lKind !== 'unreachable') ? liquidTruthTone(lTruth) : (lr ? 'danger' : 'neutral');
-        var lRtt = (lr && typeof lr.estimated_rtt_ms === 'number') ? (lr.estimated_rtt_ms + ' ms') : '';
+        var lRtt = (lr && typeof lr.estimated_rtt_ms === 'number' && lr.estimated_rtt_ms > 0) ? formatLatencyMs(lr.estimated_rtt_ms) : '';
         var lJitterAttr = (lr && typeof lr.estimated_jitter_ms === 'number') ? String(lr.estimated_jitter_ms) : '';
         var lHopsAttr = (lr && Array.isArray(lr.hops)) ? String(lr.hops.length) : '0';
         var lBadgeText = lr ? tr('liquid.truth.' + lTruth) : tr('mesh.truth.pending_verify');
@@ -599,11 +699,11 @@
         ? '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' +
             escapeHtml(state.standaloneProxy.host + ':' + state.standaloneProxy.port) +
           '</span>'
-        : '<span class="tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(node.rttMs + ' ms') + '</span>' +
+        : '<span class="tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(formatLatencyMs(node.rttMs)) + '</span>' +
           '<span>·</span>' +
           '<span class="tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(protoLabel) + '</span>';
 
-      var modes = ['rule', 'global', 'direct'];
+      var modes = ['rule', 'global'];
       var segBtns = '';
       var mIdx;
       for (mIdx = 0; mIdx < modes.length; mIdx += 1) {
@@ -618,12 +718,17 @@
       rootEl.innerHTML =
         '<header class="ext-topbar">' +
           '<div class="ext-brand-group">' +
-            '<span class="ext-brand-mark">' + Icons.svgMarkup('brand', 16) + '<span>flx</span></span>' +
+            '<button type="button" class="ext-brand-mark flx-brand-trigger" data-action="play-brand-motion" aria-label="flx">' + Icons.svgMarkup('brand', 22) + '<span>flx</span></button>' +
             '<span class="ext-status-dot' + statusDotClass + '" aria-hidden="true"></span>' +
             '<span class="ext-status-text">' + escapeHtml(statusLabel) + '</span>' +
           '</div>' +
           '<div class="ext-utility-group">' +
             preemptHtml +
+            (!isLite
+              ? '<button type="button" class="ext-icon-btn" data-action="hot-recover" aria-label="' + escapeHtml(tr('recover.btnTitle')) + '" title="' + escapeHtml(tr('recover.btnTitle')) + '">' +
+                  Icons.svgMarkup('refresh', 15) +
+                '</button>'
+              : '') +
             '<button type="button" class="ext-icon-btn" data-action="open-lang" aria-label="' + escapeHtml(tr('lang.label')) + '">' +
               Icons.svgMarkup('languages', 16) +
             '</button>' +
@@ -680,7 +785,12 @@
         mp: state.meshPeers.length,
         sp: state.standaloneProxy,
         pm: state.pairMeta,
-        cm: state.connectionMode
+        st: state.siteRuleTest,
+        srt: state.siteRuleTarget,
+        cm: state.connectionMode,
+        et: state.exitPopoverTab,
+        ag: state.activeExitGroupId,
+        og: state.outboundGroups.length
       });
       if (sig === lastPopoverSignature) {
         return false;
@@ -750,18 +860,56 @@
         bodyHtml += '</div>';
       } else if (state.activePopover === 'exit') {
         title = tr('exit.popoverTitle');
-        var k;
-        for (k = 0; k < state.nodes.length; k += 1) {
-          var n = state.nodes[k];
-          var nSel = state.selectedOutbound === n.name ? ' is-selected' : '';
-          bodyHtml +=
-            '<button type="button" class="ext-popover-opt' + nSel + '" data-action="pick-exit" data-node="' + escapeHtml(n.name) + '">' +
-              '<span class="ext-popover-opt-main">' +
-                '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.iso) + '</span>' +
-                '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(n)) + '</span>' +
-              '</span>' +
-              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.rttMs + ' ms') + '</span>' +
-            '</button>';
+        var curExitTab = state.exitPopoverTab === 'groups' ? 'groups' : 'default';
+        bodyHtml +=
+          '<div class="ext-seg-neutral" role="group" data-role="ext-exit-tab-seg">' +
+            '<button type="button" class="ext-seg-nbtn' + (curExitTab === 'default' ? ' is-selected' : '') + '" data-action="set-exit-tab" data-exit-tab="default" aria-pressed="' + (curExitTab === 'default' ? 'true' : 'false') + '">' +
+              escapeHtml(tr('exit.tabDefault')) +
+            '</button>' +
+            '<button type="button" class="ext-seg-nbtn' + (curExitTab === 'groups' ? ' is-selected' : '') + '" data-action="set-exit-tab" data-exit-tab="groups" aria-pressed="' + (curExitTab === 'groups' ? 'true' : 'false') + '">' +
+              escapeHtml(tr('exit.tabGroups')) +
+            '</button>' +
+          '</div>';
+        if (curExitTab === 'groups') {
+          if (state.outboundGroups.length === 0) {
+            bodyHtml += '<div class="ext-popover-hint">' + escapeHtml(tr('exit.groupsEmpty')) + '</div>';
+          } else {
+            var gi;
+            for (gi = 0; gi < state.outboundGroups.length; gi += 1) {
+              var grp = state.outboundGroups[gi];
+              var gSel = state.activeExitGroupId === grp.group_id ? ' is-selected' : '';
+              var gBound = state.siteRuleTarget === ('group:' + grp.group_id) ? ' is-bound' : '';
+              var gNodesLen = Array.isArray(grp.node_ids) ? grp.node_ids.length : 0;
+              var gSub = tr('exit.groupNodes', { count: gNodesLen }) + (grp.outage_policy === 'strict_hold' ? ' · ' + tr('exit.strictHold') : '');
+              bodyHtml +=
+                '<div class="ext-grp-row" data-role="ext-group-row" data-group-id="' + escapeHtml(grp.group_id) + '">' +
+                  '<button type="button" class="ext-popover-opt' + gSel + '" data-action="pick-exit-group" data-group-id="' + escapeHtml(grp.group_id) + '">' +
+                    '<span class="ext-popover-opt-main">' +
+                      '<span class="ext-status-dot' + (grp.enabled ? ' is-connected' : '') + '" aria-hidden="true"></span>' +
+                      '<span class="ext-popover-opt-title">' + escapeHtml(grp.name || grp.group_id) + '</span>' +
+                    '</span>' +
+                    '<span class="ext-popover-opt-sub tabular-nums">' + escapeHtml(gSub) + '</span>' +
+                  '</button>' +
+                  '<button type="button" class="ext-grp-bind-btn' + gBound + '" data-action="bind-site-group" data-group-id="' + escapeHtml(grp.group_id) + '">' +
+                    escapeHtml(tr('exit.bindSite')) +
+                  '</button>' +
+                '</div>';
+            }
+          }
+        } else {
+          var k;
+          for (k = 0; k < state.nodes.length; k += 1) {
+            var n = state.nodes[k];
+            var nSel = (!state.activeExitGroupId && state.selectedOutbound === n.name) ? ' is-selected' : '';
+            bodyHtml +=
+              '<button type="button" class="ext-popover-opt' + nSel + '" data-action="pick-exit" data-node="' + escapeHtml(n.name) + '">' +
+                '<span class="ext-popover-opt-main">' +
+                  '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(n.iso) + '</span>' +
+                  '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(n)) + '</span>' +
+                '</span>' +
+                '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(formatLatencyMs(n.rttMs)) + '</span>' +
+              '</button>';
+          }
         }
       } else if (state.activePopover === 'tab-exit') {
         title = tr('tabExit.popoverTitle');
@@ -793,7 +941,7 @@
                 '<span class="ext-iso-pill tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.iso) + '</span>' +
                 '<span class="ext-popover-opt-title">' + escapeHtml(formatNodeCity(cn)) + '</span>' +
               '</span>' +
-              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(cn.rttMs + ' ms') + '</span>' +
+              '<span class="ext-popover-opt-sub mono tabular-nums tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(formatLatencyMs(cn.rttMs)) + '</span>' +
             '</button>';
         }
       } else if (state.activePopover === 'mesh') {
@@ -916,6 +1064,79 @@
               '</button>' +
             '</div>';
         }
+      } else if (state.activePopover === 'site-rule') {
+        title = tr('siteRule.popoverTitle');
+        var quickTargets = [
+          { outbound: 'auto:US', label: tr('siteRule.us') },
+          { outbound: 'auto:JP', label: tr('siteRule.jp') },
+          { outbound: 'auto:HK', label: tr('siteRule.hk') },
+          { outbound: 'direct', label: tr('siteRule.direct') }
+        ];
+        var qBtns = '';
+        var qi;
+        for (qi = 0; qi < quickTargets.length; qi += 1) {
+          var qt = quickTargets[qi];
+          var isCur = state.siteRuleTarget === qt.outbound ? ' is-active' : '';
+          qBtns +=
+            '<button type="button" class="ext-quick-rule-btn' + isCur + '" data-action="quick-site-rule" data-outbound="' + escapeHtml(qt.outbound) + '">' +
+              escapeHtml(qt.label) +
+            '</button>';
+        }
+        var testCardHtml = '';
+        if (state.siteRuleTest) {
+          var rt = state.siteRuleTest;
+          var rtTone = rt.fail_closed ? ' is-amber' : ' is-success';
+          var layerCode = rt.matched_layer || 'global_default';
+          var layerTone = layerCode === 'anti_self_lockout' ? ' is-amber'
+            : (layerCode === 'node_policy' ? ' is-accent'
+              : (layerCode === 'user_rule' ? ' is-success' : ''));
+          testCardHtml =
+            '<div class="ext-pair-card" data-role="ext-rule-test-card">' +
+              '<div class="ext-pair-meta-row">' +
+                '<span class="ext-row-label">' + escapeHtml(tr('siteRule.layerLabel')) + '</span>' +
+                '<span class="ext-truth-pill' + layerTone + '" data-role="ext-rule-layer" data-matched-layer="' + escapeHtml(layerCode) + '">' + escapeHtml(tr('siteRule.layer.' + layerCode)) + '</span>' +
+              '</div>' +
+              '<div class="ext-pair-meta-row">' +
+                '<span class="ext-row-label">' + escapeHtml(tr('siteRule.matched')) + '</span>' +
+                '<span class="ext-truth-pill' + rtTone + '" data-role="ext-rule-policy">' + escapeHtml(rt.fail_closed ? tr('siteRule.failClosed') : (rt.target_policy || 'direct')) + '</span>' +
+              '</div>' +
+              '<div class="ext-pair-meta-row">' +
+                '<span class="ext-row-label">' + escapeHtml(tr('siteRule.resolved')) + '</span>' +
+                '<span class="mono tech-ltr" data-role="ext-rule-resolved" data-tech-field="1" dir="ltr">' + escapeHtml(rt.resolved_outbound || rt.target_policy || 'direct') + '</span>' +
+              '</div>' +
+            '</div>';
+        }
+        var customGrpBtns = '';
+        if (state.outboundGroups.length > 0) {
+          var cgi;
+          var cgItems = '';
+          for (cgi = 0; cgi < state.outboundGroups.length; cgi += 1) {
+            var cg = state.outboundGroups[cgi];
+            var cgAct = state.siteRuleTarget === ('group:' + cg.group_id) ? ' is-active' : '';
+            cgItems +=
+              '<button type="button" class="ext-quick-rule-btn' + cgAct + '" data-action="bind-site-group" data-group-id="' + escapeHtml(cg.group_id) + '">' +
+                escapeHtml(cg.name || cg.group_id) +
+              '</button>';
+          }
+          customGrpBtns =
+            '<div class="ext-popover-hint">' + escapeHtml(tr('siteRule.customGroups')) + '</div>' +
+            '<div class="ext-quick-rule-grid" data-role="ext-site-rule-groups">' + cgItems + '</div>';
+        }
+        bodyHtml =
+          '<div class="ext-pair-panel" data-role="ext-site-rule-panel">' +
+            '<div class="ext-popover-hint">' + escapeHtml(tr('siteRule.hint')) + '</div>' +
+            '<div class="ext-pair-meta-row">' +
+              '<span class="ext-row-label">' + escapeHtml(tr('row.currentTab')) + '</span>' +
+              '<span class="mono tech-ltr" data-tech-field="1" dir="ltr">' + escapeHtml(state.activeTabHost) + '</span>' +
+            '</div>' +
+            '<div class="ext-quick-rule-grid">' + qBtns + '</div>' +
+            customGrpBtns +
+            testCardHtml +
+            '<div class="ext-pair-actions">' +
+              '<button type="button" class="ext-pair-secondary" data-action="test-site-rule">' + escapeHtml(tr('siteRule.testBtn')) + '</button>' +
+              '<button type="button" class="ext-pair-secondary" data-action="hot-recover">' + Icons.svgMarkup('refresh', 13) + '<span>' + escapeHtml(tr('recover.btn')) + '</span></button>' +
+            '</div>' +
+          '</div>';
       }
 
       popoverEl.innerHTML =
@@ -962,6 +1183,9 @@
         if (typeof facts.selected_outbound === 'string' && facts.selected_outbound && facts.selected_outbound !== 'direct') {
           state.selectedOutbound = facts.selected_outbound;
         }
+        if (RpcMod && typeof RpcMod.normalizeL1Summary === 'function' && (facts.l1_summary || facts.l1_observability || facts.multipath_dtn || facts.capture_har || facts.protocol_ladder)) {
+          state.l1Summary = RpcMod.normalizeL1Summary(facts);
+        }
 
         if (!forceDetails && prevVersion > 0 && state.stateVersion === prevVersion) {
           renderAll();
@@ -975,7 +1199,8 @@
           rpc.getMeshStatus(loc),
           rpc.listMeshPeers(loc),
           rpc.getLiquidStatus(loc),
-          rpc.probeLiquidRoute(state.activeTabHost || 'github.com', 'ControlTunnel', loc)
+          rpc.probeLiquidRoute(state.activeTabHost || 'github.com', 'ControlTunnel', loc),
+          rpc.listGroups(loc).catch(function () { return null; })
         ]).then(function (results) {
           var nodesEnv = results[0];
           var leasesEnv = results[1];
@@ -984,6 +1209,7 @@
           var meshPeersEnv = results[4];
           var liquidStatusEnv = results[5];
           var liquidRouteEnv = results[6];
+          var groupsEnv = results[7];
 
           if (nodesEnv.ok && nodesEnv.facts && Array.isArray(nodesEnv.facts.nodes)) {
             var enriched = [];
@@ -1012,6 +1238,9 @@
           if (liquidRouteEnv && liquidRouteEnv.ok && liquidRouteEnv.facts && liquidRouteEnv.facts.decision) {
             state.liquidRoute = liquidRouteEnv.facts.decision;
           }
+          if (groupsEnv && groupsEnv.ok && groupsEnv.facts && Array.isArray(groupsEnv.facts.groups)) {
+            state.outboundGroups = groupsEnv.facts.groups;
+          }
           renderAll();
           return statusEnv;
         });
@@ -1021,11 +1250,171 @@
     function runSiteHeal(customTarget) {
       var targetHost = customTarget || (state.activeTabHost ? (state.activeTabHost.indexOf(':') !== -1 ? state.activeTabHost : state.activeTabHost + ':443') : 'github.com:443');
       return rpc.runHeal(targetHost, { reason: 'popup site self-heal' }, activeLocale()).then(function (env) {
-        state.lastEnvelope = env;
+        state.lastEnvelope = redactEnvelopeForState(env);
         if (env.ok && env.facts && env.facts.report) {
           state.healReport = env.facts.report;
         }
         renderMain();
+        return env;
+      });
+    }
+
+    function testActiveSiteRule(customTarget) {
+      if (state.connectionMode === 'lite') {
+        state.siteRuleTest = null;
+        renderPopover();
+        return Promise.resolve(null);
+      }
+      var rawTarget = customTarget || state.activeTabHost || 'github.com';
+      var target = RpcMod.formatRuleTestTarget(rawTarget);
+      return rpc.testRule(target, null, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          state.siteRuleTest = env.facts;
+          state.siteRuleTarget = env.facts.target_policy || '';
+        }
+        renderAll();
+        return env;
+      });
+    }
+
+    function setQuickSiteRule(outbound, customHost) {
+      if (state.connectionMode === 'lite') {
+        return Promise.resolve(null);
+      }
+      var host = String(customHost !== undefined && customHost !== null ? customHost : (state.activeTabHost || 'github.com'));
+      var validated = RpcMod.validateBindableSiteTarget(host);
+      if (!validated.ok) {
+        var invEnv = {
+          ok: false,
+          code: 'INVALID_ARGUMENT',
+          step_id: 'rules.set',
+          retryable: false,
+          facts: { field: 'domain', reason: validated.reason },
+          active_locale: activeLocale(),
+          message_key: 'err.invalid_argument',
+          params: { field: 'domain' },
+          message: validated.error,
+          next_action: null,
+          diagnostic: validated.error
+        };
+        state.lastEnvelope = redactEnvelopeForState(invEnv);
+        renderAll();
+        return Promise.resolve(invEnv);
+      }
+      var targetOutbound = String(outbound || 'direct').trim();
+      return rpc.setDomainRule(host, targetOutbound, {
+        reason: 'browser extension 1s quick rule'
+      }, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok) {
+          if (env.facts && env.facts.node_policies && typeof env.facts.node_policies === 'object') {
+            state.nodePolicies = toSafeMap(env.facts.node_policies);
+          }
+          state.siteRuleTarget = targetOutbound;
+          return testActiveSiteRule(host).then(function () { return env; });
+        }
+        renderAll();
+        return env;
+      });
+    }
+
+    function selectOutboundGroup(groupId) {
+      var gid = String(groupId || '').trim();
+      var targetGrp = null;
+      var i;
+      for (i = 0; i < state.outboundGroups.length; i += 1) {
+        if (state.outboundGroups[i].group_id === gid) { targetGrp = state.outboundGroups[i]; break; }
+      }
+      if (!targetGrp) {
+        state.activeExitGroupId = '';
+        state.activePopover = null;
+        renderAll();
+        return Promise.resolve(null);
+      }
+      state.activeExitGroupId = gid;
+      state.activePopover = null;
+      renderAll();
+      if (state.connectionMode !== 'linked') return Promise.resolve(null);
+      var primaryNode = (Array.isArray(targetGrp.node_ids) && targetGrp.node_ids[0]) ? targetGrp.node_ids[0] : '';
+      var ensureEnabled = targetGrp.enabled ? Promise.resolve(null) : rpc.toggleGroup(gid, true, activeLocale());
+      return ensureEnabled.then(function () {
+        if (primaryNode) {
+          return rpc.selectNode(primaryNode, 'popup outbound group switch', activeLocale());
+        }
+        return null;
+      }).then(function (env) {
+        if (env) state.lastEnvelope = redactEnvelopeForState(env);
+        renderAll();
+        return env;
+      });
+    }
+
+    function bindActiveSiteToGroup(groupId, customHost) {
+      if (state.connectionMode === 'lite') return Promise.resolve(null);
+      var gid = String(groupId || '').trim();
+      if (!gid) return Promise.resolve(null);
+      var host = String(customHost !== undefined && customHost !== null ? customHost : (state.activeTabHost || 'github.com'));
+      var validated = RpcMod.validateBindableSiteTarget(host);
+      if (!validated.ok) {
+        var invEnv = {
+          ok: false,
+          code: 'INVALID_ARGUMENT',
+          step_id: 'group.upsert',
+          retryable: false,
+          facts: { field: 'domain', reason: validated.reason },
+          active_locale: activeLocale(),
+          message_key: 'err.invalid_argument',
+          params: { field: 'domain' },
+          message: validated.error,
+          next_action: null,
+          diagnostic: validated.error
+        };
+        state.lastEnvelope = redactEnvelopeForState(invEnv);
+        renderAll();
+        return Promise.resolve(invEnv);
+      }
+      var targetGrp = null;
+      var i;
+      for (i = 0; i < state.outboundGroups.length; i += 1) {
+        if (state.outboundGroups[i].group_id === gid) { targetGrp = state.outboundGroups[i]; break; }
+      }
+      return rpc.bindSiteToGroup(host, gid, targetGrp ? { group: targetGrp } : {}, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok) {
+          if (env.facts && env.facts.group) {
+            var updated = env.facts.group;
+            var replaced = false;
+            var j;
+            for (j = 0; j < state.outboundGroups.length; j += 1) {
+              if (state.outboundGroups[j].group_id === updated.group_id) {
+                state.outboundGroups[j] = updated;
+                replaced = true;
+                break;
+              }
+            }
+            if (!replaced) state.outboundGroups.push(updated);
+          }
+          state.siteRuleTarget = 'group:' + gid;
+          renderAll();
+          return env;
+        }
+        renderAll();
+        return env;
+      });
+    }
+
+    function runNetworkRecover(reason) {
+      if (state.connectionMode === 'lite') {
+        return Promise.resolve(null);
+      }
+      var r = String(reason || 'manual').trim() || 'manual';
+      return rpc.recoverNetwork(r, activeLocale()).then(function (env) {
+        state.lastEnvelope = redactEnvelopeForState(env);
+        if (env.ok && env.facts) {
+          state.recoverReport = env.facts;
+        }
+        renderAll();
         return env;
       });
     }
@@ -1163,10 +1552,32 @@
         else if (typeof mqDark.addListener === 'function') mqDark.addListener(onMq);
       }
 
+      var lastBrandMotionAt = 0;
+      var brandMotionTimer = null;
+      function triggerBrandMotion(el) {
+        if (!el) return;
+        if (root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var now = Date.now();
+        if (now - lastBrandMotionAt < 1200) return;
+        lastBrandMotionAt = now;
+        el.classList.remove('is-playing');
+        void el.offsetWidth;
+        el.classList.add('is-playing');
+        if (brandMotionTimer) clearTimeout(brandMotionTimer);
+        brandMotionTimer = setTimeout(function () {
+          el.classList.remove('is-playing');
+          brandMotionTimer = null;
+        }, 460);
+      }
+
       rootEl.addEventListener('click', function (ev) {
         var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
         if (!btn) return;
         var act = btn.getAttribute('data-action');
+        if (act === 'play-brand-motion') {
+          triggerBrandMotion(btn);
+          return;
+        }
         if (act === 'toggle-power') {
           state.enabled = !state.enabled;
           renderMain();
@@ -1211,6 +1622,7 @@
           return;
         }
         if (act === 'open-exit') {
+          state.exitPopoverTab = state.activeExitGroupId ? 'groups' : 'default';
           state.activePopover = 'exit';
           renderPopover();
           return;
@@ -1228,6 +1640,16 @@
         if (act === 'open-pair') {
           state.activePopover = 'pair';
           renderPopover();
+          return;
+        }
+        if (act === 'open-site-rule') {
+          state.activePopover = 'site-rule';
+          renderPopover();
+          testActiveSiteRule();
+          return;
+        }
+        if (act === 'hot-recover') {
+          runNetworkRecover('manual');
           return;
         }
         if (act === 'run-site-heal') {
@@ -1281,6 +1703,7 @@
         }
         if (act === 'pick-exit') {
           var nodeName = btn.getAttribute('data-node');
+          state.activeExitGroupId = '';
           state.selectedOutbound = nodeName;
           state.activePopover = null;
           renderAll();
@@ -1290,6 +1713,19 @@
               renderMain();
             });
           }
+          return;
+        }
+        if (act === 'set-exit-tab') {
+          state.exitPopoverTab = btn.getAttribute('data-exit-tab') === 'groups' ? 'groups' : 'default';
+          renderPopover();
+          return;
+        }
+        if (act === 'pick-exit-group') {
+          selectOutboundGroup(btn.getAttribute('data-group-id'));
+          return;
+        }
+        if (act === 'bind-site-group') {
+          bindActiveSiteToGroup(btn.getAttribute('data-group-id'));
           return;
         }
         if (act === 'pick-tab-exit') {
@@ -1313,6 +1749,18 @@
         }
         if (act === 'copy-pair') {
           copyEphemeralPairUri();
+          return;
+        }
+        if (act === 'quick-site-rule') {
+          setQuickSiteRule(btn.getAttribute('data-outbound'));
+          return;
+        }
+        if (act === 'test-site-rule') {
+          testActiveSiteRule();
+          return;
+        }
+        if (act === 'hot-recover') {
+          runNetworkRecover('manual');
           return;
         }
         if (act === 'reconnect') {
@@ -1364,6 +1812,29 @@
           }
         }
       });
+
+      popoverEl.addEventListener('keydown', function (e) {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          var wasPair = state.activePopover === 'pair';
+          state.activePopover = null;
+          if (wasPair) {
+            clearPairCode();
+          } else {
+            renderPopover();
+          }
+          return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'ext-lang-search') {
+          var firstOpt = popoverEl.querySelector('.ext-popover-opt[data-opt-id]');
+          if (firstOpt) {
+            e.preventDefault();
+            setLocalePref(firstOpt.getAttribute('data-opt-id'));
+          }
+        }
+      });
     }
 
     function init() {
@@ -1401,6 +1872,21 @@
         state.activePopover = 'pair';
         renderPopover();
       },
+      openSiteRulePopover: function () {
+        state.activePopover = 'site-rule';
+        renderPopover();
+      },
+      openExitPopover: function (tab) {
+        state.exitPopoverTab = tab === 'groups' ? 'groups' : 'default';
+        state.activePopover = 'exit';
+        renderPopover();
+      },
+      setOutboundGroups: function (groups) {
+        state.outboundGroups = Array.isArray(groups) ? groups : [];
+        renderAll();
+      },
+      selectOutboundGroup: selectOutboundGroup,
+      bindActiveSiteToGroup: bindActiveSiteToGroup,
       closePopover: function () {
         var wasPair = state.activePopover === 'pair';
         state.activePopover = null;
@@ -1411,6 +1897,9 @@
         }
       },
       runSiteHeal: runSiteHeal,
+      testActiveSiteRule: testActiveSiteRule,
+      setQuickSiteRule: setQuickSiteRule,
+      runNetworkRecover: runNetworkRecover,
       probeLiquidRoute: probeLiquidRoute,
       createPairCode: createPairCode,
       clearPairCode: clearPairCode,
@@ -1420,6 +1909,13 @@
         state.liquidRoute = decision || null;
         renderMain();
       },
+      setL1Summary: function (summary) {
+        state.l1Summary = (summary && RpcMod && typeof RpcMod.normalizeL1Summary === 'function')
+          ? RpcMod.normalizeL1Summary(summary)
+          : null;
+        renderMain();
+      },
+      formatLatencyMs: formatLatencyMs,
       selectMeshPeer: selectMeshPeer,
       setMeshState: function (meshStatus, peers) {
         if (meshStatus) state.meshStatus = meshStatus;
@@ -1443,6 +1939,12 @@
       syncFromDaemon: syncFromDaemon,
       rerenderSameState: function () {
         return renderMain();
+      },
+      isSafeMapKey: isSafeMapKey,
+      toSafeMap: toSafeMap,
+      setNodePoliciesSafe: function (rawMap) {
+        state.nodePolicies = toSafeMap(rawMap);
+        return state.nodePolicies;
       },
       getState: function () {
         return Object.assign({}, state);

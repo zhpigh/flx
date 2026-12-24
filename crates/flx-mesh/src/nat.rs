@@ -238,7 +238,7 @@ impl IceCandidate {
 
 /// Sort RFC 8445 ICE candidates in descending priority order (`IPv6 Direct > LAN Direct > STUN > 443 Relay`).
 pub fn rank_ice_candidates(mut candidates: Vec<IceCandidate>) -> Vec<IceCandidate> {
-    candidates.sort_by_key(|a| std::cmp::Reverse(a.priority));
+    flx_core::compact_sort_by_key(&mut candidates, |a| std::cmp::Reverse(a.priority));
     candidates
 }
 

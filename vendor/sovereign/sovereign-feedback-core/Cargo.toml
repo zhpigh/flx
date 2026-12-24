@@ -1,0 +1,15 @@
+[package]
+name = "sovereign-feedback-core"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Unified sovereign.feedback.v1 feedback form, fail-closed Redactor preview, 3 zero-silent-upload submission channels, and per-app sovereign.rsi.v1 local friction queue"
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sovereign-brain-core = { path = "../sovereign-brain-core" }
+sovereign-i18n-core = { path = "../sovereign-i18n-core" }
+sovereign-proto = { path = "../sovereign-proto" }
+thiserror = "2"

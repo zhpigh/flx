@@ -1,6 +1,7 @@
 use std::io::{Error, ErrorKind};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream, TcpTransport};
@@ -21,7 +22,6 @@ use crate::aead::{
 /// Defers reading the server's `resp_salt` into `AsyncRead::poll_read` so connections succeed
 /// without deadlocking against standard Shadowsocks AEAD servers that emit `resp_salt` lazily
 /// only after receiving client request data.
-#[derive(Debug)]
 pub struct ShadowsocksOutbound {
     name: String,
     server: TargetAddr,
@@ -87,10 +87,10 @@ impl Outbound for ShadowsocksOutbound {
             let mut len_block = (addr_buf.len() as u16).to_be_bytes().to_vec();
             self.cipher
                 .seal_in_place(&enc_key, enc_nonce, &mut len_block)?;
-            increment_nonce_le(&mut enc_nonce);
+            increment_nonce_le(&mut enc_nonce)?;
             self.cipher
                 .seal_in_place(&enc_key, enc_nonce, &mut addr_buf)?;
-            increment_nonce_le(&mut enc_nonce);
+            increment_nonce_le(&mut enc_nonce)?;
 
             stream.write_all(&len_block).await?;
             stream.write_all(&addr_buf).await?;
@@ -109,10 +109,18 @@ impl Outbound for ShadowsocksOutbound {
     }
 }
 
+/// Live counters emitted by `ShadowsocksServer` for zero-mock loopback verification.
+#[derive(Debug, Default)]
+pub struct ShadowsocksServerStats {
+    pub auth_failed: AtomicU64,
+    pub streams_opened: AtomicU64,
+}
+
 /// Live local Shadowsocks AEAD server supporting both eager and standard lazy `resp_salt` modes.
 #[derive(Debug)]
 pub struct ShadowsocksServer {
     pub listen_addr: SocketAddr,
+    pub stats: Arc<ShadowsocksServerStats>,
     shutdown_tx: Option<oneshot::Sender<()>>,
     join: JoinHandle<()>,
 }
@@ -143,10 +151,22 @@ impl ShadowsocksServer {
         password: &str,
         lazy_resp_salt: bool,
     ) -> std::io::Result<Self> {
+        Self::bind_with_upstream_override(bind_addr, cipher, password, lazy_resp_salt, None).await
+    }
+
+    pub async fn bind_with_upstream_override(
+        bind_addr: SocketAddr,
+        cipher: AeadCipher,
+        password: &str,
+        lazy_resp_salt: bool,
+        upstream_override: Option<SocketAddr>,
+    ) -> std::io::Result<Self> {
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
         let master_key = Arc::new(evp_bytes_to_key(password.as_bytes(), cipher.key_len()));
+        let stats = Arc::new(ShadowsocksServerStats::default());
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel();
+        let stats_loop = Arc::clone(&stats);
         let join = tokio::spawn(async move {
             loop {
                 tokio::select! {
@@ -154,12 +174,18 @@ impl ShadowsocksServer {
                     res = listener.accept() => {
                         if let Ok((stream, _)) = res {
                             let mk = Arc::clone(&master_key);
+                            let st = Arc::clone(&stats_loop);
                             tokio::spawn(async move {
-                                let _ = if lazy_resp_salt {
-                                    handle_ss_client_lazy(stream, cipher, &mk).await
+                                let res = if lazy_resp_salt {
+                                    handle_ss_client_lazy(stream, cipher, &mk, upstream_override, &st).await
                                 } else {
-                                    handle_ss_client_eager(stream, cipher, &mk).await
+                                    handle_ss_client_eager(stream, cipher, &mk, upstream_override, &st).await
                                 };
+                                if let Err(e) = res
+                                    && e.kind() == ErrorKind::InvalidData
+                                {
+                                    st.auth_failed.fetch_add(1, Ordering::Relaxed);
+                                }
                             });
                         } else {
                             break;
@@ -170,6 +196,7 @@ impl ShadowsocksServer {
         });
         Ok(Self {
             listen_addr,
+            stats,
             shutdown_tx: Some(shutdown_tx),
             join,
         })
@@ -187,6 +214,8 @@ async fn handle_ss_client_eager(
     mut stream: TcpStream,
     cipher: AeadCipher,
     master_key: &[u8],
+    upstream_override: Option<SocketAddr>,
+    stats: &ShadowsocksServerStats,
 ) -> std::io::Result<()> {
     let salt_len = cipher.salt_len();
     let mut req_salt = vec![0u8; salt_len];
@@ -216,7 +245,8 @@ async fn handle_ss_client_eager(
     }
     first.truncate(n);
     let (target, consumed) = decode_socks5_addr_slice(&first)?;
-    let mut upstream = connect_upstream(&target).await?;
+    let mut upstream = connect_upstream(&target, upstream_override).await?;
+    stats.streams_opened.fetch_add(1, Ordering::Relaxed);
     if consumed < first.len() {
         upstream.write_all(&first[consumed..]).await?;
     }
@@ -228,6 +258,8 @@ async fn handle_ss_client_lazy(
     stream: TcpStream,
     cipher: AeadCipher,
     master_key: &[u8],
+    upstream_override: Option<SocketAddr>,
+    stats: &ShadowsocksServerStats,
 ) -> std::io::Result<()> {
     let salt_len = cipher.salt_len();
     let (mut cli_rd, mut cli_wr) = stream.into_split();
@@ -241,7 +273,8 @@ async fn handle_ss_client_lazy(
         return Ok(());
     }
     let (target, consumed) = decode_socks5_addr_slice(&first)?;
-    let upstream = connect_upstream(&target).await?;
+    let upstream = connect_upstream(&target, upstream_override).await?;
+    stats.streams_opened.fetch_add(1, Ordering::Relaxed);
     let (mut up_rd, mut up_wr) = upstream.into_split();
     if consumed < first.len() {
         up_wr.write_all(&first[consumed..]).await?;
@@ -286,11 +319,19 @@ async fn handle_ss_client_lazy(
         Ok::<(), Error>(())
     };
 
-    let _ = tokio::join!(c2u, u2c);
+    // P1-2: `try_join!` immediately cancels & drops the sibling half on any AEAD/IO error
+    // so mid-stream authentication failures tear down both TCP endpoints deterministically.
+    tokio::try_join!(c2u, u2c)?;
     Ok(())
 }
 
-async fn connect_upstream(target: &TargetAddr) -> std::io::Result<TcpStream> {
+async fn connect_upstream(
+    target: &TargetAddr,
+    upstream_override: Option<SocketAddr>,
+) -> std::io::Result<TcpStream> {
+    if let Some(sa) = upstream_override {
+        return TcpStream::connect(sa).await;
+    }
     match target {
         TargetAddr::Socket(sa) => TcpStream::connect(sa).await,
         TargetAddr::Domain(h, p) => TcpStream::connect((h.as_str(), *p)).await,
@@ -311,7 +352,7 @@ async fn read_aead_chunk<R: AsyncReadExt + Unpin>(
         return Err(e);
     }
     let plain_len = cipher.open_in_place(dec_key, *dec_nonce, &mut len_buf)?;
-    increment_nonce_le(dec_nonce);
+    increment_nonce_le(dec_nonce)?;
     let payload_len = u16::from_be_bytes([plain_len[0], plain_len[1]]) as usize;
     if payload_len > MAX_CHUNK_PAYLOAD {
         return Err(Error::new(
@@ -323,7 +364,7 @@ async fn read_aead_chunk<R: AsyncReadExt + Unpin>(
     rd.read_exact(&mut body).await?;
     let plain = cipher.open_in_place(dec_key, *dec_nonce, &mut body)?;
     let n = plain.len();
-    increment_nonce_le(dec_nonce);
+    increment_nonce_le(dec_nonce)?;
     body.truncate(n);
     Ok(body)
 }
@@ -337,10 +378,10 @@ async fn write_aead_chunk<W: AsyncWriteExt + Unpin>(
 ) -> std::io::Result<()> {
     let mut len_block = (plaintext.len() as u16).to_be_bytes().to_vec();
     cipher.seal_in_place(enc_key, *enc_nonce, &mut len_block)?;
-    increment_nonce_le(enc_nonce);
+    increment_nonce_le(enc_nonce)?;
     let mut body = plaintext.to_vec();
     cipher.seal_in_place(enc_key, *enc_nonce, &mut body)?;
-    increment_nonce_le(enc_nonce);
+    increment_nonce_le(enc_nonce)?;
     wr.write_all(&len_block).await?;
     wr.write_all(&body).await?;
     Ok(())

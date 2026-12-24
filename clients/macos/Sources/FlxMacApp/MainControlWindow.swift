@@ -1,70 +1,327 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Root desktop shell combining:
-/// - Synchronous zero-FOUC `NSWindow` background/appearance hook
-/// - Exact 68pt left navigation rail aligned with macOS traffic lights (`8+52+8`)
-/// - 3:1 Calm Computing primary control stage + quiet hairline secondary rows
-/// - Collapsible 360pt docked right inspector (`Cmd+\`, never a floating overlay)
-/// - Universal paste-to-import sheet overlay (`ImportSheetView`)
-/// - Live RTL layout direction switching for Arabic / Hebrew / Persian / Urdu
+/// V1 full-bleed macOS workbench (`920 × 620`, min `780 × 520`):
+/// - Full-bleed left sidebar (`156 pt` expanded / `72 pt` collapsed) with 3 V1 primary nav items
+///   (`首页`, `代理` [节点 | 规则], `组网`), plus bottom `反馈` (zero-tab modal) and `设置` (pushed full-window Settings)
+/// - `0.5pt` Retina hairlines, zero card shadows, V1 scope cleanly hiding AI Assistant & Live Connections
 struct MainControlWindow: View {
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
     var autoStartPolling: Bool = true
     var attachWindowZeroFouc: Bool = true
+    var initialDetailStripExpanded: Bool = false
+    var initialInspectorPresented: Bool = false
 
-    var body: some View {
-        let palette = themeController.palette
+    @State private var isRailCollapsed: Bool
+    @State private var middleColumnWidth: CGFloat = 256
+    @State private var hoveredItem: String?
+
+    init(
+        viewModel: AppViewModel,
+        themeController: ThemeController,
+        localeStore: GlobalLocaleStore,
+        autoStartPolling: Bool = true,
+        attachWindowZeroFouc: Bool = true,
+        initialDetailStripExpanded: Bool = false,
+        initialInspectorPresented: Bool = false
+    ) {
+        self.viewModel = viewModel
+        self.themeController = themeController
+        self.localeStore = localeStore
+        self.autoStartPolling = autoStartPolling
+        self.attachWindowZeroFouc = attachWindowZeroFouc
+        self.initialDetailStripExpanded = initialDetailStripExpanded
+        self.initialInspectorPresented = initialInspectorPresented
+        self._isRailCollapsed = State(initialValue: initialInspectorPresented)
+    }
+
+    private var palette: FlxCraftPalette {
+        FlxCraftPalette.resolve(themeController.resolvedTheme)
+    }
+
+    private var primaryPages: [AppPage] {
+        viewModel.releaseScope == .v1 ? AppPage.sidebarPrimaryPages : AppPage.v2SidebarPrimaryPages
+    }
+
+    var body: AnyView {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
-
-        ZStack {
-            HStack(spacing: 0) {
-                LeftNavigationRail(viewModel: viewModel, palette: palette)
-                PrimaryStageView(viewModel: viewModel, palette: palette)
-                if viewModel.inspectorVisible {
-                    DockedInspectorView(
-                        viewModel: viewModel,
-                        themeController: themeController,
-                        localeStore: localeStore,
-                        palette: palette
-                    )
-                }
-            }
-
-            if viewModel.isImportSheetPresented {
-                Color.black.opacity(0.36)
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        viewModel.isImportSheetPresented = false
-                    }
-
-                ImportSheetView(
-                    viewModel: viewModel,
-                    localeStore: localeStore,
-                    palette: palette,
-                    onDismiss: {
-                        viewModel.isImportSheetPresented = false
-                    }
-                )
-            }
+        let toastBanner: AnyView = viewModel.visibleToastForCurrentPage.map { toast in
+            PageToastBannerView(toast: toast, palette: palette) { viewModel.dismissToast() }
+                .flxPad(.top, 12).flxPadH(20)
+                .transition(.move(edge: .top).combined(with: .opacity)).flxAny()
+        } ?? AnyView(EmptyView())
+        #if !FLX_LEAN_RELEASE
+        let aiBannerView: AnyView = viewModel.releaseScope.showsBuiltinAi ? onDemandAiBanner : AnyView(EmptyView())
+        #else
+        let aiBannerView: AnyView = AnyView(EmptyView())
+        #endif
+        var stageZ: [AnyView] = [
+            flxVC3(0, Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore), aiBannerView, detailContent.flxFill())
+            .flxFill().flxFillBg(palette.stage)
+            .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette), toastBanner))
+            .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+            .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
+        ]
+        #if !FLX_LEAN_RELEASE
+        if viewModel.releaseScope.showsLiveConnections && viewModel.liveConnState.isSheetPresented {
+            stageZ.append(AnyView(LiveConnectionsSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)))
         }
-        .frame(minWidth: 760, minHeight: 520)
-        .background(palette.bgCanvas.swiftUIColor)
-        .background {
-            if attachWindowZeroFouc {
-                WindowZeroFoucHelper(themeController: themeController)
-            }
+        #endif
+        if viewModel.icebergState.isCommandPalettePresented {
+            stageZ.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: palette)))
         }
+        if viewModel.icebergState.activeConfirmPrompt != nil {
+            stageZ.append(IcebergSettingsUI.confirmModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+        }
+        if viewModel.permissionCenter.activePrePrompt != nil {
+            stageZ.append(FlxPermissionsUI.prePromptSheet(viewModel: viewModel, palette: palette, localeStore: localeStore))
+        }
+        #if !FLX_LEAN_RELEASE
+        if viewModel.releaseScope.showsBuiltinAi && viewModel.brainState.isShareModalPresented {
+            stageZ.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+        }
+        #endif
+
+        let vm = viewModel, tc = themeController, loc = localeStore
+        let mainSplit: AnyView = viewModel.v1State.isSettingsPushed
+            ? AnyView(
+                flxZList(alignment: .center, [
+                    AnyView(SettingsView(
+                        viewModel: vm,
+                        themeController: tc,
+                        localeStore: loc,
+                        onBack: { vm.closePushedSettings() }
+                    )),
+                    AnyView(Button("") { vm.closePushedSettings() }
+                        .keyboardShortcut(.escape, modifiers: [])
+                        .opacity(0).frame(width: 0, height: 0))
+                ])
+            )
+            : flxH3(0, leftSlimRail.flxFrame(width: isRailCollapsed ? 72 : 156).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity), flxZList(alignment: .center, stageZ).flxFill())
+
+        return mainSplit
+        .ignoresSafeArea(.container, edges: .top).flxAny()
+        .flxFlexFrame(minWidth: 780, minHeight: 520)
+        .flxSheet($viewModel.isAddSheetPresented) { AnyView(AddNodeSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet($viewModel.isSubManagerSheetPresented) { AnyView(SubscriptionManagerSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet($viewModel.isAddRuleSheetPresented, onDismiss: { vm.pendingDroppedApp = nil; vm.editingRule = nil }) {
+            AnyView(AddRuleSheetView(viewModel: vm, themeController: tc, localeStore: loc))
+        }
+        .flxSheet($viewModel.isPairSheetPresented, onDismiss: { vm.clearPairingCode() }) {
+            AnyView(PairDeviceSheetView(viewModel: vm, themeController: tc, localeStore: loc))
+        }
+        .flxSheet(Binding(get: { vm.wave3031.isFeedbackSheetPresented }, set: { vm.wave3031.isFeedbackSheetPresented = $0 })) { AnyView(FeedbackSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet(Binding(get: { vm.wave3031.isGroupSheetPresented }, set: { vm.wave3031.isGroupSheetPresented = $0 })) { AnyView(OutboundGroupSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet(Binding(get: { vm.wave3031.isNewCircleSheetPresented }, set: { vm.wave3031.isNewCircleSheetPresented = $0 })) { AnyView(NewCircleSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
+        .flxSheet(Binding(get: { vm.v1State.isRuleDbSheetPresented }, set: { vm.v1State.isRuleDbSheetPresented = $0 })) { V1RuleDbModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.isNodeModalPresented }, set: { vm.v1State.isNodeModalPresented = $0 })) { V1NodeEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.isSubModalPresented }, set: { vm.v1State.isSubModalPresented = $0 })) { V1SubEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.isDeviceEditSheetPresented }, set: { vm.v1State.isDeviceEditSheetPresented = $0 })) { V1DeviceEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: tc) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
-        .onAppear {
-            if autoStartPolling {
-                viewModel.startPolling()
+        .tint(palette.accent)
+        .flxOnAppear {
+            viewModel.icebergState.onOpenSettingsWindow = {
+                openWindow(id: "settings")
+                NSApp.activate(ignoringOtherApps: true)
             }
+            localeStore.prewarmArchiveInBackground()
+            if autoStartPolling { viewModel.startPolling(); flxTask { await viewModel.fetchPendingCrash() } }
+        }
+    }
+
+    // MARK: - Collapsible Left Rail
+    private var leftSlimRail: AnyView {
+        let brandHdr: AnyView = isRailCollapsed
+            ? railToggleButton
+                .flxFlexFrame(maxWidth: .infinity, alignment: .center)
+                .flxPad(.top, 40).flxPad(.bottom, 14)
+            : flxH4(
+                7,
+                FlxBrandMark(size: 24, isDark: palette.isDark).flxAny(),
+                flxText(localeStore.ui("app.title"), 13.5, .semibold, palette.textPrimary).flxTrack(-0.25),
+                flxSpacer(0),
+                railToggleButton
+            )
+            .flxFillWLead()
+            .flxPad(.top, 40).flxPad(.leading, 12).flxPad(.trailing, 8).flxPad(.bottom, 14)
+        let bottomItems: [AnyView] = [
+            railNavButton(
+                id: "feedback",
+                title: "反馈",
+                symbol: "bubble.left",
+                isSelected: viewModel.wave3031.isFeedbackSheetPresented,
+                badgeDot: nil
+            ) {
+                viewModel.openFeedbackSheet(fromPendingCrash: false)
+            },
+            railNavButton(
+                id: AppPage.settings.rawValue,
+                title: localeStore.ui(_Uk.nav_settings),
+                symbol: "gearshape",
+                isSelected: viewModel.v1State.isSettingsPushed || viewModel.icebergState.isSettingsWindowPresented,
+                badgeDot: (viewModel.releaseScope.showsBuiltinAi && viewModel.totalActiveAiGovernanceCount > 0) ? palette.statusAmber : nil
+            ) {
+                viewModel.openSettings(section: viewModel.activeSettingsSection)
+            }
+        ]
+        return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
+            brandHdr,
+            flxVC(2, primaryPages.map { page in
+                let isSelected = !viewModel.liveConnState.isSheetPresented
+                    && (viewModel.activePage == page || (viewModel.releaseScope == .v1 && page == .connect && viewModel.activePage == .rules))
+                return railNavButton(
+                    id: page.rawValue,
+                    title: pageTitle(for: page),
+                    symbol: iconName(for: page),
+                    isSelected: isSelected,
+                    badgeDot: nil
+                ) { viewModel.selectPage(page) }
+            }).flxPadH(isRailCollapsed ? 8 : 8),
+            flxSpacer(16),
+            flxVC(2, bottomItems).flxPadH(isRailCollapsed ? 8 : 8).flxPad(.bottom, 10)
+        ])
+    }
+
+    private var railToggleButton: AnyView {
+        _flxPlainBtn(
+            flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
+                .flxFrame(width: 26, height: 26).craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
+        ) { withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() } }
+        .flxA11yLabel(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
+        .flxHelp(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
+        .flxHover { hoveredItem = $0 ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem) }
+    }
+
+    private func railNavButton(id: String, title: String, symbol: String, isSelected: Bool, badgeDot: Color?, action: @escaping () -> Void) -> AnyView {
+        let isHovered = hoveredItem == id
+        var items: [AnyView] = [flxIcon(symbol, 13.5, isSelected ? .medium : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxFrame(width: 18, alignment: .center)]
+        if !isRailCollapsed {
+            items.append(flxText(title, 13, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxLineLimit(1))
+            items.append(flxSpacer(4))
+            if let badgeDot { items.append(CraftStatusDot(color: badgeDot)) }
+        }
+        return _flxPlainBtn(
+            flxHL(9, items)
+                .flxFlexFrame(maxWidth: .infinity, alignment: isRailCollapsed ? .center : .leading)
+                .flxPadH(isRailCollapsed ? 0 : 10).flxFrame(height: 36)
+                .craftBg(isSelected ? palette.sidebarSelectedFill : (isHovered ? palette.rowHoverFill : .clear), radius: 7).flxShapeRR(7),
+            action: action
+        ).flxA11yLabel(title).flxHelp(title).flxHover { hoveredItem = $0 ? id : (hoveredItem == id ? nil : hoveredItem) }
+    }
+
+    private var detailContent: AnyView {
+        switch viewModel.activePage {
+        case .home:
+            return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        case .connect:
+            if viewModel.releaseScope == .v1 {
+                return ProxyWorkspaceView(
+                    viewModel: viewModel,
+                    themeController: themeController,
+                    localeStore: localeStore,
+                    middleColumnWidth: $middleColumnWidth,
+                    isRailCollapsed: $isRailCollapsed,
+                    initialDetailStripExpanded: initialDetailStripExpanded,
+                    initialInspectorPresented: initialInspectorPresented
+                )
+            }
+            return AnyView(ConnectView(
+                viewModel: viewModel,
+                themeController: themeController,
+                localeStore: localeStore,
+                middleColumnWidth: $middleColumnWidth,
+                isRailCollapsed: $isRailCollapsed,
+                initialDetailStripExpanded: initialDetailStripExpanded,
+                initialInspectorPresented: initialInspectorPresented
+            ))
+        case .rules:
+            if viewModel.releaseScope == .v1 {
+                return ProxyWorkspaceView(
+                    viewModel: viewModel,
+                    themeController: themeController,
+                    localeStore: localeStore,
+                    middleColumnWidth: $middleColumnWidth,
+                    isRailCollapsed: $isRailCollapsed,
+                    initialDetailStripExpanded: initialDetailStripExpanded,
+                    initialInspectorPresented: initialInspectorPresented,
+                    forceSubTab: .rules
+                )
+            }
+            return AnyView(RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        case .devices:
+            return AnyView(DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth))
+        #if !FLX_LEAN_RELEASE
+        case .ai:
+            return AnyView(AiGovernanceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        case .logs:
+            return AnyView(LogsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        #else
+        case .ai, .logs:
+            return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        #endif
+        case .settings:
+            return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        }
+    }
+
+    #if !FLX_LEAN_RELEASE
+    private var onDemandAiBanner: AnyView {
+        guard viewModel.brainState.aiRequiredNoticeVisible else { return AnyView(EmptyView()) }
+        return flxHL(8, [
+            palette.ic("sparkles", _fs(24, 1, 22)),
+            palette.u(localeStore, _Uk.brain_ondemand_notice, _fs(24, 1, 21)).flxLineLimit(1, trunc: .tail),
+            flxSpacer(6),
+            palette.upb(localeStore, _Uk.brain_ondemand_go_config, nil, _bf(24, 10, 23, false, false)) {
+                viewModel.dismissOnDemandAiNotice()
+                viewModel.openSettings(section: .aiModels)
+            },
+            _flxPlainBtn(palette.ic("xmark", _fs(20, 1, 22)).flxFrame(width: 22, height: 22)) {
+                viewModel.dismissOnDemandAiNotice()
+            }
+        ])
+        .flxPadH(14).flxFrame(height: 36)
+        .craftElevatedCard(palette: palette, cornerRadius: 10)
+        .flxPad(.top, 10).flxPadH(20)
+    }
+    #endif
+
+    private func iconName(for page: AppPage) -> String {
+        switch page {
+        case .home: return "house"
+        case .connect: return "globe"
+        case .rules: return "line.3.horizontal.decrease.circle"
+        case .devices: return "laptopcomputer.and.iphone"
+        case .ai: return "sparkles"
+        case .logs: return "waveform.path.ecg"
+        case .settings: return "gearshape"
+        }
+    }
+
+    private func pageTitle(for page: AppPage) -> String {
+        if viewModel.releaseScope == .v1 {
+            if page == .connect { return "代理" }
+            if page == .devices { return "组网" }
+        }
+        return localeStore.ui(titleKey(for: page))
+    }
+
+    private func titleKey(for page: AppPage) -> String {
+        switch page {
+        case .home: return "nav.home"
+        case .connect: return "nav.nodes"
+        case .rules: return "nav.rules"
+        case .devices: return "nav.mesh"
+        case .ai: return "nav.ai"
+        case .logs: return "nav.logs"
+        case .settings: return "nav.settings"
         }
     }
 }

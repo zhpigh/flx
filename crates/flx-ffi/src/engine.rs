@@ -10,6 +10,8 @@ use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseE
 use serde_json::{Value, json};
 use tokio::runtime::Runtime;
 
+use crate::tun_pump::TunFdPump;
+
 /// Packed semantic ABI version matching `FLX_FFI_ABI_PACKED` in `packaging/ffi/flx_core.h`.
 pub const FLX_FFI_ABI_MAJOR: u32 = 1;
 pub const FLX_FFI_ABI_MINOR: u32 = 0;
@@ -39,12 +41,13 @@ pub(crate) struct TunnelState {
     pub config_json: Option<String>,
     pub protect_cb: Option<ProtectFn>,
     pub protect_user_data: usize,
+    pub pump: Option<TunFdPump>,
 }
 
 /// Opaque embedded flx core engine instance owned across the C-ABI boundary.
 #[derive(Debug)]
 pub struct FlxEngine {
-    pub(crate) tokio_rt: Runtime,
+    pub(crate) tokio_rt: Option<Runtime>,
     pub(crate) runtime: DaemonRuntime,
     pub(crate) tunnel: Mutex<TunnelState>,
 }
@@ -56,7 +59,7 @@ impl FlxEngine {
         let cfg: Value = if trimmed.is_empty() {
             json!({})
         } else {
-            serde_json::from_str(trimmed).map_err(|_| FLX_ERR_INVALID_ARG)?
+            flx_core::parse_strict_json_str(trimmed).map_err(|_| FLX_ERR_INVALID_ARG)?
         };
         if !cfg.is_object() {
             return Err(FLX_ERR_INVALID_ARG);
@@ -89,7 +92,7 @@ impl FlxEngine {
         let runtime = DaemonRuntime::new(cp);
 
         Ok(Self {
-            tokio_rt,
+            tokio_rt: Some(tokio_rt),
             runtime,
             tunnel: Mutex::new(TunnelState::default()),
         })
@@ -97,7 +100,7 @@ impl FlxEngine {
 
     /// Parse and execute a JSON-RPC request against `DaemonRuntime`, returning `(status_code, envelope_json)`.
     pub(crate) fn handle_rpc_str(&self, raw: &str) -> (i32, String) {
-        let parsed: Value = match serde_json::from_str::<Value>(raw) {
+        let parsed: Value = match flx_core::parse_strict_json_str::<Value>(raw) {
             Ok(v) if v.is_object() => v,
             _ => {
                 return (
@@ -143,27 +146,132 @@ impl FlxEngine {
                 .map(String::from),
         };
 
-        let envelope = self
-            .tokio_rt
-            .block_on(dispatch_rpc_with_runtime(&self.runtime, &req));
+        let Some(rt) = self.tokio_rt.as_ref() else {
+            return (
+                FLX_ERR_NOT_READY,
+                build_error_envelope_json(
+                    ResponseCode::InternalError,
+                    MessageKey::ErrInvalidArgument,
+                    params(&[("field", "engine")]),
+                    "engine runtime has been shut down",
+                ),
+            );
+        };
+        let envelope = rt.block_on(dispatch_rpc_with_runtime(&self.runtime, &req));
         let status = map_response_code(envelope.code);
         let payload = serde_json::to_string(&envelope).unwrap_or_else(|_| "{}".to_string());
         (status, payload)
     }
 
+    /// Start the real background packet pump for `tun_handle`.
+    pub(crate) fn start_tunnel_pump(&self, tun_handle: isize, cfg_str: &str) -> i32 {
+        let (cb_opt, user_data) = {
+            let Ok(guard) = self.tunnel.lock() else {
+                return FLX_ERR_INTERNAL;
+            };
+            if guard.running {
+                return FLX_ERR_ALREADY_RUNNING;
+            }
+            (guard.protect_cb, guard.protect_user_data)
+        };
+
+        // Invoke registered platform socket-protection callback outside mutex to avoid deadlock.
+        if let Some(cb) = cb_opt {
+            let fd_i32 = i32::try_from(tun_handle).unwrap_or(-1);
+            // SAFETY: `cb` and `user_data` were supplied by the host via
+            // `flx_tunnel_set_protect_callback` and remain valid until cleared/destroyed.
+            let protect_rc = unsafe { cb(fd_i32, user_data as *mut std::ffi::c_void) };
+            if protect_rc != FLX_OK {
+                return FLX_ERR_TUN_FAILED;
+            }
+        }
+
+        let tokio_handle = self.tokio_rt.as_ref().map(|rt| rt.handle().clone());
+        let pump = match TunFdPump::start(
+            tun_handle,
+            cfg_str,
+            &self.runtime,
+            cb_opt,
+            user_data,
+            tokio_handle,
+        ) {
+            Ok(p) => p,
+            Err(code) => return code,
+        };
+
+        let Ok(mut guard) = self.tunnel.lock() else {
+            pump.stop();
+            return FLX_ERR_INTERNAL;
+        };
+        if guard.running {
+            drop(guard);
+            pump.stop();
+            return FLX_ERR_ALREADY_RUNNING;
+        }
+        guard.running = true;
+        guard.tun_handle = Some(tun_handle);
+        guard.config_json = Some(cfg_str.to_string());
+        guard.pump = Some(pump);
+        self.runtime.kill_switch.set_tunnel_healthy(true);
+        FLX_OK
+    }
+
+    /// Gracefully stop and join the background packet pump without holding the mutex.
+    pub(crate) fn stop_tunnel_pump(&self) -> i32 {
+        let pump = {
+            let Ok(mut guard) = self.tunnel.lock() else {
+                return FLX_ERR_INTERNAL;
+            };
+            if !guard.running {
+                return FLX_ERR_NOT_READY;
+            }
+            guard.running = false;
+            guard.tun_handle = None;
+            guard.config_json = None;
+            guard.pump.take()
+        };
+        if let Some(p) = pump {
+            p.stop();
+        }
+        self.runtime.kill_switch.set_tunnel_healthy(false);
+        FLX_OK
+    }
+
+    /// Read current live TUN pump stats if a pump is active (used by Rust tests & telemetry).
+    pub fn tunnel_pump_stats(&self) -> Option<flx_capture::TunPumpStats> {
+        let guard = self.tunnel.lock().ok()?;
+        guard.pump.as_ref().map(TunFdPump::stats)
+    }
+
     /// Gracefully stop tunnel and clean up embedded runtime resources prior to drop.
-    pub(crate) fn shutdown(&self) {
-        if let Ok(mut guard) = self.tunnel.lock() {
+    pub(crate) fn shutdown(&mut self) {
+        let pump = if let Ok(mut guard) = self.tunnel.lock() {
             guard.running = false;
             guard.tun_handle = None;
             guard.protect_cb = None;
             guard.protect_user_data = 0;
+            guard.pump.take()
+        } else {
+            None
+        };
+        if let Some(p) = pump {
+            p.stop();
         }
         self.runtime.kill_switch.set_tunnel_healthy(false);
-        self.tokio_rt.block_on(async {
-            let _ = self.runtime.cp.shutdown_isolated_proxies().await;
-            self.runtime.shutdown_mixed().await;
-        });
+        if let Some(rt) = self.tokio_rt.take() {
+            rt.block_on(async {
+                let _ = self.runtime.cp.shutdown_isolated_proxies().await;
+                self.runtime.shutdown_mixed().await;
+                self.runtime.transfer.shutdown().await;
+            });
+            rt.shutdown_timeout(Duration::from_millis(500));
+        }
+    }
+}
+
+impl Drop for FlxEngine {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

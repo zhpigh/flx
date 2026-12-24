@@ -259,21 +259,23 @@ async fn vmess_aead_anytls_masque_and_two_hop_chain_loopback_e2e() {
     wire[20] ^= 0xFF; // tamper AEAD header length tag
     assert!(open_vmess_aead_request(&uuid, &wire).is_err());
 
-    // 2. AnyTLS dynamic padding scheme + frame roundtrip
+    // 2. AnyTLS dynamic padding scheme + 7-byte wire frame roundtrip
     let scheme = AnyTlsPaddingScheme::default();
     let pad = scheme.padding_for_packet(0).unwrap();
     assert!((scheme.min_padding..=scheme.max_padding).contains(&pad));
     assert_eq!(scheme.padding_for_packet(10).unwrap(), 0);
-    let af = AnyTlsFrame {
-        cmd: AnyTlsCommand::Psh,
-        stream_id: 7,
-        data: b"anytls-payload".to_vec(),
-        padding_len: pad,
-    };
+    let af = AnyTlsFrame::psh(7, b"anytls-payload".to_vec());
     let af_bytes = af.encode().unwrap();
+    assert_eq!(af_bytes.len(), 7 + b"anytls-payload".len());
     let (af_dec, consumed) = AnyTlsFrame::decode(&af_bytes).unwrap();
     assert_eq!(consumed, af_bytes.len());
     assert_eq!(af_dec, af);
+    let waste = AnyTlsFrame::waste(pad).unwrap();
+    let waste_bytes = waste.encode().unwrap();
+    let (waste_dec, w_consumed) = AnyTlsFrame::decode(&waste_bytes).unwrap();
+    assert_eq!(w_consumed, waste_bytes.len());
+    assert_eq!(waste_dec.cmd, AnyTlsCommand::Waste);
+    assert_eq!(waste_dec.data.len(), pad as usize);
 
     // 3. MASQUE RFC 9298 CONNECT-UDP / RFC 9484 CONNECT-IP capsule & datagram roundtrip
     let cap = MasqueCapsule {

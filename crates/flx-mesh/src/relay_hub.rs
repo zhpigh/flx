@@ -84,7 +84,7 @@ impl RelayHub {
         for frame in replay {
             let _ = ctrl_tx.try_send(frame);
         }
-        let writer = tokio::spawn(async move {
+        let writer = flx_core::spawn_boxed(async move {
             loop {
                 tokio::select! {
                     biased;
@@ -195,7 +195,7 @@ impl RelayHub {
         drop(g);
 
         let (hub, grace) = (Arc::clone(self), self.config.resume_grace);
-        tokio::spawn(async move {
+        flx_core::spawn_boxed(async move {
             tokio::select! {
                 biased;
                 _ = stop.changed() => return,
@@ -236,7 +236,7 @@ impl LocalMeshRelay {
         let hub = Arc::new(RelayHub::new(config));
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
         let hub_bg = Arc::clone(&hub);
-        let task = tokio::spawn(async move {
+        let task = flx_core::spawn_boxed(async move {
             loop {
                 tokio::select! {
                     biased;
@@ -244,7 +244,7 @@ impl LocalMeshRelay {
                     accepted = listener.accept() => {
                         let Ok((stream, _)) = accepted else { break };
                         let (h, s) = (Arc::clone(&hub_bg), shutdown_rx.clone());
-                        tokio::spawn(async move { let _ = handle_relay_client(stream, h, s).await; });
+                        flx_core::spawn_boxed(async move { let _ = handle_relay_client(stream, h, s).await; });
                     }
                 }
             }

@@ -59,4 +59,4 @@ e2e-live:
     bash scripts/e2e-live-stack.sh
 
 build-release:
-    cargo build --profile release-cli -p flx-cli --bin flxctl
+    RUSTFLAGS="$(bash scripts/release-cli-flags.sh)" cargo build --profile release-cli -p flx-cli --bin flxctl

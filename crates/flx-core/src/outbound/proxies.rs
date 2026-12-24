@@ -8,7 +8,6 @@ use crate::outbound::{
 };
 
 /// Real SOCKS5 (RFC 1928 no-auth) outbound adapter.
-#[derive(Debug)]
 pub struct Socks5Outbound {
     name: String,
     proxy_addr: TargetAddr,
@@ -117,7 +116,6 @@ impl Outbound for Socks5Outbound {
 }
 
 /// Real HTTP CONNECT proxy outbound adapter.
-#[derive(Debug)]
 pub struct HttpConnectOutbound {
     name: String,
     proxy_addr: TargetAddr,

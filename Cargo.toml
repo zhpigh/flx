@@ -11,9 +11,10 @@ members = [
     "crates/flx-cli",
     "crates/flx-ffi",
 ]
+exclude = ["vendor"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
@@ -30,14 +31,19 @@ flx-capture = { path = "crates/flx-capture" }
 flx-heal = { path = "crates/flx-heal" }
 flx-daemon = { path = "crates/flx-daemon" }
 flx-ffi = { path = "crates/flx-ffi" }
+sovereign-proto = { path = "vendor/sovereign/sovereign-proto" }
+sovereign-brain-core = { path = "vendor/sovereign/sovereign-brain-core" }
+sovereign-config-core = { path = "vendor/sovereign/sovereign-config-core" }
+sovereign-permissions-core = { path = "vendor/sovereign/sovereign-permissions-core" }
+sovereign-feedback-core = { path = "vendor/sovereign/sovereign-feedback-core" }
+sovereign-i18n-core = { path = "vendor/sovereign/sovereign-i18n-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 base64 = "0.22"
 bytes = "1"
 getrandom = "0.3"
-tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "io-util", "io-std", "sync", "time", "signal", "macros"] }
-clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "io-util", "io-std", "sync", "time", "signal", "macros", "process"] }
 ring = { version = "0.17", default-features = false, features = ["alloc", "std"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pki-types = "1"
@@ -45,6 +51,9 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 boringtun = { version = "0.7", default-features = false }
 blake3 = { version = "1", default-features = false, features = ["std"] }
+x25519-dalek = { version = "2", default-features = false, features = ["static_secrets", "zeroize"] }
+zeroize = { version = "1", default-features = false, features = ["derive"] }
+constant_time_eq = "0.6"
 sha2 = { version = "0.10", default-features = false }
 md-5 = { version = "0.10", default-features = false }
 aes = { version = "0.8", default-features = false }

@@ -2,13 +2,202 @@
 
 import Foundation
 
-/// Wave 5 & Wave 6 control-plane orchestration on `AppViewModel`:
-/// - One-click self-heal (`heal.run`) with strict End-State Truth
-/// - Universal Mesh (`mesh.status`, `mesh.peers`, `mesh.expose`) with default-deny `PortExposureAcl`
-/// - Universal paste-to-import (`nodes.import`) with weak-crypto `legacy_warnings`
-/// - Read-only OS system proxy & capture mode status (`sysproxy.status`)
+/// Core control actions, consumer auto-save preferences, and secondary hydration helpers on `AppViewModel`.
 @MainActor
 public extension AppViewModel {
+    // MARK: - Control Actions
+
+    func setMode(_ mode: RoutingMode) async {
+        let env = await transport.setMode(mode, locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        if env.ok {
+            globalPreferredMode = mode
+            nodeOverrideStore.saveGlobalPreferredMode(mode)
+            isModeOverriddenByNode = false
+        }
+        appendRuntimeLog(
+            category: env.ok ? .rule : .warning,
+            source: .rule,
+            summary: env.ok
+                ? localeStore.ui(_Uk.logs_ev_mode_set, "mode", localeStore.ui("mode.\(mode.rawValue)"))
+                : localeStore.renderEnvelopeMessage(env)
+        )
+        let prev = isReconcilingModeOverride
+        if !env.ok { isReconcilingModeOverride = true }
+        defer { isReconcilingModeOverride = prev }
+        await refreshIfChanged(force: true)
+    }
+
+    func selectNode(_ outboundName: String) async {
+        await selectNodeRespectingOverride(outboundName)
+    }
+
+    func preemptAiLeases() async {
+        let env = await transport.humanPreempt(locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        appendRuntimeLog(
+            category: env.ok ? .rule : .warning,
+            source: .system,
+            summary: env.ok ? localeStore.ui(_Uk.logs_ev_human_preempt) : localeStore.renderEnvelopeMessage(env)
+        )
+        await refreshIfChanged(force: true)
+    }
+
+    func confirmPendingTransaction() async {
+        guard let txId = status?.pendingTx?.txId else { return }
+        let env = await transport.confirmTransaction(txId: txId, locale: localeStore.requestedLocale)
+        applyActionEnvelope(env)
+        await refreshIfChanged(force: true)
+    }
+
+    func rollbackPendingTransaction() async {
+        let env = await transport.rollback(
+            snapshotId: status?.pendingTx?.snapshotId,
+            reason: "macos manual rollback",
+            locale: localeStore.requestedLocale
+        )
+        applyActionEnvelope(env)
+        await refreshIfChanged(force: true)
+    }
+
+    // MARK: - Consumer Settings Instant Auto-Save (Zero Save Buttons)
+
+    @inline(never)
+    private func syncAutoSavePref(
+        key: String, value: String, reason: String, theme: ThemePreference? = nil, localePref: String? = nil
+    ) async {
+        let cfgEnv = await transport.configSet(key: key, value: .string(value), reason: reason, locale: localeStore.requestedLocale)
+        if cfgEnv.ok {
+            _ = sovereignPrefsStore?.reloadNow()
+            await refreshIcebergConfig()
+        } else {
+            _ = sovereignPrefsStore?.write(language: localeStore.preference, theme: theme ?? themeController.preference)
+        }
+        let env = await transport.setPreferences(theme: theme, localePref: localePref, reason: reason, locale: localeStore.requestedLocale)
+        if env.ok { await refreshIfChanged(force: true) }
+    }
+
+    func setThemePreference(_ pref: ThemePreference) async {
+        themeController.setPreference(pref)
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
+        await syncAutoSavePref(key: "general.theme", value: pref.rawValue, reason: "instant theme auto-save", theme: pref)
+    }
+
+    func setLocalePreference(_ pref: String) async {
+        localeStore.setPreference(pref)
+        markLocalLocaleMutation()
+        let icebergLang = SovereignPrefs.icebergLanguageCode(localeStore.preference)
+        await syncAutoSavePref(key: "general.language", value: icebergLang, reason: "instant locale auto-save", localePref: localeStore.preference)
+    }
+
+    /// Starts local hot sync watching this app's isolated `~/.config/sovereign/apps/flx/config.json`.
+    func startSovereignPrefsSync() {
+        guard let store = sovereignPrefsStore else { return }
+        store.setOnExternalChange { [weak self] prefs in
+            guard let self else { return }
+            self.applyExternalSovereignPrefs(prefs)
+        }
+        store.startWatching()
+    }
+
+    func stopSovereignPrefsSync() {
+        sovereignPrefsStore?.setOnExternalChange(nil)
+        sovereignPrefsStore?.stopWatching()
+    }
+
+    /// Applies an external `sovereign.prefs.v1` change without writing back (zero loop)
+    /// and keeps Dock icon synced to `themeController.resolvedTheme`.
+    func applyExternalSovereignPrefs(_ prefs: SovereignPrefs) {
+        let nextTheme = prefs.themePreference
+        let themeChanged = themeController.preference != nextTheme
+        if themeChanged {
+            themeController.setPreference(nextTheme)
+        }
+        let nextLang = prefs.language
+        let langChanged = localeStore.canonicalLanguageCode != SovereignLanguages.normalizeStandardCode(nextLang)
+        if langChanged {
+            localeStore.setPreference(nextLang)
+            markLocalLocaleMutation()
+        }
+        _ = FlxRuntimeAppIconSync.shared.sync(for: themeController.resolvedTheme)
+        guard themeChanged || langChanged else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            _ = await self.transport.setPreferences(
+                theme: themeChanged ? nextTheme : nil,
+                localePref: langChanged ? self.localeStore.preference : nil,
+                reason: "sovereign prefs hot sync",
+                locale: self.localeStore.requestedLocale
+            )
+        }
+    }
+
+    internal func markLocalLocaleMutation() {
+        lastObservedDaemonLocale = localeStore.canonicalLanguageCode
+        lastObservedDaemonActiveLocale = localeStore.activeCanonicalLanguageCode
+        localLocaleMutationUntil = nowProvider().addingTimeInterval(2.5)
+    }
+
+    /// Hot-syncs external `flxctl locale <tag>` / daemon `status.active_locale` changes into
+    /// `GlobalLocaleStore` & `UiCopyCatalog` so Main + Settings windows refresh live in `< 1s` (0 restart).
+    internal func syncExternalDaemonLocaleIfNeeded(wireLocale: String?, wireActiveLocale: String?) {
+        let rawLocale = wireLocale?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let rawActive = wireActiveLocale?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !rawLocale.isEmpty || !rawActive.isEmpty else { return }
+
+        let normLocale = rawLocale.isEmpty ? nil : SovereignLanguages.normalizeStandardCode(rawLocale)
+        let normActive = rawActive.isEmpty ? nil : SovereignLanguages.normalizeStandardCode(rawActive)
+
+        if let guardUntil = localLocaleMutationUntil {
+            let currentCode = localeStore.canonicalLanguageCode
+            let currentActive = localeStore.activeCanonicalLanguageCode
+            let caughtUp = (normLocale == currentCode) || (normLocale == nil && normActive == currentActive)
+            if caughtUp {
+                localLocaleMutationUntil = nil
+            } else if nowProvider() < guardUntil {
+                return
+            } else {
+                localLocaleMutationUntil = nil
+            }
+        }
+
+        let prevLocale = lastObservedDaemonLocale
+        let prevActive = lastObservedDaemonActiveLocale
+        lastObservedDaemonLocale = normLocale
+        lastObservedDaemonActiveLocale = normActive
+
+        if prevLocale == nil && prevActive == nil {
+            if let explicit = normLocale, explicit != "system",
+               localeStore.canonicalLanguageCode == "system",
+               sovereignPrefsStore?.hasLoadedFile != true {
+                localeStore.setPreference(explicit)
+            }
+            return
+        }
+
+        let localeChanged = (normLocale != prevLocale)
+        let activeChanged = (normActive != prevActive)
+        guard localeChanged || activeChanged else { return }
+
+        let target: String
+        if localeChanged, let nextLoc = normLocale {
+            target = nextLoc
+        } else if let nextAct = normActive, (normLocale == nil || normLocale == "system") {
+            target = nextAct
+        } else if let nextLoc = normLocale {
+            target = nextLoc
+        } else {
+            return
+        }
+
+        if localeStore.canonicalLanguageCode != target {
+            localeStore.setPreference(target)
+            _ = sovereignPrefsStore?.write(language: target, theme: themeController.preference)
+        }
+    }
+
+    // MARK: - Secondary Hydration & Self-Heal
+
     func fetchSysProxyStatus() async {
         let spEnv = await transport.sysproxyStatus(locale: localeStore.requestedLocale)
         if spEnv.ok, let decoded = spEnv.facts.decode(SysProxyStatusReport.self) {
@@ -16,120 +205,52 @@ public extension AppViewModel {
         }
     }
 
-    func fetchWave56Collections() async {
+    func fetchDevicesCollections() async {
         let locale = localeStore.requestedLocale
-        async let meshStatusEnv = transport.meshStatus(locale: locale)
-        async let meshPeersEnv = transport.meshPeers(locale: locale)
-        async let sysProxyEnv = transport.sysproxyStatus(locale: locale)
-
-        let (mStatus, mPeers, spEnv) = await (meshStatusEnv, meshPeersEnv, sysProxyEnv)
-
-        if mStatus.ok, let decoded = mStatus.facts["mesh"]?.decode(MeshStatusSnapshot.self) {
-            meshStatus = decoded
+        let mPeers = await transport.meshPeers(locale: locale)
+        if mPeers.ok {
+            if let decoded = mPeers.facts["peers"]?.decode([MeshPeerRecord].self) { meshPeers = decoded }
+            if let trusted = mPeers.facts["trusted_peers"]?.decode([TrustedPeerView].self) { trustedPeers = trusted }
         }
-        if mPeers.ok, let decoded = mPeers.facts["peers"]?.decode([MeshPeerRecord].self) {
-            meshPeers = decoded
+        let lStatus = await transport.liquidStatus(locale: locale)
+        if lStatus.ok, let decoded = lStatus.facts["liquid"]?.decode(LiquidStatusSnapshot.self) { liquidStatus = decoded }
+        let pPending = await transport.pairPending(locale: locale)
+        if pPending.ok, let decoded = pPending.facts["pending"]?.decode([PendingPairRequest].self) { pendingPairRequests = decoded }
+        let fwDiag = await transport.firewallDiagnose(os: "macos", locale: locale)
+        if fwDiag.ok, let decoded = fwDiag.facts["firewall"]?.decode(FirewallDiagnosis.self) { firewallDiagnosis = decoded }
+        await fetchCircles()
+    }
+
+    func fetchAdvancedCollections() async {
+        let locale = localeStore.requestedLocale
+        await fetchSysProxyStatus()
+        let audit = await transport.listAudit(locale: locale)
+        if audit.ok, let decoded = audit.facts["entries"]?.decode([AuditEntry].self) {
+            auditEntries = decoded
         }
-        if spEnv.ok, let decoded = spEnv.facts.decode(SysProxyStatusReport.self) {
-            sysProxyStatus = decoded
+    }
+
+    @inline(never)
+    private func applySelfHealEnv(_ env: ResponseEnvelope) {
+        lastEnvelope = env
+        if env.ok, let report = env.facts["report"]?.decode(HealReport.self) {
+            lastHealReport = report; dismissToast()
+            appendRuntimeLog(
+                category: report.state.isVerifiedHealthy ? .connection : .warning, source: .system,
+                summary: report.state.isVerifiedHealthy ? localeStore.ui(_Uk.logs_ev_heal_ok, "ms", "\(report.verifiedRttMs ?? 0)") : localeStore.ui(_Uk.logs_ev_heal_fail)
+            )
+        } else {
+            showToast(localeStore.renderEnvelopeMessage(env), tone: .error, logToRuntime: true)
         }
     }
 
     func runSelfHeal(target: String? = nil) async {
-        let resolvedTarget = (target ?? healTargetInput).trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedTarget = _flxTrim(target ?? healTargetInput)
         guard !resolvedTarget.isEmpty else { return }
         isHealing = true
         defer { isHealing = false }
-
         let env = await transport.runHeal(target: resolvedTarget, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        if env.ok, let report = env.facts["report"]?.decode(HealReport.self) {
-            lastHealReport = report
-            bannerMessage = nil
-            isBannerError = false
-        } else {
-            bannerMessage = localeStore.renderEnvelopeMessage(env)
-            isBannerError = true
-        }
-    }
-
-    func exposeMeshPort(
-        port: UInt16,
-        label: String,
-        allowedPeers: [String] = [],
-        allowHighRisk: Bool = false
-    ) async {
-        let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        let effectiveLabel = trimmedLabel.isEmpty ? "mesh-service" : trimmedLabel
-
-        let env = await transport.meshExpose(
-            port: port,
-            allowedPeers: allowedPeers,
-            label: effectiveLabel,
-            allowHighRisk: allowHighRisk,
-            locale: localeStore.requestedLocale
-        )
-        lastEnvelope = env
-        if env.ok {
-            meshExposeWarning = nil
-            await fetchWave56Collections()
-            await refreshIfChanged(force: true)
-        } else {
-            meshExposeWarning = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
-        }
-    }
-
-    func importPastedConfig(_ payload: String? = nil) async {
-        let raw = (payload ?? importPayloadInput).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty else { return }
-        isImporting = true
-        defer { isImporting = false }
-
-        let env = await transport.importNodes(payload: raw, locale: localeStore.requestedLocale)
-        lastEnvelope = env
-        if env.ok, let result = env.facts.decode(NodesImportResult.self) {
-            lastImportResult = result
-            lastImportError = nil
-            await refreshIfChanged(force: true)
-        } else {
-            lastImportError = env.diagnostic ?? localeStore.renderEnvelopeMessage(env)
-        }
-    }
-
-    /// Truthful effective capture mode badge combining TUN capability and read-only OS sysproxy state.
-    var effectiveCaptureModeLabel: String {
-        if let tunMode = status?.tunCapability?.effectiveMode {
-            if tunMode == .tunActive {
-                return tunMode.shortLabel
-            }
-            if sysProxyStatus?.managedActive == true {
-                return CaptureMode.sysProxyFallback.shortLabel
-            }
-            return tunMode.shortLabel
-        }
-        if sysProxyStatus?.managedActive == true {
-            return CaptureMode.sysProxyFallback.shortLabel
-        }
-        return CaptureMode.mixedFallback.shortLabel
-    }
-
-    /// Extract ISO 3166-1 alpha-2 region code (e.g., `JP`, `US`, `SG`, `DE`) from node name.
-    /// Strictly monospace ASCII codes; zero flag emoji.
-    static func isoCode(for outboundName: String) -> String {
-        let upper = outboundName.uppercased()
-        if upper == "DIRECT" { return "DR" }
-        if upper == "REJECT" { return "RJ" }
-        let known = ["JP", "US", "SG", "DE", "HK", "TW", "GB", "UK", "NL", "FR", "KR", "CA", "AU", "CH", "SE"]
-        let tokens = upper.split(whereSeparator: { !$0.isLetter }).map(String.init)
-        for token in tokens where known.contains(token) {
-            return token
-        }
-        if upper.contains("TOKYO") || upper.contains("OSAKA") { return "JP" }
-        if upper.contains("SINGAPORE") { return "SG" }
-        if upper.contains("FRANKFURT") || upper.contains("BERLIN") { return "DE" }
-        if upper.contains("NEWYORK") || upper.contains("LOSANGELES") || upper.contains("SILICON") { return "US" }
-        let letters = upper.filter(\.isLetter)
-        return String(letters.prefix(2)).isEmpty ? "EX" : String(letters.prefix(2))
+        applySelfHealEnv(env)
     }
 
     /// Remaining seconds for an expiring lease or isolated proxy.

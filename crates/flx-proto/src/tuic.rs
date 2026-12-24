@@ -1,5 +1,6 @@
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::{Arc, Mutex as StdMutex};
 
 use flx_core::OutboundProtocol;
 use flx_core::outbound::{BoxFuture, BoxedStream};
@@ -13,7 +14,7 @@ use crate::quic_util::{
 };
 use crate::transport::TlsConfig;
 
-pub use crate::tuic_server::TuicServer;
+pub use crate::tuic_server::{TuicServer, TuicServerStats};
 
 pub const TUIC_VERSION: u8 = 0x05;
 pub const TUIC_CMD_AUTHENTICATE: u8 = 0x00;
@@ -216,14 +217,14 @@ impl TuicUdpPacket {
     }
 }
 
-/// Real TUIC v5 outbound over `quinn` QUIC.
-#[derive(Debug)]
+/// Real TUIC v5 outbound over `quinn` QUIC with pooled connection lifecycle.
 pub struct TuicOutbound {
     name: String,
     server: TargetAddr,
     uuid: [u8; 16],
     password: String,
     tls: TlsConfig,
+    pool: Arc<StdMutex<Option<(Endpoint, Connection)>>>,
 }
 
 impl TuicOutbound {
@@ -253,7 +254,30 @@ impl TuicOutbound {
             uuid,
             password: password.into(),
             tls,
+            pool: Arc::new(StdMutex::new(None)),
         }
+    }
+
+    async fn get_or_connect_pooled(&self) -> Result<(Connection, bool), OutboundError> {
+        if let Ok(mut guard) = self.pool.lock()
+            && let Some((_, ref conn)) = *guard
+        {
+            if conn.close_reason().is_none() {
+                return Ok((conn.clone(), true));
+            }
+            guard.take();
+        }
+        let (endpoint, conn) = self.connect_authenticated().await?;
+        let shared = conn.clone();
+        if let Ok(mut guard) = self.pool.lock() {
+            let should_install = guard
+                .as_ref()
+                .is_none_or(|(_, c)| c.close_reason().is_some());
+            if should_install {
+                *guard = Some((endpoint, conn));
+            }
+        }
+        Ok((shared, false))
     }
 
     /// Connect over QUIC (resolving domain endpoints asynchronously) and send TUIC v5 `Authenticate`.
@@ -316,8 +340,34 @@ impl Outbound for TuicOutbound {
         target: &'a TargetAddr,
     ) -> BoxFuture<'a, Result<BoxedStream, OutboundError>> {
         Box::pin(async move {
-            let (_ep, conn) = self.connect_authenticated().await?;
-            Self::open_connect_stream(&conn, target).await
+            let (conn, was_reused) = self.get_or_connect_pooled().await?;
+            match Self::open_connect_stream(&conn, target).await {
+                Ok(stream) => Ok(stream),
+                Err(err) => {
+                    if let Ok(mut guard) = self.pool.lock()
+                        && let Some((_, ref existing)) = *guard
+                        && existing.stable_id() == conn.stable_id()
+                    {
+                        guard.take();
+                    }
+                    if was_reused {
+                        let (fresh, _) = self.get_or_connect_pooled().await?;
+                        Self::open_connect_stream(&fresh, target).await
+                    } else {
+                        Err(err)
+                    }
+                }
+            }
         })
+    }
+
+    fn clear_session_pool(&self) -> usize {
+        if let Ok(mut guard) = self.pool.lock()
+            && let Some((_, conn)) = guard.take()
+        {
+            conn.close(0u32.into(), b"pool_reset");
+            return 1;
+        }
+        0
     }
 }

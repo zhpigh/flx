@@ -100,7 +100,9 @@ impl Default for SceneManager {
 
 impl SceneManager {
     pub fn new(default_mode: RoutingMode, mut rules: Vec<SceneRule>) -> Self {
-        rules.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.id.cmp(&b.id)));
+        flx_core::compact_sort_by(&mut rules, |a, b| {
+            b.priority.cmp(&a.priority).then_with(|| a.id.cmp(&b.id))
+        });
         Self {
             rules,
             default_mode,
@@ -145,8 +147,9 @@ impl SceneManager {
     pub fn add_rule(&mut self, rule: SceneRule) {
         self.rules.retain(|r| r.id != rule.id);
         self.rules.push(rule);
-        self.rules
-            .sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.id.cmp(&b.id)));
+        flx_core::compact_sort_by(&mut self.rules, |a, b| {
+            b.priority.cmp(&a.priority).then_with(|| a.id.cmp(&b.id))
+        });
     }
 
     /// Evaluate the current network context and compute whether a policy transition is needed.

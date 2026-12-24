@@ -24,12 +24,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "anstyle"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
-
-[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -238,44 +232,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "clap"
-version = "4.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
-dependencies = [
- "clap_builder",
- "clap_derive",
-]
-
-[[package]]
-name = "clap_builder"
-version = "4.6.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
-dependencies = [
- "anstyle",
- "clap_lex",
-]
-
-[[package]]
-name = "clap_derive"
-version = "4.6.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4c174f11f949b9ca8c60580925e282b9cbd5454750e506f08648b2038080cd7"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "clap_lex"
-version = "1.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
-
-[[package]]
 name = "constant_time_eq"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -411,7 +367,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flx-capture"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flx-core",
  "flx-i18n",
@@ -424,9 +380,8 @@ dependencies = [
 
 [[package]]
 name = "flx-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
- "clap",
  "flx-capture",
  "flx-core",
  "flx-daemon",
@@ -440,21 +395,35 @@ dependencies = [
 
 [[package]]
 name = "flx-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
+ "blake3",
+ "constant_time_eq",
  "flx-i18n",
  "getrandom 0.3.4",
+ "ring",
  "serde",
  "serde_json",
+ "sha2",
+ "sovereign-brain-core",
+ "sovereign-config-core",
+ "sovereign-feedback-core",
+ "sovereign-i18n-core",
+ "sovereign-permissions-core",
+ "sovereign-proto",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
 name = "flx-daemon"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
+ "base64",
+ "blake3",
+ "constant_time_eq",
  "flx-capture",
  "flx-core",
  "flx-heal",
@@ -462,16 +431,26 @@ dependencies = [
  "flx-mesh",
  "flx-proto",
  "getrandom 0.3.4",
+ "rcgen",
  "serde",
  "serde_json",
+ "sha2",
+ "sovereign-brain-core",
+ "sovereign-config-core",
+ "sovereign-feedback-core",
+ "sovereign-i18n-core",
+ "sovereign-permissions-core",
+ "sovereign-proto",
  "thiserror",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
 name = "flx-ffi"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
+ "flx-capture",
  "flx-core",
  "flx-daemon",
  "flx-i18n",
@@ -481,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "flx-heal"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "flx-capture",
  "flx-core",
@@ -496,16 +475,17 @@ dependencies = [
 
 [[package]]
 name = "flx-i18n"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sovereign-i18n-core",
  "thiserror",
 ]
 
 [[package]]
 name = "flx-mesh"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64",
  "blake3",
@@ -519,17 +499,20 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "x25519-dalek",
+ "zeroize",
 ]
 
 [[package]]
 name = "flx-proto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aes",
  "base64",
  "blake3",
  "boringtun",
  "bytes",
+ "constant_time_eq",
  "flx-core",
  "flx-i18n",
  "getrandom 0.3.4",
@@ -545,6 +528,8 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-rustls",
+ "x25519-dalek",
+ "zeroize",
 ]
 
 [[package]]
@@ -619,12 +604,6 @@ dependencies = [
  "rand_core 0.10.1",
  "wasm-bindgen",
 ]
-
-[[package]]
-name = "heck"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hex"
@@ -1202,6 +1181,69 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sovereign-brain-core"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-config-core"
+version = "1.0.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sovereign-brain-core",
+ "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-feedback-core"
+version = "1.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "sovereign-brain-core",
+ "sovereign-i18n-core",
+ "sovereign-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-i18n-core"
+version = "1.0.0"
+
+[[package]]
+name = "sovereign-permissions-core"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sovereign-i18n-core",
+ "thiserror",
+]
+
+[[package]]
+name = "sovereign-proto"
+version = "1.0.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
 ]
 
 [[package]]

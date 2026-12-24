@@ -2,16 +2,85 @@
 
 import Foundation
 
+@inline(never)
+internal func _flxActorParams(
+    _ extra: [String: JSONValue] = [:],
+    actorKind: String = "human",
+    actorId: String = "macos",
+    trust: String? = nil,
+    reason: String? = nil
+) -> JSONValue {
+    var payload = extra
+    payload["actor_kind"] = .string(actorKind)
+    payload["actor_id"] = .string(actorId)
+    if let trust { payload["trust"] = .string(trust) }
+    if let reason { payload["reason"] = .string(reason) }
+    return .object(payload)
+}
+
+@inline(never)
+internal func _flxCallActor(
+    _ transport: any FlxRpcTransport,
+    _ method: String,
+    _ extra: [String: JSONValue] = [:],
+    actorKind: String = "human",
+    actorId: String = "macos",
+    trust: String? = nil,
+    reason: String? = nil,
+    locale: String? = nil
+) async -> ResponseEnvelope {
+    await transport.call(
+        method: method,
+        params: _flxActorParams(extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason),
+        locale: locale
+    )
+}
+
+@inline(never)
+internal func _flxCall(
+    _ transport: any FlxRpcTransport,
+    _ method: String,
+    _ params: JSONValue,
+    locale: String? = nil
+) async -> ResponseEnvelope {
+    await transport.call(method: method, params: params, locale: locale)
+}
+
+@inline(never)
+internal func _flxCallEmpty(
+    _ transport: any FlxRpcTransport,
+    _ method: String,
+    locale: String? = nil
+) async -> ResponseEnvelope {
+    await transport.call(method: method, params: .object([:]), locale: locale)
+}
+
+@inline(never)
+internal func _flxCallTrusted(
+    _ transport: any FlxRpcTransport,
+    _ method: String,
+    _ extra: [String: JSONValue] = [:],
+    actorKind: String = "human",
+    actorId: String = "macos",
+    reason: String? = nil,
+    locale: String? = nil
+) async -> ResponseEnvelope {
+    await _flxCallActor(transport, method, extra, actorKind: actorKind, actorId: actorId, trust: "trusted_user", reason: reason, locale: locale)
+}
+
 /// Typed JSON-RPC 2.0 control-plane method wrappers matching `crates/flx-daemon/src/handlers*.rs`.
 public extension FlxRpcTransport {
+    @inline(__always)
     func status(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "status", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "status", locale: locale)
     }
 
+    @inline(__always)
     func listNodes(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "nodes.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "nodes.list", locale: locale)
     }
 
+    @inline(__always)
     func selectNode(
         outbound: String,
         actorKind: String = "human",
@@ -19,18 +88,10 @@ public extension FlxRpcTransport {
         reason: String = "macos node select",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "node.select",
-            params: .object([
-                "outbound": .string(outbound),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "node.select", ["outbound": .string(outbound)], actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func setMode(
         _ mode: RoutingMode,
         actorKind: String = "human",
@@ -38,35 +99,20 @@ public extension FlxRpcTransport {
         reason: String = "macos mode switch",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "mode.set",
-            params: .object([
-                "mode": .string(mode.rawValue),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "mode.set", ["mode": .string(mode.rawValue)], actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func confirmTransaction(
         txId: String,
         actorKind: String = "human",
         actorId: String = "macos",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "tx.confirm",
-            params: .object([
-                "tx_id": .string(txId),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "tx.confirm", ["tx_id": .string(txId)], actorKind: actorKind, actorId: actorId, locale: locale)
     }
 
+    @inline(__always)
     func rollback(
         snapshotId: String? = nil,
         actorKind: String = "human",
@@ -74,55 +120,40 @@ public extension FlxRpcTransport {
         reason: String = "macos rollback",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "reason": .string(reason)
-        ]
-        if let snapshotId {
-            payload["snapshot_id"] = .string(snapshotId)
-        }
-        return await call(method: "rollback", params: .object(payload), locale: locale)
+        var extra: [String: JSONValue] = [:]
+        if let snapshotId { extra["snapshot_id"] = .string(snapshotId) }
+        return await _flxCallActor(self, "rollback", extra, actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func diagnose(
         url: String,
         timeoutMs: UInt64 = 2000,
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "diagnose",
-            params: .object([
-                "url": .string(url),
-                "timeout_ms": .int(Int64(timeoutMs))
-            ]),
-            locale: locale
-        )
+        await _flxCall(self, "diagnose", .object(["url": .string(url), "timeout_ms": .int(Int64(timeoutMs))]), locale: locale)
     }
 
+    @inline(__always)
     func listLeases(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "lease.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "lease.list", locale: locale)
     }
 
+    @inline(__always)
     func humanPreempt(
         actorId: String = "macos-owner",
         reason: String = "human preempt from macOS app",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "human.preempt",
-            params: .object([
-                "actor_id": .string(actorId),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCall(self, "human.preempt", .object(["actor_id": .string(actorId), "reason": .string(reason)]), locale: locale)
     }
 
+    @inline(__always)
     func listIsolatedProxies(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "isolated_proxy.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "isolated_proxy.list", locale: locale)
     }
 
+    @inline(__always)
     func setPreferences(
         theme: ThemePreference? = nil,
         localePref: String? = nil,
@@ -131,26 +162,20 @@ public extension FlxRpcTransport {
         reason: String = "macos preferences update",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "reason": .string(reason)
-        ]
-        if let theme {
-            payload["theme"] = .string(theme.rawValue)
-        }
-        if let localePref {
-            payload["locale"] = .string(localePref)
-        }
-        return await call(method: "preferences.set", params: .object(payload), locale: locale)
+        var extra: [String: JSONValue] = [:]
+        if let theme { extra["theme"] = .string(theme.rawValue) }
+        if let localePref { extra["locale"] = .string(localePref) }
+        return await _flxCallActor(self, "preferences.set", extra, actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func listAudit(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "audit.list", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "audit.list", locale: locale)
     }
 
     // MARK: - Wave 5 & Wave 6 Control-Plane Methods
 
+    @inline(__always)
     func importNodes(
         payload: String,
         actorKind: String = "human",
@@ -158,18 +183,10 @@ public extension FlxRpcTransport {
         reason: String = "macos paste import",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "nodes.import",
-            params: .object([
-                "payload": .string(payload),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "nodes.import", ["payload": .string(payload)], actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func createIsolatedProxy(
         outbound: String = "direct",
         ttlSecs: UInt64 = 120,
@@ -178,19 +195,10 @@ public extension FlxRpcTransport {
         reason: String = "isolated proxy request",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "isolated_proxy.create",
-            params: .object([
-                "outbound": .string(outbound),
-                "ttl_secs": .int(Int64(ttlSecs)),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "isolated_proxy.create", ["outbound": .string(outbound), "ttl_secs": .int(Int64(ttlSecs))], actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func revokeIsolatedProxy(
         proxyId: String,
         actorKind: String = "human",
@@ -198,18 +206,10 @@ public extension FlxRpcTransport {
         reason: String = "revoke isolated proxy",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        await call(
-            method: "isolated_proxy.revoke",
-            params: .object([
-                "proxy_id": .string(proxyId),
-                "actor_kind": .string(actorKind),
-                "actor_id": .string(actorId),
-                "reason": .string(reason)
-            ]),
-            locale: locale
-        )
+        await _flxCallActor(self, "isolated_proxy.revoke", ["proxy_id": .string(proxyId)], actorKind: actorKind, actorId: actorId, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func runHeal(
         target: String,
         timeoutMs: UInt64 = 1500,
@@ -221,31 +221,26 @@ public extension FlxRpcTransport {
         reason: String = "macos one-click self-heal",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
+        var extra: [String: JSONValue] = [
             "target": .string(target),
             "timeout_ms": .int(Int64(timeoutMs)),
-            "min_throughput_kbps": .int(Int64(minThroughputKbps)),
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "reason": .string(reason)
+            "min_throughput_kbps": .int(Int64(minThroughputKbps))
         ]
-        if let candidates {
-            payload["candidates"] = .array(candidates)
-        }
-        if let trust {
-            payload["trust"] = .string(trust)
-        }
-        return await call(method: "heal.run", params: .object(payload), locale: locale)
+        if let candidates { extra["candidates"] = .array(candidates) }
+        return await _flxCallActor(self, "heal.run", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func meshStatus(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "mesh.status", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "mesh.status", locale: locale)
     }
 
+    @inline(__always)
     func meshPeers(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "mesh.peers", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "mesh.peers", locale: locale)
     }
 
+    @inline(__always)
     func meshExpose(
         port: UInt16,
         allowedPeers: [String] = [],
@@ -257,22 +252,17 @@ public extension FlxRpcTransport {
         reason: String = "macos mesh port expose",
         locale: String? = nil
     ) async -> ResponseEnvelope {
-        var payload: [String: JSONValue] = [
+        let extra: [String: JSONValue] = [
             "port": .int(Int64(port)),
             "allowed_peers": .array(allowedPeers.map { .string($0) }),
             "label": .string(label),
-            "allow_high_risk": .bool(allowHighRisk),
-            "actor_kind": .string(actorKind),
-            "actor_id": .string(actorId),
-            "reason": .string(reason)
+            "allow_high_risk": .bool(allowHighRisk)
         ]
-        if let trust {
-            payload["trust"] = .string(trust)
-        }
-        return await call(method: "mesh.expose", params: .object(payload), locale: locale)
+        return await _flxCallActor(self, "mesh.expose", extra, actorKind: actorKind, actorId: actorId, trust: trust, reason: reason, locale: locale)
     }
 
+    @inline(__always)
     func sysproxyStatus(locale: String? = nil) async -> ResponseEnvelope {
-        await call(method: "sysproxy.status", params: .object([:]), locale: locale)
+        await _flxCallEmpty(self, "sysproxy.status", locale: locale)
     }
 }

@@ -8,8 +8,7 @@
 //! - Callers decrypting AEAD MUST call `check(seq)` before/with decryption and `commit(seq)`
 //!   ONLY after AEAD authentication succeeds, preventing forged high-seq DoS window poisoning.
 
-use std::collections::HashMap;
-
+use flx_core::VecMap;
 use thiserror::Error;
 
 pub const REPLAY_WINDOW_BITS: u64 = 64;
@@ -101,7 +100,7 @@ impl ReplayWindow {
 pub struct ReplayWindowTable {
     max_entries: usize,
     tick: u64,
-    windows: HashMap<([u8; 8], [u8; 4]), (ReplayWindow, u64)>,
+    windows: VecMap<([u8; 8], [u8; 4]), (ReplayWindow, u64)>,
 }
 
 impl Default for ReplayWindowTable {
@@ -115,7 +114,7 @@ impl ReplayWindowTable {
         Self {
             max_entries: max_entries.max(1),
             tick: 0,
-            windows: HashMap::new(),
+            windows: VecMap::new(),
         }
     }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#if FLX_INCLUDE_EVIDENCE
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -169,8 +170,9 @@ enum EvidencePngEncoder {
             indexedPixels[i] = lut[key]
         }
 
-        guard let indexedSpace = colorTable.withUnsafeBufferPointer({ ptr in
-            CGColorSpace(indexedBaseSpace: rgbSpace, last: palette.count - 1, colorTable: ptr.baseAddress!)
+        guard let indexedSpace = colorTable.withUnsafeBufferPointer({ ptr -> CGColorSpace? in
+            guard let base = ptr.baseAddress else { return nil }
+            return CGColorSpace(indexedBaseSpace: rgbSpace, last: palette.count - 1, colorTable: base)
         }) else {
             throw NSError(domain: "EvidencePngEncoder", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to create indexed color space"])
         }
@@ -202,3 +204,4 @@ enum EvidencePngEncoder {
         }
     }
 }
+#endif

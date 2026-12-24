@@ -8,7 +8,7 @@
 //!
 //! Neither `token_fingerprint` nor `server_verifier` can authenticate a relay session.
 
-use std::collections::HashMap;
+use flx_core::VecMap;
 use std::fmt;
 
 use base64::Engine as _;
@@ -305,7 +305,7 @@ fn set_once<T>(slot: &mut Option<T>, val: T, name: &'static str) -> Result<(), P
 /// Keys entries ONLY by `server_verifier = SHA-256("flx-relay-verifier:" || wire_auth)`.
 #[derive(Debug, Default)]
 pub struct RelayTokenRegistry {
-    entries: HashMap<[u8; 32], PairingTokenRecord>,
+    entries: VecMap<[u8; 32], PairingTokenRecord>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,306 +1,254 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import FlxCopyBlob
 import Foundation
 
-/// UI chrome copy catalog complementing kernel `locales/*.json` packs.
-/// Strictly zero emoji, named `{var}` placeholders only, explicit BCP-47 chain fallback to `en`.
+/// Human-friendly UI copy catalog covering all 12 concrete sovereign languages
+/// (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `fr`, `de`, `es`, `pt`, `ru`, `ar`, `hi`).
+/// Loaded lazily once from the compressed `FlxCopyBlob` payload (zero external deps,
+/// zero duplicated key literals, zero emoji, zero competitor names).
 public enum UiCopyCatalog {
+    private struct DecodedCatalog: Sendable {
+        let keys: [String]
+        let keyToIndex: [String: Int]
+        let indexedTables: [String: [String]]
+        let staticTables: [String]
+        #if !FLX_LEAN_RELEASE
+        let allEnglishKeys: Set<String>
+        let waveKeys: [String: Set<String>]
+        #endif
+    }
+
+    internal static func staticTable(_ index: Int) -> String {
+        let t = loaded.staticTables
+        return index >= 0 && index < t.count ? t[index] : ""
+    }
+
+    private static let loaded: DecodedCatalog = decodeCatalog()
+
+    #if !FLX_LEAN_RELEASE
+    public static var allEnglishKeys: Set<String> {
+        loaded.allEnglishKeys
+    }
+
+    internal static var allTablesForAudit: [String: [String: String]] {
+        var out: [String: [String: String]] = [:]
+        for (loc, vals) in loaded.indexedTables {
+            var d: [String: String] = [:]
+            d.reserveCapacity(vals.count)
+            for idx in 0..<min(loaded.keys.count, vals.count) where !vals[idx].isEmpty {
+                d[loaded.keys[idx]] = vals[idx]
+            }
+            out[loc] = d
+        }
+        return out
+    }
+
+    internal static func waveKeys(for wave: String) -> Set<String> {
+        loaded.waveKeys[wave] ?? []
+    }
+    #endif
+
+    public static func hasDirectTranslation(key: String, locale: String) -> Bool {
+        guard let idx = loaded.keyToIndex[key], let arr = loaded.indexedTables[locale], idx < arr.count else { return false }
+        return !arr[idx].isEmpty
+    }
+
+    @inline(never)
+    public static func translate(id: Int, chain: [String]) -> String {
+        guard id >= 0 && id < loaded.keys.count else { return "" }
+        for tag in chain {
+            if let arr = loaded.indexedTables[tag], id < arr.count {
+                let v = arr[id]
+                if !v.isEmpty { return v }
+            }
+        }
+        if let en = loaded.indexedTables["en"], id < en.count, !en[id].isEmpty { return en[id] }
+        return loaded.keys[id]
+    }
+
+    @inline(never)
+    public static func translate(id: Int, chain: [String], params: [String: String]) -> String {
+        let template = translate(id: id, chain: chain)
+        return params.isEmpty ? template : GlobalLocaleStore.interpolate(template, params: params)
+    }
+
+    @inline(never)
+    public static func translate(key: String, chain: [String]) -> String {
+        guard let idx = loaded.keyToIndex[key] else { return key }
+        return translate(id: idx, chain: chain)
+    }
+
+    @inline(never)
     public static func translate(
         key: String,
         chain: [String],
-        params: [String: String] = [:]
+        params: [String: String]
     ) -> String {
-        for tag in chain {
-            if let table = tables[tag], let template = table[key] {
-                return GlobalLocaleStore.interpolate(template, params: params)
-            }
-        }
-        if let wave56 = UiCopyCatalogWave56.translate(key: key, chain: chain, params: params) {
-            return wave56
-        }
-        if let wave8 = UiCopyCatalogWave8.translate(key: key, chain: chain, params: params) {
-            return wave8
-        }
-        let fallback = tables["en"]?[key] ?? key
-        return GlobalLocaleStore.interpolate(fallback, params: params)
+        let template = translate(key: key, chain: chain)
+        return params.isEmpty ? template : GlobalLocaleStore.interpolate(template, params: params)
     }
 
-    private static let tables: [String: [String: String]] = [
-        "en": [
-            "app.title": "flx",
-            "status.connected": "Connected",
-            "status.direct": "Direct",
-            "status.reconnecting": "Reconnecting",
-            "status.offline": "Daemon Offline",
-            "cta.connect": "Connect",
-            "cta.disconnect": "Switch to Direct",
-            "cta.retry": "Retry Daemon",
-            "mode.rule": "Rule",
-            "mode.global": "Global",
-            "mode.direct": "Direct",
-            "section.quality": "Exit Quality",
-            "section.ai_leases": "AI Temporary Leases",
-            "section.pending_tx": "Pending 2PC Confirmation",
-            "lease.none": "None active",
-            "lease.active_count": "{count} active",
-            "lease.preempt": "Preempt & Rollback",
-            "lease.ttl_remaining": "{secs}s remaining",
-            "tx.confirm": "Confirm Change",
-            "tx.rollback": "Rollback",
-            "quality.protocol": "Protocol",
-            "quality.capture": "Capture",
-            "quality.fake_ip": "Fake-IP",
-            "quality.kill_switch": "Kill Switch",
-            "quality.state_ver": "State v{ver}",
-            "bool.on": "On",
-            "bool.off": "Off",
-            "inspector.nodes": "Nodes",
-            "inspector.diagnose": "Diagnose",
-            "inspector.audit": "Audit",
-            "inspector.preferences": "Preferences",
-            "inspector.toggle": "Toggle Inspector",
-            "diagnose.placeholder": "https://api.anthropic.com",
-            "diagnose.run": "Trace Route",
-            "diagnose.running": "Tracing...",
-            "diagnose.empty": "Enter a URL or host:port to inspect DNS, rule match, outbound selection, and TCP probe.",
-            "audit.empty": "No audit entries recorded yet.",
-            "prefs.theme": "Appearance",
-            "prefs.theme.system": "System",
-            "prefs.theme.light": "Light",
-            "prefs.theme.dark": "Dark",
-            "prefs.theme.midnight": "Midnight",
-            "prefs.theme.warm-paper": "Warm Paper",
-            "prefs.theme.high-contrast": "High Contrast",
-            "prefs.language": "Language",
-            "prefs.language.follow_system": "Follow System ({lang})",
-            "prefs.language.search": "Search 200 languages...",
-            "prefs.language.no_match": "No matching language",
-            "prefs.autosave_hint": "Changes save automatically.",
-            "menubar.open_window": "Open Control Panel",
-            "menubar.quit": "Quit flx"
-        ],
-        "zh-Hans": [
-            "app.title": "flx",
-            "status.connected": "已连接",
-            "status.direct": "直连模式",
-            "status.reconnecting": "正在重连",
-            "status.offline": "守护进程离线",
-            "cta.connect": "启用智能分流",
-            "cta.disconnect": "切换为直连",
-            "cta.retry": "重连守护进程",
-            "mode.rule": "规则",
-            "mode.global": "全局",
-            "mode.direct": "直连",
-            "section.quality": "出口质量",
-            "section.ai_leases": "AI 临时租约",
-            "section.pending_tx": "待确认 2PC 事务",
-            "lease.none": "当前无活跃租约",
-            "lease.active_count": "{count} 条活跃",
-            "lease.preempt": "一键人类抢占",
-            "lease.ttl_remaining": "剩余 {secs} 秒",
-            "tx.confirm": "确认变更",
-            "tx.rollback": "立即回滚",
-            "quality.protocol": "协议",
-            "quality.capture": "接管",
-            "quality.fake_ip": "Fake-IP",
-            "quality.kill_switch": "防漏开关",
-            "quality.state_ver": "状态 v{ver}",
-            "bool.on": "开启",
-            "bool.off": "关闭",
-            "inspector.nodes": "节点",
-            "inspector.diagnose": "诊断",
-            "inspector.audit": "审计",
-            "inspector.preferences": "偏好",
-            "inspector.toggle": "切换检查器",
-            "diagnose.placeholder": "https://api.anthropic.com",
-            "diagnose.run": "路由诊断",
-            "diagnose.running": "诊断中...",
-            "diagnose.empty": "输入 URL 或 host:port，查看 DNS、分流规则、出站节点与握手根因瀑布。",
-            "audit.empty": "暂无审计记录。",
-            "prefs.theme": "外观主题",
-            "prefs.theme.system": "系统",
-            "prefs.theme.light": "浅色",
-            "prefs.theme.dark": "深色",
-            "prefs.theme.midnight": "深海蓝",
-            "prefs.theme.warm-paper": "暖纸",
-            "prefs.theme.high-contrast": "高对比",
-            "prefs.language": "界面语言",
-            "prefs.language.follow_system": "跟随系统（{lang}）",
-            "prefs.language.search": "搜索全球 200 种语言...",
-            "prefs.language.no_match": "未找到匹配语言",
-            "prefs.autosave_hint": "偏好设置即时生效并自动保存。",
-            "menubar.open_window": "打开主控制面板",
-            "menubar.quit": "退出 flx"
-        ],
-        "zh-Hant": [
-            "app.title": "flx",
-            "status.connected": "已連線",
-            "status.direct": "直連模式",
-            "status.reconnecting": "正在重新連線",
-            "status.offline": "守護行程離線",
-            "cta.connect": "啟用規則分流",
-            "cta.disconnect": "切換為直連",
-            "cta.retry": "重連守護行程",
-            "mode.rule": "規則",
-            "mode.global": "全域",
-            "mode.direct": "直連",
-            "section.quality": "出口品質",
-            "section.ai_leases": "AI 臨時租約",
-            "section.pending_tx": "待確認 2PC 交易",
-            "lease.none": "目前無活躍租約",
-            "lease.active_count": "{count} 條活躍",
-            "lease.preempt": "人工搶佔回滾",
-            "lease.ttl_remaining": "剩餘 {secs} 秒",
-            "tx.confirm": "確認變更",
-            "tx.rollback": "立即回滾",
-            "quality.protocol": "協定",
-            "quality.capture": "接管",
-            "quality.fake_ip": "Fake-IP",
-            "quality.kill_switch": "防漏開關",
-            "quality.state_ver": "狀態 v{ver}",
-            "bool.on": "開啟",
-            "bool.off": "關閉",
-            "inspector.nodes": "節點",
-            "inspector.diagnose": "診斷",
-            "inspector.audit": "稽核",
-            "inspector.preferences": "偏好",
-            "inspector.toggle": "切換檢查器",
-            "diagnose.placeholder": "https://api.anthropic.com",
-            "diagnose.run": "路由診斷",
-            "diagnose.running": "診斷中...",
-            "diagnose.empty": "輸入 URL 或 host:port 以檢視 DNS、規則、節點與連線探測瀑布。",
-            "audit.empty": "尚無稽核紀錄。",
-            "prefs.theme": "外觀主題",
-            "prefs.theme.system": "系統",
-            "prefs.theme.light": "淺色",
-            "prefs.theme.dark": "深色",
-            "prefs.theme.midnight": "深海藍",
-            "prefs.theme.warm-paper": "暖紙",
-            "prefs.theme.high-contrast": "高對比",
-            "prefs.language": "介面語言",
-            "prefs.language.follow_system": "跟隨系統（{lang}）",
-            "prefs.language.search": "搜尋全球 200 種語言...",
-            "prefs.language.no_match": "找不到符合的語言",
-            "prefs.autosave_hint": "偏好設定會立即自動儲存。",
-            "menubar.open_window": "開啟主控制視窗",
-            "menubar.quit": "結束 flx"
-        ],
-        "ja": [
-            "app.title": "flx",
-            "status.connected": "接続済み",
-            "status.direct": "ダイレクト",
-            "status.reconnecting": "再接続中",
-            "status.offline": "デーモン停止中",
-            "cta.connect": "ルール接続",
-            "cta.disconnect": "ダイレクトへ切替",
-            "cta.retry": "再接続",
-            "mode.rule": "ルール",
-            "mode.global": "グローバル",
-            "mode.direct": "ダイレクト",
-            "section.quality": "出口品質",
-            "section.ai_leases": "AI 一時リース",
-            "section.pending_tx": "承認待ち 2PC",
-            "lease.none": "アクティブなし",
-            "lease.active_count": "{count} 件アクティブ",
-            "lease.preempt": "人間による即時回収",
-            "lease.ttl_remaining": "残り {secs}秒",
-            "tx.confirm": "変更を承認",
-            "tx.rollback": "ロールバック",
-            "inspector.nodes": "ノード",
-            "inspector.diagnose": "診断",
-            "inspector.audit": "監査",
-            "inspector.preferences": "設定",
-            "prefs.theme": "外観",
-            "prefs.theme.system": "システム",
-            "prefs.theme.light": "ライト",
-            "prefs.theme.dark": "ダーク",
-            "prefs.theme.midnight": "ミッドナイト",
-            "prefs.theme.warm-paper": "ウォーム紙",
-            "prefs.theme.high-contrast": "高コントラスト",
-            "prefs.language": "言語",
-            "prefs.language.follow_system": "システムに従う ({lang})",
-            "prefs.language.search": "200言語を検索...",
-            "prefs.autosave_hint": "変更は自動的に保存されます。"
-        ],
-        "de": [
-            "app.title": "flx",
-            "status.connected": "Verbunden",
-            "status.direct": "Direkt",
-            "status.reconnecting": "Verbinde neu",
-            "status.offline": "Daemon offline",
-            "cta.connect": "Verbinden",
-            "cta.disconnect": "Auf Direkt wechseln",
-            "cta.retry": "Erneut verbinden",
-            "mode.rule": "Regel",
-            "mode.global": "Global",
-            "mode.direct": "Direkt",
-            "section.quality": "Ausgangsqualitaet",
-            "section.ai_leases": "KI-Temporarleases",
-            "section.pending_tx": "Ausstehende 2PC-Bestaetigung",
-            "lease.none": "Keine aktiv",
-            "lease.active_count": "{count} aktiv",
-            "lease.preempt": "Sofort uebernehmen",
-            "lease.ttl_remaining": "{secs}s verbleibend",
-            "inspector.nodes": "Knoten",
-            "inspector.diagnose": "Diagnose",
-            "inspector.audit": "Audit",
-            "inspector.preferences": "Einstellungen",
-            "prefs.theme": "Darstellung",
-            "prefs.theme.system": "System",
-            "prefs.theme.light": "Hell",
-            "prefs.theme.dark": "Dunkel",
-            "prefs.theme.midnight": "Mitternacht",
-            "prefs.theme.warm-paper": "Warmpapier",
-            "prefs.theme.high-contrast": "Kontrast",
-            "prefs.language": "Sprache",
-            "prefs.language.follow_system": "System folgen ({lang})",
-            "prefs.language.search": "200 Sprachen durchsuchen...",
-            "prefs.autosave_hint": "Aenderungen werden automatisch gespeichert."
-        ],
-        "ar": [
-            "app.title": "flx",
-            "status.connected": "متصل",
-            "status.direct": "مباشر",
-            "status.reconnecting": "إعادة الاتصال",
-            "status.offline": "الخدمة غير متصلة",
-            "cta.connect": "اتصال",
-            "cta.disconnect": "التبديل إلى مباشر",
-            "cta.retry": "إعادة المحاولة",
-            "mode.rule": "القواعد",
-            "mode.global": "شامل",
-            "mode.direct": "مباشر",
-            "section.quality": "جودة المخرج",
-            "section.ai_leases": "تصاريح الذكاء الاصطناعي المؤقتة",
-            "section.pending_tx": "معاملة 2PC قيد التأكيد",
-            "lease.none": "لا يوجد نشاط",
-            "lease.active_count": "{count} نشط",
-            "lease.preempt": "استرداد فوري",
-            "lease.ttl_remaining": "متبقي {secs} ثانية",
-            "tx.confirm": "تأكيد التغيير",
-            "tx.rollback": "تراجع",
-            "quality.protocol": "البروتوكول",
-            "quality.fake_ip": "Fake-IP",
-            "quality.kill_switch": "مفتاح القطع",
-            "quality.state_ver": "الحالة v{ver}",
-            "bool.on": "مفعّل",
-            "bool.off": "معطّل",
-            "inspector.nodes": "العقد",
-            "inspector.diagnose": "تشخيص",
-            "inspector.audit": "السجل",
-            "inspector.preferences": "التفضيلات",
-            "prefs.theme": "المظهر",
-            "prefs.theme.system": "النظام",
-            "prefs.theme.light": "فاتح",
-            "prefs.theme.dark": "داكن",
-            "prefs.theme.midnight": "منتصف الليل",
-            "prefs.theme.warm-paper": "ورق دافئ",
-            "prefs.theme.high-contrast": "تباين عالٍ",
-            "prefs.language": "اللغة",
-            "prefs.language.follow_system": "اتّباع النظام ({lang})",
-            "prefs.language.search": "ابحث في 200 لغة...",
-            "prefs.autosave_hint": "يتم حفظ التغييرات تلقائياً.",
-            "menubar.open_window": "فتح لوحة التحكم",
-            "menubar.quit": "إنهاء flx"
-        ]
-    ]
+    private static func decodeCatalog() -> DecodedCatalog {
+        let compressed = Data(bytes: flx_ui_copy_lzma_ptr(), count: flx_ui_copy_lzma_len())
+        guard let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 1024 * 1024),
+              let text = String(data: raw, encoding: .utf8) else {
+            #if FLX_LEAN_RELEASE
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [])
+            #else
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [], allEnglishKeys: [], waveKeys: [:])
+            #endif
+        }
+        let mainAndTables = text.split(separator: "\u{1D}", maxSplits: 1, omittingEmptySubsequences: false)
+        let mainText = mainAndTables.first ?? Substring()
+        let staticTables: [String] = mainAndTables.count > 1
+            ? mainAndTables[1].split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
+            : []
+        let sections = mainText.split(separator: "\u{1E}", omittingEmptySubsequences: false)
+        guard let keySec = sections.first else {
+            #if FLX_LEAN_RELEASE
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables)
+            #else
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables, allEnglishKeys: [], waveKeys: [:])
+            #endif
+        }
+        var keys: [String] = []
+        var prevKey = ""
+        for rawTok in keySec.split(separator: "\u{1F}", omittingEmptySubsequences: false) {
+            let s = String(rawTok)
+            if let colon = s.firstIndex(of: ":"), let n = Int(s[..<colon]), n <= prevKey.count {
+                let full = String(prevKey.prefix(n)) + s[s.index(after: colon)...]
+                keys.append(full); prevKey = full
+            } else {
+                keys.append(s); prevKey = s
+            }
+        }
+        var keyToIndex: [String: Int] = [:]
+        keyToIndex.reserveCapacity(keys.count)
+        for (i, k) in keys.enumerated() { keyToIndex[k] = i }
+        var indexedTables: [String: [String]] = [:]
+        indexedTables.reserveCapacity(max(0, sections.count - 1))
+        for sec in sections.dropFirst() {
+            let fields = sec.split(separator: "\u{1F}", omittingEmptySubsequences: false)
+            guard let locSub = fields.first else { continue }
+            var vals: [String] = []
+            vals.reserveCapacity(keys.count)
+            let limit = min(keys.count, fields.count - 1)
+            for idx in 0..<limit { vals.append(String(fields[idx + 1])) }
+            indexedTables[String(locSub)] = vals
+        }
+
+        #if !FLX_LEAN_RELEASE
+        var waveMap: [String: Set<String>] = [:]
+        let wComp = Data(bytes: flx_ui_copy_waves_lzma_ptr(), count: flx_ui_copy_waves_lzma_len())
+        if let wRaw = BoundedLzma.decompress(wComp, maxOutputBytes: 128 * 1024),
+           let wText = String(data: wRaw, encoding: .utf8) {
+            for entry in wText.split(separator: "\u{1E}", omittingEmptySubsequences: true) {
+                let parts = entry.split(separator: "\u{1F}", maxSplits: 1, omittingEmptySubsequences: false)
+                guard parts.count == 2 else { continue }
+                var set: Set<String> = []
+                for idxTok in parts[1].split(separator: ",") {
+                    if let idx = Int(idxTok), idx >= 0 && idx < keys.count { set.insert(keys[idx]) }
+                }
+                waveMap[String(parts[0])] = set
+            }
+        }
+        return DecodedCatalog(
+            keys: keys,
+            keyToIndex: keyToIndex,
+            indexedTables: indexedTables,
+            staticTables: staticTables,
+            allEnglishKeys: Set(keys),
+            waveKeys: waveMap
+        )
+        #else
+        return DecodedCatalog(keys: keys, keyToIndex: keyToIndex, indexedTables: indexedTables, staticTables: staticTables)
+        #endif
+    }
 }
+
+#if !FLX_LEAN_RELEASE
+internal enum UiCopyCatalogWave11 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w11") }
+}
+
+internal enum UiCopyCatalogWave14 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w14") }
+}
+
+internal enum UiCopyCatalogWave15 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w15") }
+}
+
+internal enum UiCopyCatalogWave16 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w16") }
+}
+
+internal enum UiCopyCatalogWave3031 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w3031") }
+}
+
+internal enum UiCopyCatalogWave44 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w44") }
+}
+
+internal enum UiCopyCatalogWave45 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w45") }
+}
+
+internal enum UiCopyCatalogWave48 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w48") }
+}
+
+internal enum UiCopyCatalogWave54 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w54") }
+}
+
+internal enum UiCopyCatalogWave62 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w62") }
+}
+
+internal enum UiCopyCatalogWave67 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w67") }
+}
+
+internal enum UiCopyCatalogWave68 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w68") }
+}
+
+internal enum UiCopyCatalogWave69 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w69") }
+}
+
+internal enum UiCopyCatalogWave77 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w77") }
+}
+
+internal enum UiCopyCatalogWave78 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w78") }
+}
+
+internal enum UiCopyCatalogWave81 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w81") }
+}
+
+internal enum UiCopyCatalogWave83 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w83") }
+}
+
+internal enum UiCopyCatalogWave84 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w84") }
+}
+
+internal enum UiCopyCatalogWave87 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w87") }
+}
+
+internal enum UiCopyCatalogWave89 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w89") }
+}
+
+internal enum UiCopyCatalogWave90 {
+    static var allEnglishKeys: Set<String> { UiCopyCatalog.waveKeys(for: "w90") }
+}
+#endif

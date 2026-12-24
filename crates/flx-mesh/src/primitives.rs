@@ -6,7 +6,8 @@
 //!   passthrough to local application layer (`mgo` requirement)
 //! - Mobile Companion Mode (`127.0.0.1` / UDS requiring only `INTERNET` permission)
 
-use std::collections::{BTreeMap, BTreeSet};
+use flx_core::VecMap;
+use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -47,7 +48,7 @@ impl SubnetRouterTable {
         })?;
         self.routes.retain(|(_, r)| r.cidr != route.cidr);
         self.routes.push((parsed, route));
-        self.routes.sort_by_key(|(_, r)| r.metric);
+        flx_core::compact_sort_by_key(&mut self.routes, |(_, r)| r.metric);
         Ok(())
     }
 
@@ -95,7 +96,7 @@ pub struct PortExposureRule {
 /// - Permits only explicitly whitelisted authenticated ports (like `:17322`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PortExposureAcl {
-    allowed: BTreeMap<u16, PortExposureRule>,
+    allowed: VecMap<u16, PortExposureRule>,
 }
 
 impl PortExposureAcl {
@@ -134,6 +135,13 @@ impl PortExposureAcl {
 
     pub fn revoke_port(&mut self, port: u16) -> bool {
         self.allowed.remove(&port).is_some()
+    }
+
+    /// Remove a revoked/forgotten peer from all port exposure allowlists.
+    pub fn revoke_peer(&mut self, peer_node_id: &str) {
+        for rule in self.allowed.values_mut() {
+            rule.allowed_peers.remove(peer_node_id);
+        }
     }
 
     /// Evaluate whether `peer_node_id` is authorized to reach `port`.
@@ -195,7 +203,7 @@ pub async fn connect_authenticated_mesh_port(
         qos_class,
         signature_hex: crate::identity::encode_hex(&sig),
     };
-    let payload = serde_json::to_vec(&frame)
+    let payload = flx_core::to_compact_json_vec(&frame)
         .map_err(|e| Error::new(ErrorKind::InvalidData, e.to_string()))?;
     stream
         .write_all(&(payload.len() as u16).to_be_bytes())
@@ -237,7 +245,7 @@ pub async fn accept_authenticated_mesh_port(
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).await?;
 
-    let frame: AuthHandshakeFrame = serde_json::from_slice(&buf)
+    let frame: AuthHandshakeFrame = flx_core::parse_json_utf8(&buf)
         .map_err(|_| Error::new(ErrorKind::InvalidData, "malformed auth handshake frame"))?;
     let Some(sig) = crate::identity::decode_hex(&frame.signature_hex) else {
         let _ = stream.write_all(&[0x01]).await;

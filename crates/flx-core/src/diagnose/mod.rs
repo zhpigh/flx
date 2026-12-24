@@ -1,3 +1,5 @@
+pub mod prober;
+
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
@@ -9,8 +11,14 @@ use crate::config::uri::split_host_port;
 use crate::config::{OutboundNode, OutboundProtocol, RoutingMode};
 use crate::dns::FakeIpPool;
 use crate::host::contains_forbidden_host_char;
-use crate::outbound::{OutboundError, TargetAddr, build_outbound};
+use crate::outbound::{DialerRegistry, OutboundError, TargetAddr, build_outbound};
 use crate::routing::{RouteQuery, RoutingEngine};
+
+pub use prober::{
+    DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_TIMEOUT_MS, MAX_PROBE_CONCURRENCY,
+    MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS, NodeProbeResult, ProbeLatency, TcpLatencyProber,
+    TcpLatencyProberConfig, apply_probe_results_to_scorer,
+};
 
 /// Structured step in a single-URL diagnostic trace.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +108,18 @@ pub async fn diagnose_url(
     fake_ip_pool: &mut FakeIpPool,
     ctx: &DiagnoseContext<'_>,
 ) -> Result<DiagnoseReport, String> {
+    diagnose_url_with_registry(url, fake_ip_pool, ctx, None).await
+}
+
+/// Execute full single-URL pipeline diagnosis using an explicit `DialerRegistry` (e.g. `flx-proto`)
+/// so real protocol outbounds (`anytls`, `vless`, `trojan`, `shadowsocks`, `hysteria2`, etc.)
+/// execute their real handshakes instead of falling back to `DescriptorOutbound`.
+pub async fn diagnose_url_with_registry(
+    url: &str,
+    fake_ip_pool: &mut FakeIpPool,
+    ctx: &DiagnoseContext<'_>,
+    registry: Option<&DialerRegistry>,
+) -> Result<DiagnoseReport, String> {
     let (host, port) = parse_diagnose_url(url)?;
     let parsed_ip = host.parse::<IpAddr>().ok();
     let mut steps = Vec::new();
@@ -165,19 +185,24 @@ pub async fn diagnose_url(
         .iter()
         .find(|n| n.name == decision.outbound)
         .cloned()
-        .unwrap_or_else(|| OutboundNode {
-            name: decision.outbound.clone(),
-            protocol: if decision.outbound == "reject" {
-                OutboundProtocol::Reject
-            } else {
-                OutboundProtocol::Direct
-            },
-            server: String::new(),
-            port: 0,
-            credential_ref: None,
-            transport_options: Default::default(),
+        .unwrap_or_else(|| {
+            OutboundNode::new(
+                decision.outbound.clone(),
+                if decision.outbound == "reject" {
+                    OutboundProtocol::Reject
+                } else {
+                    OutboundProtocol::Direct
+                },
+                String::new(),
+                0,
+                None,
+                Default::default(),
+            )
         });
-    let outbound = build_outbound(&node);
+    let outbound = match registry {
+        Some(reg) => reg.build_outbound(&node),
+        None => build_outbound(&node),
+    };
     let (_, out_msg) = ctx.catalog.render(
         ctx.locale_pref,
         MessageKey::DiagOutboundSelect,
@@ -203,7 +228,10 @@ pub async fn diagnose_url(
 
     let (outcome, probe_ok, latency_ms, advice_key, advice_params, diagnostic) = match probe_res {
         Ok(Ok(_stream)) => {
-            let elapsed = started.elapsed().as_millis() as u64;
+            let elapsed = ProbeLatency::from_elapsed(started.elapsed())
+                .millis()
+                .map(u64::from)
+                .unwrap_or(1);
             let elapsed_s = elapsed.to_string();
             let (_, msg) = ctx.catalog.render(
                 ctx.locale_pref,

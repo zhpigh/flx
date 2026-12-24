@@ -7,10 +7,12 @@ let package = Package(
     name: "FlxTv",
     defaultLocalization: "en",
     platforms: [
-        .tvOS(.v17)
+        .tvOS(.v17),
+        .macOS(.v14)
     ],
     products: [
         .library(name: "FlxTvLanPush", targets: ["FlxTvLanPush"]),
+        .library(name: "FlxTvModels", targets: ["FlxTvModels"]),
         .library(name: "FlxTvApp", targets: ["FlxTvApp"])
     ],
     targets: [
@@ -23,9 +25,18 @@ let package = Package(
             path: "lan-push"
         ),
         .target(
+            name: "FlxTvModels",
+            path: "models"
+        ),
+        .target(
             name: "FlxTvApp",
-            dependencies: ["FlxTvLanPush", "CFlxCore"],
+            dependencies: ["FlxTvLanPush", "FlxTvModels", "CFlxCore"],
             path: "tvos"
+        ),
+        .testTarget(
+            name: "FlxTvTests",
+            dependencies: ["FlxTvModels", "FlxTvLanPush"],
+            path: "Tests/FlxTvTests"
         )
     ]
 )

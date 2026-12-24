@@ -10,7 +10,7 @@ description: Operate the flx network control plane safely via `flxctl` CLI or na
 ## Golden Safety Rules for Agents
 
 1. **Prefer Intent Connect or Isolated Local Proxy First**: When you only need to reach a target with specific region/QoS/TTL constraints, call `flx_intent_connect` (`flxctl intent connect`) or `flx_create_isolated_proxy` instead of changing the global routing mode. Both bind `127.0.0.1:<ephemeral>` or short-lived overlay leases without mutating permanent user profiles.
-2. **Never Fight Pinned Endpoints**: Loopback (`127.0.0.1`, `::1`, `localhost`), local control-plane sockets, and major LLM API endpoints are kernel-pinned. `flx` rejects blocking/hijacking them (`exit code 4`) and routes `flx_intent_connect` on pinned hosts as `direct_pinned_bypass`.
+2. **Never Fight Pinned Endpoints or System Proxy**: Loopback (`127.0.0.1`, `::1`, `localhost`), local control-plane sockets, and major LLM API endpoints are kernel-pinned. `flx` rejects blocking/hijacking them (`exit code 4`), routes `flx_intent_connect` on pinned hosts as `direct_pinned_bypass`, blocks SSRF hosts on `sub.fetch`, and restricts `sysproxy.apply`, `sub.refresh`, and `sub.remove` strictly to `Actor::Human` (`UNAUTHORIZED` for AI actors).
 3. **Always Confirm High-Impact Changes (2PC)**: Switching mode (`flx_switch_mode`) or primary node (`flx_select_node`) as an AI actor enters `PendingConfirm` with a dead-man's switch deadline (default `10s`). Verify connectivity and explicitly call `flxctl confirm <tx_id>` before expiry, or let `flx` auto-rollback cleanly.
 4. **Respect `PortExposureAcl` & Taint Isolation**: `flx_mesh_expose` denies high-risk local control ports (such as `:17320`, `:22`, `:2375`, `:6443`) by default and blocks `UntrustedExternal` callers outright. Only expose explicit authenticated service ports (e.g. `:17322`).
 5. **Trust End-State Truth, Never Guess**: `flx_heal` and `flx_mesh_status` only report `healthy_verified`, `direct_verified`, or `relayed_verified` after real wire probes succeed; inspect `facts.report.state` and `facts.mesh.overall_truth` honestly.
@@ -29,26 +29,30 @@ Always pass `--json` for machine-readable output. Standard exit codes:
 flxctl status --offline --json
 flxctl protocols --offline --json
 
-# Start local daemon (0600 UDS + capability token)
-flxctl daemon --socket /tmp/flx.sock --token-file /tmp/flx.token
+# Start local daemon (0600 UDS + capability token; defaults to $XDG_RUNTIME_DIR/flx or ~/.flx/run)
+flxctl daemon
 
 # Query status & nodes against daemon
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token nodes --json
+flxctl status --json
+flxctl nodes --json
 
-# Import nodes (Share URI, Clash YAML, Sing-box JSON, Shadowrocket/Surge .conf, wg-quick .conf, Legacy VPN)
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token import ./profile.conf --json
+# Import nodes (Share URI, Base64, Clash YAML, Sing-box JSON, SIP008 JSON, Shadowrocket/Surge .conf, wg-quick .conf, Legacy VPN)
+flxctl import ./profile.conf --json
+
+# Inspect adaptive anti-censorship protocol escalation ladder status (global or constrained StrictHold group)
+flxctl route ladder-status --json
+flxctl route ladder-status --group work_pool --json
 
 # Diagnose a URL or run one-click self-healing escalation ladder
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token diagnose https://example.com --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token heal 127.0.0.1:443 --timeout-ms 1500 --json
+flxctl diagnose https://example.com --json
+flxctl heal 127.0.0.1:443 --timeout-ms 1500 --json
 
 # Inspect zero-config universal Mesh, Liquid Mesh cascading egress, or expose an authenticated local port
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh peers --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mesh expose 17322 --peer flx://peer/<hex> --label mgo-rpc --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid status --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token liquid route github.com --qos ControlTunnel --json
+flxctl mesh status --json
+flxctl mesh peers --json
+flxctl mesh expose 17322 --peer flx://peer/<hex> --label mgo-rpc --json
+flxctl liquid status --json
+flxctl liquid route github.com --qos ControlTunnel --json
 
 # Run zero-storage pure-ciphertext self-hosted Relay & one-time pairing URIs (`flx://pair?...`)
 flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
@@ -56,16 +60,16 @@ flxctl pair create --relay https://relay.example.com --ttl-secs 300 --json
 flxctl pair inspect "flx://pair?relay=..." --json
 
 # AI intent-level connection (TTL + Anti-Self-Lockout + QoS/Medium/KEX aware)
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
+flxctl intent connect api.example.com:443 --qos realtime_av --ttl 120 --json
 
 # Create an AI-isolated local proxy (HTTP CONNECT + SOCKS5) without touching global routes
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token isolated-proxy create --outbound direct --ttl 120 --reason "probe api" --json
+flxctl isolated-proxy create --outbound direct --ttl 120 --reason "probe api" --json
 
 # High-impact mode switch (2PC) + confirm / rollback / audit
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token mode global --actor ai --reason "test global" --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token confirm <tx_id> --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token rollback --json
-flxctl --socket /tmp/flx.sock --token-file /tmp/flx.token audit --json
+flxctl mode global --actor ai --reason "test global" --json
+flxctl confirm <tx_id> --json
+flxctl rollback --json
+flxctl audit --json
 ```
 
 ## Native MCP Server (`flxctl mcp`)

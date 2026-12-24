@@ -1,0 +1,13 @@
+{
+  // SPDX-License-Identifier: Apache-2.0
+  "modelVersion": "5.0.0",
+  "name": "flx-harmonyos",
+  "version": "0.1.0",
+  "description": "flx HarmonyOS NEXT / PC / TV native VPN & Sovereign Mesh client",
+  "license": "Apache-2.0",
+  "dependencies": {},
+  "devDependencies": {
+    "@ohos/hypium": "1.0.19",
+    "@ohos/hamock": "1.0.0"
+  }
+}

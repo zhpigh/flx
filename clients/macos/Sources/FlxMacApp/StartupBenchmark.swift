@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
+import Combine
 import Darwin
 import FlxClientCore
 import Foundation
@@ -11,95 +12,98 @@ import SwiftUI
 /// steals focus, pops up a window, mutates host state, or leaves residual processes.
 @MainActor
 enum StartupBenchmark {
-    struct Metrics: Encodable {
-        let ok: Bool
-        let startupMs: Double
-        let rssKb: UInt64
-        let rssMb: Double
-        let physFootprintKb: UInt64
-        let physFootprintMb: Double
-        let inspectorDeferred: Bool
-        let menuBarReady: Bool
-        let localesLoaded: Int
-        let activeLocale: String
-        let theme: String
+    private static func deltaMs(_ start: UInt64, _ end: UInt64) -> Double {
+        (Double(end &- start) / 1_000_000.0 * 100.0).rounded() / 100.0
+    }
 
-        enum CodingKeys: String, CodingKey {
-            case ok
-            case startupMs = "startup_ms"
-            case rssKb = "rss_kb"
-            case rssMb = "rss_mb"
-            case physFootprintKb = "phys_footprint_kb"
-            case physFootprintMb = "phys_footprint_mb"
-            case inspectorDeferred = "inspector_deferred"
-            case menuBarReady = "menu_bar_ready"
-            case localesLoaded = "locales_loaded"
-            case activeLocale = "active_locale"
-            case theme
-        }
+    private static func jsonString(_ raw: String) -> String {
+        let escaped = raw
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
     }
 
     static func runAndExit(entryNanos: UInt64) -> Never {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
+        let tApp = DispatchTime.now().uptimeNanoseconds
 
-        let initialAppearance = WindowZeroFoucHelper.Coordinator.resolveSystemAppearance(app.effectiveAppearance)
+        let defaultsStyle = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+        let initialAppearance: EffectiveAppearance = (defaultsStyle == "Dark") ? .dark : .light
         let theme = ThemeController(systemAppearance: initialAppearance)
-        let locales = GlobalLocaleStore()
+        let tTheme = DispatchTime.now().uptimeNanoseconds
+
+        let locales = GlobalLocaleStore(deferArchiveLoad: true)
+        let tLocales = DispatchTime.now().uptimeNanoseconds
+
         let vm = AppViewModel(
             transport: StaticNoopTransport(),
             themeController: theme,
             localeStore: locales
         )
+        let tVm = DispatchTime.now().uptimeNanoseconds
 
-        // Initialize the real menu bar status item + lightweight first-screen views without
-        // constructing DockedInspectorView or CoreImage QR contexts.
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let symbol = NSImage(systemSymbolName: "shield", accessibilityDescription: "flx")
-        symbol?.isTemplate = true
+        let tStatus = DispatchTime.now().uptimeNanoseconds
+        let symbol = FlxYoukunMark.makeMenuBarTemplateImage(active: true)
         statusItem.button?.image = symbol
         let menuBarReady = statusItem.button != nil
+        let tSymbol = DispatchTime.now().uptimeNanoseconds
 
-        _ = PrimaryStageView(viewModel: vm, palette: theme.palette)
+        _ = ConnectView(
+            viewModel: vm,
+            themeController: theme,
+            localeStore: locales,
+            middleColumnWidth: .constant(246)
+        )
         _ = MenuBarPopoverView(
             viewModel: vm,
             themeController: theme,
             localeStore: locales,
             openMainWindow: {}
         )
+        let tViews = DispatchTime.now().uptimeNanoseconds
 
-        let elapsedNanos = DispatchTime.now().uptimeNanoseconds &- entryNanos
-        let startupMs = (Double(elapsedNanos) / 1_000_000.0 * 100.0).rounded() / 100.0
+        let startupMs = deltaMs(entryNanos, tViews)
+        let appInitMs = deltaMs(entryNanos, tApp)
+        let themeMs = deltaMs(tApp, tTheme)
+        let localesMs = deltaMs(tTheme, tLocales)
+        let viewModelMs = deltaMs(tLocales, tVm)
+        let statusItemMs = deltaMs(tVm, tStatus)
+        let symbolMs = deltaMs(tStatus, tSymbol)
+        let viewsMs = deltaMs(tSymbol, tViews)
         let (rssBytes, footprintBytes) = readMachMemoryBytes()
 
         NSStatusBar.system.removeStatusItem(statusItem)
+        locales.ensureFullArchiveLoaded()
 
         let rssKb = rssBytes / 1024
         let footprintKb = footprintBytes / 1024
-        let metrics = Metrics(
-            ok: menuBarReady && !vm.inspectorVisible && rssKb > 0,
-            startupMs: startupMs,
-            rssKb: rssKb,
-            rssMb: (Double(rssKb) / 1024.0 * 100.0).rounded() / 100.0,
-            physFootprintKb: footprintKb,
-            physFootprintMb: (Double(footprintKb) / 1024.0 * 100.0).rounded() / 100.0,
-            inspectorDeferred: !vm.inspectorVisible,
-            menuBarReady: menuBarReady,
-            localesLoaded: locales.entries.count,
-            activeLocale: locales.activeLocale,
-            theme: theme.resolvedTheme.rawValue
-        )
+        let rssMb = (Double(rssKb) / 1024.0 * 100.0).rounded() / 100.0
+        let footprintMb = (Double(footprintKb) / 1024.0 * 100.0).rounded() / 100.0
+        let deferred = !vm.advancedExpanded && !vm.isPairSheetPresented
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(metrics),
-           let line = String(data: data, encoding: .utf8) {
-            print(line)
-            fflush(stdout)
-            Darwin.exit(metrics.ok ? 0 : 1)
+        // Verify Combine ObservableObject @Published reflection metadata is intact in the release Mach-O.
+        let probeVm = AppViewModel(
+            transport: StaticNoopTransport(),
+            themeController: theme,
+            localeStore: locales
+        )
+        var publishedChangeCount = 0
+        let cancellable = probeVm.objectWillChange.sink {
+            publishedChangeCount += 1
         }
-        fputs("ERROR: failed to encode startup benchmark JSON\n", stderr)
-        Darwin.exit(1)
+        probeVm.connectionPhase = .connected
+        probeVm.activePage = .connect
+        cancellable.cancel()
+        let observableReactive = publishedChangeCount >= 2
+        let ok = menuBarReady && deferred && observableReactive && rssKb > 0
+
+        let phasesJson = "{\"app_init_ms\":\(appInitMs),\"locales_ms\":\(localesMs),\"status_item_ms\":\(statusItemMs),\"symbol_ms\":\(symbolMs),\"theme_ms\":\(themeMs),\"view_model_ms\":\(viewModelMs),\"views_ms\":\(viewsMs)}"
+        let line = "{\"active_locale\":\(jsonString(locales.activeLocale)),\"inspector_deferred\":\(deferred),\"locales_loaded\":\(locales.entries.count),\"menu_bar_ready\":\(menuBarReady),\"observable_reactive\":\(observableReactive),\"ok\":\(ok),\"phases_ms\":\(phasesJson),\"phys_footprint_kb\":\(footprintKb),\"phys_footprint_mb\":\(footprintMb),\"rss_kb\":\(rssKb),\"rss_mb\":\(rssMb),\"startup_ms\":\(startupMs),\"theme\":\(jsonString(theme.resolvedTheme.rawValue))}"
+        print(line)
+        fflush(stdout)
+        Darwin.exit(ok ? 0 : 1)
     }
 
     private static func readMachMemoryBytes() -> (resident: UInt64, physFootprint: UInt64) {

@@ -27,8 +27,10 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
     private var nextId: Int64 = 1
 
     public init(
-        socketPath: String = ProcessInfo.processInfo.environment["FLX_SOCKET"] ?? "/tmp/flx.sock",
-        tokenFilePath: String? = ProcessInfo.processInfo.environment["FLX_TOKEN_FILE"] ?? "/tmp/flx.token",
+        socketPath: String = ProcessInfo.processInfo.environment["FLX_SOCKET"]
+            ?? EmbeddedDaemonManager.defaultRuntimeDirectory().appendingPathComponent("flx.sock").path,
+        tokenFilePath: String? = ProcessInfo.processInfo.environment["FLX_TOKEN_FILE"]
+            ?? EmbeddedDaemonManager.defaultRuntimeDirectory().appendingPathComponent("flx.token").path,
         explicitToken: String? = nil,
         defaultLocale: String? = nil,
         timeoutSeconds: TimeInterval = 5.0
@@ -51,14 +53,14 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
     /// Read capability token from explicit override or the 0600 token file.
     public func resolveCapabilityToken() -> String? {
         if let explicitToken {
-            let trimmed = explicitToken.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = _flxTrim(explicitToken)
             return trimmed.isEmpty ? nil : trimmed
         }
         guard let tokenFilePath else { return nil }
         guard let content = try? String(contentsOfFile: tokenFilePath, encoding: .utf8) else {
             return nil
         }
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = _flxTrim(content)
         return trimmed.isEmpty ? nil : trimmed
     }
 
@@ -86,7 +88,19 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
         }
     }
 
-    // MARK: - POSIX AF_UNIX Transport
+    /// Long-running RPC methods that perform remote DNS/HTTP/TCP probing require a 30s read window.
+    public static let longRunningMethods: Set<String> = _flxSet("sub.fetch,sub.refresh,heal.run,nodes.test_latency,nodes.import")
+
+    /// Effective socket read timeout for `method` (at least 30s for long-running RPCs).
+    public static func effectiveReadTimeout(
+        for method: String,
+        baseTimeout: TimeInterval
+    ) -> TimeInterval {
+        if longRunningMethods.contains(method) {
+            return max(baseTimeout, 30.0)
+        }
+        return baseTimeout
+    }
 
     private func performBlockingCall(
         id: Int64,
@@ -118,12 +132,17 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             socklen_t(MemoryLayout<Int32>.size)
         )
 
-        var tv = timeval(
+        let readTimeout = Self.effectiveReadTimeout(for: method, baseTimeout: timeoutSeconds)
+        var rcvTv = timeval(
+            tv_sec: Int(readTimeout),
+            tv_usec: Int32((readTimeout - floor(readTimeout)) * 1_000_000)
+        )
+        var sndTv = timeval(
             tv_sec: Int(timeoutSeconds),
             tv_usec: Int32((timeoutSeconds - floor(timeoutSeconds)) * 1_000_000)
         )
-        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcvTv, socklen_t(MemoryLayout<timeval>.size))
+        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sndTv, socklen_t(MemoryLayout<timeval>.size))
 
         guard connectUnixSocket(fd: fd, path: socketPath) else {
             let errCode = errno
@@ -145,7 +164,7 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             token: token,
             locale: locale
         )
-        guard var payload = try? JSONEncoder().encode(rpcReq) else {
+        guard var payload = rpcReq.encodeJsonData() else {
             return makeClientError(
                 code: .internalError,
                 stepId: "uds.encode",
@@ -171,33 +190,48 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
             )
         }
 
-        guard let lineData = readLine(fd: fd) else {
-            let errCode = errno
+        let lineData: Data
+        switch readLine(fd: fd) {
+        case .data(let data):
+            lineData = data
+        case .eof:
+            return makeClientError(
+                code: .daemonUnreachable,
+                stepId: "uds.read",
+                retryable: true,
+                messageKey: "err.daemon_unreachable",
+                params: ["socket": socketPath],
+                diagnostic: "daemon closed connection (EOF)",
+                locale: locale
+            )
+        case .error(let errCode):
+            let isTimeout = (errCode == EAGAIN || errCode == EWOULDBLOCK || errCode == ETIMEDOUT)
             return makeClientError(
                 code: .internalError,
                 stepId: "uds.read",
                 retryable: true,
-                messageKey: "err.internal",
-                params: [:],
-                diagnostic: "daemon closed connection or timed out (errno=\(errCode))",
+                messageKey: isTimeout ? "err.rpc_timeout" : "err.internal",
+                params: ["method": method],
+                diagnostic: isTimeout
+                    ? "RPC \(method) timed out after \(Int(readTimeout))s (errno=\(errCode))"
+                    : "read() failed (errno=\(errCode))",
                 locale: locale
             )
         }
 
-        do {
-            let rpcResp = try JSONDecoder().decode(RpcResponse.self, from: lineData)
-            return rpcResp.result
-        } catch {
+        guard let parsed = JSONValue.parseJsonData(lineData),
+              let rpcResp = RpcResponse(json: parsed) else {
             return makeClientError(
                 code: .internalError,
                 stepId: "uds.decode",
                 retryable: false,
                 messageKey: "err.internal",
                 params: [:],
-                diagnostic: "failed to decode RpcResponse: \(error.localizedDescription)",
+                diagnostic: "failed to decode RpcResponse",
                 locale: locale
             )
         }
+        return rpcResp.result
     }
 
     private func connectUnixSocket(fd: Int32, path: String) -> Bool {
@@ -236,25 +270,33 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
         }
     }
 
-    private func readLine(fd: Int32, maxBytes: Int = 4 * 1024 * 1024) -> Data? {
+    private enum ReadLineResult {
+        case data(Data)
+        case eof
+        case error(Int32)
+    }
+
+    private func readLine(fd: Int32, maxBytes: Int = 4 * 1024 * 1024) -> ReadLineResult {
         var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 4096)
         while buffer.count < maxBytes {
+            errno = 0
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n < 0 {
-                if errno == EINTR { continue }
-                return nil
+                let err = errno
+                if err == EINTR { continue }
+                return .error(err)
             }
             if n == 0 {
-                return buffer.isEmpty ? nil : buffer
+                return buffer.isEmpty ? .eof : .data(buffer)
             }
             if let newlineIndex = chunk[0..<n].firstIndex(of: 0x0A) {
                 buffer.append(contentsOf: chunk[0..<newlineIndex])
-                return buffer
+                return .data(buffer)
             }
             buffer.append(contentsOf: chunk[0..<n])
         }
-        return buffer
+        return .data(buffer)
     }
 
     private func makeClientError(
@@ -266,20 +308,25 @@ public final class UdsRpcClient: FlxRpcTransport, @unchecked Sendable {
         diagnostic: String,
         locale: String?
     ) -> ResponseEnvelope {
-        ResponseEnvelope(
+        let resolvedLocale = BCP47Resolver.canonicalize(locale ?? "en") ?? "en"
+        let chain = BCP47Resolver.fallbackChain(for: resolvedLocale, manifestEntry: nil)
+        let localizedMessage = UiCopyCatalog.translate(key: messageKey, chain: chain, params: params)
+        let nextKey = messageKey == "err.daemon_unreachable" ? "err.next_start_daemon" : "err.next_retry"
+        let localizedNext = UiCopyCatalog.translate(key: nextKey, chain: chain)
+        let direction = BCP47Resolver.direction(for: resolvedLocale, manifestEntry: nil)
+
+        return ResponseEnvelope(
             ok: false,
             code: code,
             stepId: stepId,
             retryable: retryable,
             facts: .object(["socket": .string(socketPath)]),
-            activeLocale: locale ?? "en",
-            direction: .ltr,
+            activeLocale: resolvedLocale,
+            direction: direction,
             messageKey: messageKey,
             params: params,
-            message: messageKey == "err.daemon_unreachable"
-                ? "Local flx daemon is not reachable at \(socketPath)."
-                : "An unexpected internal error occurred while handling the request.",
-            nextAction: "Start the local daemon with flxctl daemon and retry.",
+            message: localizedMessage,
+            nextAction: localizedNext,
             diagnostic: diagnostic
         )
     }

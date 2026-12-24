@@ -2,13 +2,13 @@ use std::time::{Duration, Instant};
 
 use flx_i18n::{LocaleCatalog, MessageKey, ResponseCode, params, redact_sensitive};
 
-use crate::diagnose::{DiagnoseContext, DiagnoseReport, diagnose_url};
+use crate::diagnose::{DiagnoseContext, DiagnoseReport, diagnose_url_with_registry};
 use crate::isolated_proxy::IsolatedProxyInfo;
-use crate::outbound::build_outbound;
-use crate::routing::{RouteRule, RoutingEngine, RuleExpr};
+use crate::routing::{RouteRule, RuleExpr};
 use crate::safety::engine::ControlPlane;
 use crate::safety::state::{
-    bump_version, preempt_ai_state, prune_expired_leases, record_audit, unix_now_ms,
+    build_routing_engine, bump_version, preempt_ai_state, prune_expired_leases, record_audit,
+    unix_now_ms,
 };
 use crate::safety::{Actor, AuditEntry, GuardrailError, TempRuleLease};
 
@@ -110,11 +110,19 @@ impl ControlPlane {
         lease_id: &str,
         reason: &str,
     ) -> Result<u64, GuardrailError> {
+        if !crate::is_valid_identifier_slug(lease_id) {
+            return Err(GuardrailError::invalid_argument(
+                "lease_id",
+                "invalid lease_id slug",
+            ));
+        }
         let started = Instant::now();
         let mut st = self.inner.write().await;
         prune_expired_leases(&mut st);
         let before_len = st.overlay_leases.len();
-        st.overlay_leases.retain(|l| l.lease_id != lease_id);
+        let caller_id = actor.actor_id();
+        st.overlay_leases
+            .retain(|l| !(l.lease_id == lease_id && (actor.is_human() || l.actor_id == caller_id)));
         if st.overlay_leases.len() == before_len {
             return Err(GuardrailError::not_found(lease_id));
         }
@@ -168,7 +176,7 @@ impl ControlPlane {
             (id, node)
         };
 
-        let outbound = build_outbound(&node);
+        let outbound = self.build_outbound_for_node(&node);
         let info = self
             .proxies
             .create(
@@ -216,8 +224,23 @@ impl ControlPlane {
         proxy_id: &str,
         reason: &str,
     ) -> Result<u64, GuardrailError> {
+        if !crate::is_valid_identifier_slug(proxy_id) {
+            return Err(GuardrailError::invalid_argument(
+                "proxy_id",
+                "invalid proxy_id slug",
+            ));
+        }
         let started = Instant::now();
-        if !self.proxies.revoke(proxy_id).await {
+        let owner_filter = if actor.is_human() {
+            None
+        } else {
+            Some(actor.actor_id())
+        };
+        if !self
+            .proxies
+            .revoke_for_actor(proxy_id, owner_filter.as_deref())
+            .await
+        {
             return Err(GuardrailError::not_found(proxy_id));
         }
         let mut st = self.inner.write().await;
@@ -248,34 +271,22 @@ impl ControlPlane {
         locale_override: Option<&str>,
         probe_timeout: Duration,
     ) -> Result<DiagnoseReport, GuardrailError> {
-        let (mode, primary, fake_ip, nodes, ai_overlay, base_rules, locale_pref, catalog) = {
+        let (mode, primary, fake_ip, nodes, engine, locale_pref, catalog) = {
             let mut st = self.inner.write().await;
             prune_expired_leases(&mut st);
-            let mut ai_overlay = Vec::new();
-            let mut base_rules = Vec::new();
-            for lease in &st.overlay_leases {
-                if lease.actor_id.starts_with("ai:") {
-                    ai_overlay.push(lease.rule.clone());
-                } else {
-                    base_rules.push(lease.rule.clone());
-                }
-            }
-            base_rules.extend(st.base_rules.clone());
+            let engine = build_routing_engine(&st);
             (
                 st.profile.mode,
                 st.profile.selected_outbound.clone(),
                 st.profile.fake_ip,
                 st.profile.nodes.clone(),
-                ai_overlay,
-                base_rules,
+                engine,
                 locale_override
                     .map(String::from)
                     .unwrap_or_else(|| st.profile.locale.clone()),
                 st.catalog.clone(),
             )
         };
-
-        let engine = RoutingEngine::compile_with_overlay(&ai_overlay, &base_rules, &primary);
         let mut pool_copy = self.inner.read().await.fake_ip_pool.clone();
         let ctx = DiagnoseContext {
             mode,
@@ -287,7 +298,8 @@ impl ControlPlane {
             locale_pref: &locale_pref,
             probe_timeout,
         };
-        let report = diagnose_url(url, &mut pool_copy, &ctx)
+        let registry = self.dialer_registry();
+        let report = diagnose_url_with_registry(url, &mut pool_copy, &ctx, Some(&registry))
             .await
             .map_err(|e| GuardrailError::invalid_argument("url", &e))?;
         self.inner.write().await.fake_ip_pool = pool_copy;
@@ -300,5 +312,69 @@ impl ControlPlane {
 
     pub async fn catalog(&self) -> LocaleCatalog {
         self.inner.read().await.catalog.clone()
+    }
+
+    /// Project a committed `sovereign.dual-iceberg.v1` snapshot onto the live in-memory profile
+    /// and bump `state_version` when any core routing/safety/appearance field changed.
+    #[inline(never)]
+    pub async fn sync_from_iceberg_snapshot(&self, snap: &crate::iceberg::ConfigSnapshot) -> u64 {
+        use crate::config::{RoutingMode, ThemeMode};
+        use crate::iceberg::{
+            KEY_EXIT_OUTBOUND, KEY_FAKE_IP, KEY_KILL_SWITCH, KEY_LANGUAGE, KEY_MODE, KEY_SNIFFING,
+            KEY_THEME,
+        };
+        let mut st = self.inner.write().await;
+        let mut changed = false;
+        if let Some(m) = snap
+            .get_str(KEY_MODE)
+            .and_then(|s| RoutingMode::parse(s).ok())
+            && st.profile.mode != m
+        {
+            st.profile.mode = m;
+            changed = true;
+        }
+        if let Some(ob) = snap.get_str(KEY_EXIT_OUTBOUND)
+            && st.profile.selected_outbound != ob
+        {
+            st.profile.selected_outbound = ob.to_string();
+            changed = true;
+        }
+        if let Some(t) = snap
+            .get_str(KEY_THEME)
+            .and_then(|s| ThemeMode::parse(s).ok())
+            && st.profile.theme != t
+        {
+            st.profile.theme = t;
+            changed = true;
+        }
+        if let Some(l) = snap.get_str(KEY_LANGUAGE)
+            && st.profile.locale != l
+        {
+            let _ = st.profile.set_locale(l);
+            changed = true;
+        }
+        if let Some(v) = snap.get_bool(KEY_FAKE_IP)
+            && st.profile.fake_ip != v
+        {
+            st.profile.fake_ip = v;
+            changed = true;
+        }
+        if let Some(v) = snap.get_bool(KEY_SNIFFING)
+            && st.profile.sniffing != v
+        {
+            st.profile.sniffing = v;
+            changed = true;
+        }
+        if let Some(v) = snap.get_bool(KEY_KILL_SWITCH)
+            && st.profile.kill_switch != v
+        {
+            st.profile.kill_switch = v;
+            changed = true;
+        }
+        if changed {
+            bump_version(&mut st)
+        } else {
+            st.state_version
+        }
     }
 }

@@ -10,6 +10,10 @@ repository.workspace = true
 name = "flxctl"
 path = "src/main.rs"
 
+[[bin]]
+name = "flx"
+path = "src/bin/flx.rs"
+
 [lints]
 workspace = true
 
@@ -20,7 +24,9 @@ flx-proto.workspace = true
 flx-mesh.workspace = true
 flx-capture.workspace = true
 flx-daemon.workspace = true
-clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
