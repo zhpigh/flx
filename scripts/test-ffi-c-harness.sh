@@ -36,9 +36,11 @@ trap 'rm -rf "${TMPDIR_HARNESS:-}"' EXIT
 
 cat > "$TMPDIR_HARNESS/ffi_harness.c" <<'C_EOF'
 #include <assert.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "flx_core.h"
@@ -276,13 +278,91 @@ int main(void) {
     assert(flx_tunnel_stop(engine) == FLX_OK);
     assert(flx_tunnel_stop(engine) == FLX_ERR_NOT_READY);
 
-    /* Clear protect callback and destroy engine */
+    /* Clear protect callback and close pipe */
     assert(flx_tunnel_set_protect_callback(engine, NULL, NULL) == FLX_OK);
     close(pipe_fds[0]);
     close(pipe_fds[1]);
 
+    /* 8. Real Unix socketpair L3 IPv4 DNS/UDP packet roundtrip through tun_transparent pump */
+    int sv[2] = { -1, -1 };
+    assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, sv) == 0);
+    assert(flx_tunnel_start_with_fd(
+        engine,
+        (flx_tun_handle_t)sv[0],
+        "{\"fake_ip\":\"198.18.0.0/15\",\"mtu\":1400}"
+    ) == FLX_OK);
+
+    /* Construct checksum-valid IPv4 UDP DNS query for example.com -> 198.18.0.2:53 */
+    uint8_t dns_payload[] = {
+        0xAB, 0xCD, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        7, 'e', 'x', 'a', 'm', 'p', 'l', 'e',
+        3, 'c', 'o', 'm', 0,
+        0x00, 0x01, 0x00, 0x01
+    };
+    uint16_t udp_len = (uint16_t)(8u + sizeof(dns_payload));
+    uint16_t total_len = (uint16_t)(20u + udp_len);
+    uint8_t pkt[128];
+    memset(pkt, 0, sizeof(pkt));
+    pkt[0] = 0x45;
+    pkt[2] = (uint8_t)(total_len >> 8);
+    pkt[3] = (uint8_t)(total_len & 0xFF);
+    pkt[6] = 0x40;
+    pkt[8] = 64;
+    pkt[9] = 17; /* UDP */
+    pkt[12] = 10; pkt[13] = 0; pkt[14] = 0; pkt[15] = 2;
+    pkt[16] = 198; pkt[17] = 18; pkt[18] = 0; pkt[19] = 2;
+    uint32_t csum = 0;
+    for (size_t i = 0; i < 20u; i += 2u) {
+        csum += ((uint32_t)pkt[i] << 8) | (uint32_t)pkt[i + 1u];
+    }
+    while (csum >> 16) {
+        csum = (csum & 0xFFFFu) + (csum >> 16);
+    }
+    uint16_t ip_ck = (uint16_t)(~csum);
+    pkt[10] = (uint8_t)(ip_ck >> 8);
+    pkt[11] = (uint8_t)(ip_ck & 0xFF);
+    /* UDP header: src=53000, dst=53, len=udp_len, cksum=0 */
+    pkt[20] = (uint8_t)(53000u >> 8);
+    pkt[21] = (uint8_t)(53000u & 0xFF);
+    pkt[22] = 0;
+    pkt[23] = 53;
+    pkt[24] = (uint8_t)(udp_len >> 8);
+    pkt[25] = (uint8_t)(udp_len & 0xFF);
+    memcpy(pkt + 28, dns_payload, sizeof(dns_payload));
+
+    ssize_t sent = send(sv[1], pkt, total_len, 0);
+    assert(sent == (ssize_t)total_len);
+
+    struct pollfd pfd;
+    pfd.fd = sv[1];
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    assert(poll(&pfd, 1, 2000) == 1);
+    assert((pfd.revents & POLLIN) != 0);
+
+    uint8_t rx[512];
+    ssize_t recvd = recv(sv[1], rx, sizeof(rx), 0);
+    assert(recvd >= (ssize_t)(28 + 12 + 16));
+    assert((rx[0] >> 4) == 4);
+    assert(rx[9] == 17); /* UDP */
+    /* Swapped IPs: src=198.18.0.2, dst=10.0.0.2 */
+    assert(rx[12] == 198 && rx[13] == 18 && rx[14] == 0 && rx[15] == 2);
+    assert(rx[16] == 10 && rx[17] == 0 && rx[18] == 0 && rx[19] == 2);
+    /* Swapped ports: src=53, dst=53000 */
+    assert((((uint16_t)rx[20] << 8) | rx[21]) == 53u);
+    assert((((uint16_t)rx[22] << 8) | rx[23]) == 53000u);
+    /* DNS response: TXID=0xABCD, QR=1, Fake-IP 198.18.x.x */
+    assert(rx[28] == 0xAB && rx[29] == 0xCD);
+    assert((rx[30] & 0x80u) == 0x80u);
+    assert(rx[recvd - 4] == 198 && (rx[recvd - 3] == 18 || rx[recvd - 3] == 19));
+
+    assert(flx_tunnel_stop(engine) == FLX_OK);
+    assert(flx_tunnel_stop(engine) == FLX_ERR_NOT_READY);
+    close(sv[0]);
+    close(sv[1]);
+
     flx_engine_destroy(engine);
-    printf("PASS flx-ffi C11 real link & execution harness (ABI 0x%08x, l1_summary/status/mode.set/6-theme/taint/protect/tunnel/free clean)\n", ver);
+    printf("PASS flx-ffi C11 real link & execution harness (ABI 0x%08x, l1_summary/status/mode.set/6-theme/taint/protect/tunnel/socketpair-tun-pump/free clean)\n", ver);
     return 0;
 }
 C_EOF

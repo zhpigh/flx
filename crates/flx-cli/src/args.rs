@@ -80,9 +80,38 @@ pub enum Commands {
     Feedback {
         action: Box<FeedbackCommands>,
     },
-    Mcp {
-        confirm_ms: u64,
-    },
+    Mcp(Box<McpArgs>),
+}
+
+#[derive(Debug, Clone)]
+pub struct McpArgs {
+    pub confirm_ms: u64,
+    pub http_listen: Option<String>,
+    pub allow_lan_circles: Vec<String>,
+    pub allow_cidrs: Vec<String>,
+    pub allow_loopback: bool,
+    pub disable_tools: Vec<String>,
+    pub enable_tools: Vec<String>,
+    pub global_perm: Option<String>,
+    pub strict_acl: bool,
+    pub timeout_sec: u64,
+}
+
+impl Default for McpArgs {
+    fn default() -> Self {
+        Self {
+            confirm_ms: 10_000,
+            http_listen: None,
+            allow_lan_circles: Vec::new(),
+            allow_cidrs: Vec::new(),
+            allow_loopback: true,
+            disable_tools: Vec::new(),
+            enable_tools: Vec::new(),
+            global_perm: None,
+            strict_acl: false,
+            timeout_sec: 30,
+        }
+    }
 }
 
 #[derive(Debug)]

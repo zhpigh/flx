@@ -150,6 +150,45 @@ pub fn open_tun_or_fallback(config: &TunConfig) -> TunOpenOutcome {
     }
 }
 
+/// Open native TUN with an optional pre-opened OS `utun` / `/dev/net/tun` descriptor handoff
+/// (`handoff_fd_available`), automatically falling back to `SysProxyFallback` when neither
+/// an OS descriptor handoff nor host TUN privileges are available (zero lockout).
+pub fn open_tun_with_handoff_or_fallback(
+    config: &TunConfig,
+    handoff_fd_available: bool,
+    prefer_sysproxy_fallback: bool,
+) -> TunOpenOutcome {
+    let mut report = probe_tun_capability();
+    if handoff_fd_available {
+        report.device_available = true;
+        report.effective_mode = CaptureMode::TunActive;
+        report.reason = format!(
+            "{} {:?} pre-opened descriptor handoff verified; TUN pump ready",
+            report.platform, report.backend
+        );
+        return TunOpenOutcome::ReadyForNativeTun {
+            interface_name: config.name.clone(),
+            report,
+        };
+    }
+    if report.effective_mode == CaptureMode::TunActive {
+        return TunOpenOutcome::ReadyForNativeTun {
+            interface_name: config.name.clone(),
+            report,
+        };
+    }
+    let fallback_mode = if prefer_sysproxy_fallback {
+        CaptureMode::SysProxyFallback
+    } else {
+        report.effective_mode
+    };
+    report.effective_mode = fallback_mode;
+    TunOpenOutcome::Fallback {
+        fallback_mode,
+        report,
+    }
+}
+
 /// Parse Linux `/proc/self/status` `CapEff:` and `Uid:` fields for `CAP_NET_ADMIN` (bit 12) or root.
 pub fn parse_linux_proc_status_net_admin(status_text: &str) -> bool {
     let mut is_root = false;

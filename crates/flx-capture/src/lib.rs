@@ -17,6 +17,7 @@ pub mod tun;
 pub mod tun_dispatch;
 pub mod tun_os;
 pub mod tun_packet;
+pub mod tun_pump;
 pub mod tun_route;
 pub mod tun_session;
 pub mod tun_tcp;
@@ -46,13 +47,18 @@ pub use tun::{
 };
 pub use tun_os::{
     CaptureMode, TunCapabilityReport, TunOpenOutcome, open_tun_or_fallback,
-    parse_linux_proc_status_net_admin, parse_windows_privilege_probe_exit, probe_tun_capability,
-    probe_tun_capability_with_inputs, windows_system32_exe,
+    open_tun_with_handoff_or_fallback, parse_linux_proc_status_net_admin,
+    parse_windows_privilege_probe_exit, probe_tun_capability, probe_tun_capability_with_inputs,
+    windows_system32_exe,
 };
 pub use tun_packet::{
     IpProtocol, ParsedIpPacket, TunPacketError, TunPacketProcessor, TunProcessAction,
     build_icmp_unreachable_response, build_tcp_rst_response, parse_l3_packet, rfc1071_checksum,
     transport_checksum, verify_ipv4_header_checksum,
+};
+pub use tun_pump::{
+    TunPacketPipeline, TunPumpConfig, TunPumpDecision, TunPumpStats, strip_utun_pi_header,
+    wrap_utun_pi_header,
 };
 pub use tun_route::{
     RouteBypassReason, TunRouteEntry, TunRoutePlan, TunRoutePlannerInput,

@@ -66,6 +66,9 @@ pub(crate) fn parse_nested_command(
         ("mesh", "path-status" | "path-probe") => {
             crate::args_parse_wave81::parse_mesh_path_subcommand(sub, rest)
         }
+        ("mesh", "stealth" | "device-update" | "subnet" | "relay" | "pair-code") => {
+            crate::args_parse_v1_mesh::parse_mesh_v1_subcommand(sub, rest)
+        }
         ("mesh", "expose") => {
             let mut val = parse_table_value(
                 rest,
@@ -132,6 +135,7 @@ pub(crate) fn parse_nested_command(
                 ("reason", DefaultVal::Str("cli intent connect")),
             ],
         ),
+        ("sysproxy", "set") => crate::args_parse_v1::parse_sysproxy_set(rest),
         ("sysproxy", "status") | ("sysproxy", "restore") => {
             let (mut offline, mut snapshot) = (false, None);
             while let Some(tok) = cur.next_token() {
@@ -323,16 +327,7 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
                 resume_grace_secs,
             })))
         }
-        "mcp" => {
-            let mut confirm_ms = 10_000u64;
-            while let Some(tok) = cur.next_token() {
-                match split_flag(tok) {
-                    ("--confirm-ms", v) => confirm_ms = cur.take_num("--confirm-ms", v)?,
-                    _ => return Err(unexpected_flag(tok)),
-                }
-            }
-            Ok(Commands::Mcp { confirm_ms })
-        }
+        "mcp" => crate::args_parse_v1_mesh::parse_mcp_command(args),
         other => Err(CliParseError::err(format!(
             "error: unrecognized subcommand '{other}'"
         ))),

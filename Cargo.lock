@@ -449,6 +449,7 @@ dependencies = [
 name = "flx-ffi"
 version = "0.1.0"
 dependencies = [
+ "flx-capture",
  "flx-core",
  "flx-daemon",
  "flx-i18n",
