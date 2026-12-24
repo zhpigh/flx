@@ -60,7 +60,7 @@ pub fn normalize_open_access_policy(
         "deny_all" | "deny" => Ok("deny_all".to_string()),
         "read_only" | "readonly" => Ok("read_only".to_string()),
         "ask_approval" | "confirm" | "ask" => Ok("ask_approval".to_string()),
-        "full_access" | "allow" | "auto" => Ok("full_access".to_string()),
+        "full_access" | "full_auto" | "allow" | "auto" => Ok("full_access".to_string()),
         "inherit" if allow_inherit => Ok("inherit".to_string()),
         _ => Err(GuardrailError::invalid_argument(
             "policy",

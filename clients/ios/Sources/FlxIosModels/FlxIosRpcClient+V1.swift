@@ -30,9 +30,7 @@ public extension FlxIosRpcBuilder {
                 "id": rs.id,
                 "name": rs.name,
                 "url": rs.url,
-                "format": rs.format,
-                "outbound": rs.outbound,
-                "update_interval_hours": rs.updateIntervalHours
+                "format": rs.format
             ]),
             locale: locale
         )
@@ -51,7 +49,7 @@ public extension FlxIosRpcBuilder {
     static func geositeUpdate(sourceUrl: String, locale: String? = nil) -> String {
         requestJson(
             method: "rules.geosite_update",
-            params: v1Human(["source_url": sourceUrl]),
+            params: v1Human(["url": sourceUrl]),
             locale: locale
         )
     }
@@ -69,7 +67,7 @@ public extension FlxIosRpcBuilder {
             method: "sub.fetch",
             params: v1Human([
                 "url": url,
-                "name": name,
+                "group": name,
                 "fetch_via": fetchVia.rawValue,
                 "user_agent": userAgent.rawValue
             ]),
@@ -86,7 +84,7 @@ public extension FlxIosRpcBuilder {
         requestJson(
             method: "sub.refresh",
             params: v1Human([
-                "id": subId,
+                "group": subId,
                 "fetch_via": fetchVia.rawValue,
                 "user_agent": userAgent.rawValue
             ]),
@@ -100,10 +98,12 @@ public extension FlxIosRpcBuilder {
         requestJson(
             method: "mesh.device_update",
             params: v1Human([
+                "id": "self",
                 "name": cfg.deviceName,
                 "shields_up": cfg.shieldsUp,
                 "allow_exit_node": cfg.allowExitNode,
-                "subnet_routes": cfg.subnetSharingEnabled ? cfg.subnetRoutes : [],
+                "share_local_subnet": cfg.subnetSharingEnabled,
+                "subnet_cidrs": cfg.subnetSharingEnabled ? cfg.subnetRoutes : [],
                 "circles": cfg.circleIds,
                 "lan_ips": cfg.lanIps
             ]),
@@ -114,7 +114,7 @@ public extension FlxIosRpcBuilder {
     static func meshSubnetSet(routes: [String], enabled: Bool, locale: String? = nil) -> String {
         requestJson(
             method: "mesh.subnet_set",
-            params: v1Human(["routes": routes, "enabled": enabled]),
+            params: v1Human(["cidrs": routes, "share_local_subnet": enabled]),
             locale: locale
         )
     }
@@ -126,7 +126,7 @@ public extension FlxIosRpcBuilder {
     static func meshSubnetApprove(peerId: String, route: String, approve: Bool, locale: String? = nil) -> String {
         requestJson(
             method: "mesh.subnet_approve",
-            params: v1Human(["peer_id": peerId, "route": route, "approve": approve]),
+            params: v1Human(["peer_id": peerId, "cidr": route, "approve": approve]),
             locale: locale
         )
     }
@@ -136,9 +136,11 @@ public extension FlxIosRpcBuilder {
     }
 
     static func meshRelaySet(relayUrl: String, locale: String? = nil) -> String {
-        requestJson(
+        let trimmed = relayUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        let extra: [String: Any] = trimmed.isEmpty ? ["clear": true] : ["url": trimmed]
+        return requestJson(
             method: "mesh.relay_set",
-            params: v1Human(["relay_url": relayUrl]),
+            params: v1Human(extra),
             locale: locale
         )
     }
@@ -150,8 +152,7 @@ public extension FlxIosRpcBuilder {
             method: "backup.export",
             params: v1Human([
                 "passphrase": passphrase,
-                "output_path": outputPath,
-                "format": FlxBackupSummary.fileExtension
+                "path": outputPath
             ]),
             locale: locale
         )
@@ -162,7 +163,7 @@ public extension FlxIosRpcBuilder {
             method: "backup.import",
             params: v1Human([
                 "passphrase": passphrase,
-                "input_path": inputPath
+                "path": inputPath
             ]),
             locale: locale
         )

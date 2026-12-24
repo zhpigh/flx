@@ -38,9 +38,7 @@ namespace Flx.Windows.Shell
                 ["id"] = rs.Id,
                 ["name"] = rs.Name,
                 ["url"] = rs.Url,
-                ["format"] = rs.Format,
-                ["outbound"] = rs.Outbound,
-                ["update_interval_hours"] = rs.UpdateIntervalHours
+                ["format"] = rs.Format
             }), locale, ct);
 
         public Task<string> RemoveRuleSetAsync(string id, string? locale = null, CancellationToken ct = default) =>
@@ -50,7 +48,7 @@ namespace Flx.Windows.Shell
             CallAsync("ruleset.refresh", V1Human(id == null ? null : new Dictionary<string, object?> { ["id"] = id }), locale, ct);
 
         public Task<string> UpdateGeoSiteAsync(string sourceUrl, string? locale = null, CancellationToken ct = default) =>
-            CallAsync("rules.geosite_update", V1Human(new Dictionary<string, object?> { ["source_url"] = sourceUrl }), locale, ct);
+            CallAsync("rules.geosite_update", V1Human(new Dictionary<string, object?> { ["url"] = sourceUrl }), locale, ct);
 
         public Task<string> FetchSubscriptionAsync(
             string url,
@@ -61,7 +59,7 @@ namespace Flx.Windows.Shell
         ) => CallAsync("sub.fetch", V1Human(new Dictionary<string, object?>
         {
             ["url"] = url,
-            ["name"] = name,
+            ["group"] = name,
             ["fetch_via"] = options.FetchVia,
             ["user_agent"] = options.UserAgent
         }), locale, ct);
@@ -73,7 +71,7 @@ namespace Flx.Windows.Shell
             CancellationToken ct = default
         ) => CallAsync("sub.refresh", V1Human(new Dictionary<string, object?>
         {
-            ["id"] = subId,
+            ["group"] = subId,
             ["fetch_via"] = options.FetchVia,
             ["user_agent"] = options.UserAgent
         }), locale, ct);
@@ -81,10 +79,12 @@ namespace Flx.Windows.Shell
         public Task<string> UpdateMeshSelfDeviceAsync(FlxMeshSelfDeviceState state, string? locale = null, CancellationToken ct = default) =>
             CallAsync("mesh.device_update", V1Human(new Dictionary<string, object?>
             {
+                ["id"] = "self",
                 ["name"] = state.DeviceName,
                 ["shields_up"] = state.ShieldsUp,
                 ["allow_exit_node"] = state.AllowExitNode,
-                ["subnet_routes"] = state.SubnetSharingEnabled ? state.SubnetRoutes : new string[0],
+                ["share_local_subnet"] = state.SubnetSharingEnabled,
+                ["subnet_cidrs"] = state.SubnetSharingEnabled ? state.SubnetRoutes : new string[0],
                 ["circles"] = state.CircleIds,
                 ["lan_ips"] = state.LanIps
             }), locale, ct);
@@ -95,29 +95,30 @@ namespace Flx.Windows.Shell
         public Task<string> SetMeshSubnetsAsync(IReadOnlyList<string> routes, bool enabled, string? locale = null, CancellationToken ct = default) =>
             CallAsync("mesh.subnet_set", V1Human(new Dictionary<string, object?>
             {
-                ["routes"] = routes,
-                ["enabled"] = enabled
+                ["cidrs"] = routes,
+                ["share_local_subnet"] = enabled
             }), locale, ct);
 
         public Task<string> ListMeshRelaysAsync(string? locale = null, CancellationToken ct = default) =>
             CallAsync("mesh.relay_list", V1Human(), locale, ct);
 
         public Task<string> SetMeshRelayAsync(string relayUrl, string? locale = null, CancellationToken ct = default) =>
-            CallAsync("mesh.relay_set", V1Human(new Dictionary<string, object?> { ["relay_url"] = relayUrl }), locale, ct);
+            CallAsync("mesh.relay_set", V1Human(string.IsNullOrWhiteSpace(relayUrl)
+                ? new Dictionary<string, object?> { ["clear"] = true }
+                : new Dictionary<string, object?> { ["url"] = relayUrl.Trim() }), locale, ct);
 
         public Task<string> ExportBackupAsync(string passphrase, string outputPath, string? locale = null, CancellationToken ct = default) =>
             CallAsync("backup.export", V1Human(new Dictionary<string, object?>
             {
                 ["passphrase"] = passphrase,
-                ["output_path"] = outputPath,
-                ["format"] = "flxbackup"
+                ["path"] = outputPath
             }), locale, ct);
 
         public Task<string> ImportBackupAsync(string passphrase, string inputPath, string? locale = null, CancellationToken ct = default) =>
             CallAsync("backup.import", V1Human(new Dictionary<string, object?>
             {
                 ["passphrase"] = passphrase,
-                ["input_path"] = inputPath
+                ["path"] = inputPath
             }), locale, ct);
 
         public Task<string> ResetConfigPreferencesAsync(string? locale = null, CancellationToken ct = default) =>

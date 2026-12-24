@@ -56,7 +56,11 @@ struct MainControlWindow: View {
                 .flxPad(.top, 12).flxPadH(20)
                 .transition(.move(edge: .top).combined(with: .opacity)).flxAny()
         } ?? AnyView(EmptyView())
+        #if !FLX_LEAN_RELEASE
         let aiBannerView: AnyView = viewModel.releaseScope.showsBuiltinAi ? onDemandAiBanner : AnyView(EmptyView())
+        #else
+        let aiBannerView: AnyView = AnyView(EmptyView())
+        #endif
         var stageZ: [AnyView] = [
             flxVC3(0, Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore), aiBannerView, detailContent.flxFill())
             .flxFill().flxFillBg(palette.stage)
@@ -64,9 +68,11 @@ struct MainControlWindow: View {
             .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
             .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
         ]
+        #if !FLX_LEAN_RELEASE
         if viewModel.releaseScope.showsLiveConnections && viewModel.liveConnState.isSheetPresented {
             stageZ.append(AnyView(LiveConnectionsSheetView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)))
         }
+        #endif
         if viewModel.icebergState.isCommandPalettePresented {
             stageZ.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: palette)))
         }
@@ -76,9 +82,11 @@ struct MainControlWindow: View {
         if viewModel.permissionCenter.activePrePrompt != nil {
             stageZ.append(FlxPermissionsUI.prePromptSheet(viewModel: viewModel, palette: palette, localeStore: localeStore))
         }
+        #if !FLX_LEAN_RELEASE
         if viewModel.releaseScope.showsBuiltinAi && viewModel.brainState.isShareModalPresented {
             stageZ.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
         }
+        #endif
 
         let vm = viewModel, tc = themeController, loc = localeStore
         let mainSplit: AnyView = viewModel.v1State.isSettingsPushed
@@ -250,15 +258,21 @@ struct MainControlWindow: View {
             return AnyView(RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .devices:
             return AnyView(DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth))
+        #if !FLX_LEAN_RELEASE
         case .ai:
             return AnyView(AiGovernanceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .logs:
             return AnyView(LogsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        #else
+        case .ai, .logs:
+            return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+        #endif
         case .settings:
             return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         }
     }
 
+    #if !FLX_LEAN_RELEASE
     private var onDemandAiBanner: AnyView {
         guard viewModel.brainState.aiRequiredNoticeVisible else { return AnyView(EmptyView()) }
         return flxHL(8, [
@@ -277,6 +291,7 @@ struct MainControlWindow: View {
         .craftElevatedCard(palette: palette, cornerRadius: 10)
         .flxPad(.top, 10).flxPadH(20)
     }
+    #endif
 
     private func iconName(for page: AppPage) -> String {
         switch page {

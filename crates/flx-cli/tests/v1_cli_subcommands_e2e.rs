@@ -24,7 +24,7 @@ fn parses_v1_backup_ruleset_and_open_access_subcommands() {
         panic!("expected Rpc");
     };
     assert_eq!(method, "backup.export");
-    assert_eq!(params["output_path"], "/tmp/my.flxbackup");
+    assert_eq!(params["path"], "/tmp/my.flxbackup");
     assert_eq!(params["passphrase"], "hunter2");
 
     let cli = parse_cli_args(&s(&[
@@ -33,15 +33,14 @@ fn parses_v1_backup_ruleset_and_open_access_subcommands() {
         "/tmp/my.flxbackup",
         "--passphrase",
         "hunter2",
-        "--replace",
     ]))
     .unwrap();
     let Commands::Rpc { method, params } = cli.command else {
         panic!("expected Rpc");
     };
     assert_eq!(method, "backup.import");
-    assert_eq!(params["input_path"], "/tmp/my.flxbackup");
-    assert_eq!(params["replace"], true);
+    assert_eq!(params["path"], "/tmp/my.flxbackup");
+    assert_eq!(params["passphrase"], "hunter2");
 
     let cli = parse_cli_args(&s(&["ruleset", "list"])).unwrap();
     assert!(matches!(
@@ -58,10 +57,10 @@ fn parses_v1_backup_ruleset_and_open_access_subcommands() {
         "ai-domains",
         "--url",
         "https://rules.example.com/ai.yaml",
-        "--outbound",
-        "proxy",
-        "--interval-secs",
-        "3600",
+        "--behavior",
+        "domain",
+        "--format",
+        "yaml",
     ]))
     .unwrap();
     let Commands::Rpc { method, params } = cli.command else {
@@ -70,7 +69,8 @@ fn parses_v1_backup_ruleset_and_open_access_subcommands() {
     assert_eq!(method, "ruleset.upsert");
     assert_eq!(params["name"], "ai-domains");
     assert_eq!(params["url"], "https://rules.example.com/ai.yaml");
-    assert_eq!(params["interval_secs"], 3600);
+    assert_eq!(params["behavior"], "domain");
+    assert_eq!(params["format"], "yaml");
 
     let cli = parse_cli_args(&s(&["ruleset", "remove", "rs-1"])).unwrap();
     let Commands::Rpc { method, params } = cli.command else {
@@ -142,7 +142,8 @@ fn parses_v1_mesh_stealth_subnet_relay_and_mcp_serve_flags() {
         "192.168.50.0/24",
         "--peer",
         "p-home",
-        "--approve",
+        "--action",
+        "advertise",
     ]))
     .unwrap();
     let Commands::Rpc { method, params } = cli.command else {
@@ -150,7 +151,8 @@ fn parses_v1_mesh_stealth_subnet_relay_and_mcp_serve_flags() {
     };
     assert_eq!(method, "mesh.subnet_set");
     assert_eq!(params["cidr"], "192.168.50.0/24");
-    assert_eq!(params["approved"], true);
+    assert_eq!(params["peer_id"], "p-home");
+    assert_eq!(params["action"], "advertise");
 
     let cli = parse_cli_args(&s(&["mesh", "subnet", "list"])).unwrap();
     assert!(matches!(
@@ -165,18 +167,16 @@ fn parses_v1_mesh_stealth_subnet_relay_and_mcp_serve_flags() {
         "mesh",
         "relay",
         "set",
-        "relay.example.com:443",
+        "https://relay.example.com:443",
         "--region",
         "sg",
-        "--priority",
-        "10",
     ]))
     .unwrap();
     let Commands::Rpc { method, params } = cli.command else {
         panic!("expected Rpc");
     };
     assert_eq!(method, "mesh.relay_set");
-    assert_eq!(params["addr"], "relay.example.com:443");
+    assert_eq!(params["url"], "https://relay.example.com:443");
     assert_eq!(params["region"], "sg");
 
     let cli = parse_cli_args(&s(&["mesh", "relay", "list"])).unwrap();

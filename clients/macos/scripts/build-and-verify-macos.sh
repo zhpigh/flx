@@ -152,6 +152,7 @@ mkdir -p \
 
 cp "$MACAPP_BIN" "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 cp "$FLXCTL_BIN" "$APP_BUNDLE/Contents/Helpers/flxctl"
+ln -sf "flxctl" "$APP_BUNDLE/Contents/Helpers/flx"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl"
 strip -N "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 

@@ -44,9 +44,7 @@ export class FlxHarmonyRpcV1 {
       id: rs.id,
       name: rs.name,
       url: rs.url,
-      format: rs.format,
-      outbound: rs.outbound,
-      update_interval_hours: rs.updateIntervalHours
+      format: rs.format
     }), locale);
   }
 
@@ -60,13 +58,13 @@ export class FlxHarmonyRpcV1 {
   }
 
   geositeUpdate(sourceUrl: string, locale?: string): string {
-    return this.rpc.call('rules.geosite_update', this.human({ source_url: sourceUrl }), locale);
+    return this.rpc.call('rules.geosite_update', this.human({ url: sourceUrl }), locale);
   }
 
   subFetch(url: string, name: string, fetchVia: FlxSubFetchVia, userAgent: FlxSubUserAgent, locale?: string): string {
     return this.rpc.call('sub.fetch', this.human({
       url: url,
-      name: name,
+      group: name,
       fetch_via: fetchVia,
       user_agent: userAgent
     }), locale);
@@ -74,7 +72,7 @@ export class FlxHarmonyRpcV1 {
 
   subRefresh(subId: string, fetchVia: FlxSubFetchVia, userAgent: FlxSubUserAgent, locale?: string): string {
     return this.rpc.call('sub.refresh', this.human({
-      id: subId,
+      group: subId,
       fetch_via: fetchVia,
       user_agent: userAgent
     }), locale);
@@ -82,17 +80,19 @@ export class FlxHarmonyRpcV1 {
 
   meshDeviceUpdate(cfg: FlxMeshSelfDeviceConfig, locale?: string): string {
     return this.rpc.call('mesh.device_update', this.human({
+      id: 'self',
       name: cfg.deviceName,
       shields_up: cfg.shieldsUp,
       allow_exit_node: cfg.allowExitNode,
-      subnet_routes: cfg.subnetSharingEnabled ? cfg.subnetRoutes : [],
+      share_local_subnet: cfg.subnetSharingEnabled,
+      subnet_cidrs: cfg.subnetSharingEnabled ? cfg.subnetRoutes : [],
       circles: cfg.circleIds,
       lan_ips: cfg.lanIps
     }), locale);
   }
 
   meshSubnetSet(routes: string[], enabled: boolean, locale?: string): string {
-    return this.rpc.call('mesh.subnet_set', this.human({ routes: routes, enabled: enabled }), locale);
+    return this.rpc.call('mesh.subnet_set', this.human({ cidrs: routes, share_local_subnet: enabled }), locale);
   }
 
   meshSubnetList(locale?: string): string {
@@ -104,21 +104,22 @@ export class FlxHarmonyRpcV1 {
   }
 
   meshRelaySet(relayUrl: string, locale?: string): string {
-    return this.rpc.call('mesh.relay_set', this.human({ relay_url: relayUrl }), locale);
+    const trimmed = relayUrl.trim();
+    const extra: Record<string, Object> = trimmed.length > 0 ? { url: trimmed } : { clear: true };
+    return this.rpc.call('mesh.relay_set', this.human(extra), locale);
   }
 
   backupExport(passphrase: string, outputPath: string, locale?: string): string {
     return this.rpc.call('backup.export', this.human({
       passphrase: passphrase,
-      output_path: outputPath,
-      format: 'flxbackup'
+      path: outputPath
     }), locale);
   }
 
   backupImport(passphrase: string, inputPath: string, locale?: string): string {
     return this.rpc.call('backup.import', this.human({
       passphrase: passphrase,
-      input_path: inputPath
+      path: inputPath
     }), locale);
   }
 

@@ -20,12 +20,16 @@ use crate::handlers_wave18_pair::now_unix_secs;
 use crate::runtime::DaemonRuntime;
 use crate::sub_fetch::validate_sub_url;
 
-/// Validate and normalize the optional `group` parameter for `sub.fetch`.
+/// Validate and normalize the optional `group` (or `name` alias) parameter for `sub.fetch`.
 pub(crate) fn parse_and_validate_group(
     p: &Value,
     default_host: &str,
 ) -> Result<String, GuardrailError> {
-    let raw = match p.get("group") {
+    let field = p
+        .get("group")
+        .filter(|v| !v.is_null())
+        .or_else(|| p.get("name"));
+    let raw = match field {
         None | Some(Value::Null) => default_host,
         Some(Value::String(s)) => {
             if s.chars().any(char::is_control) {

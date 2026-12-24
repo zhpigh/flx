@@ -151,7 +151,7 @@ public final class FlxV1Models {
 
     public static String buildRulesetUpsertRpc(String id, String name, String url) {
         return buildV1Rpc("ruleset.upsert",
-            "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"url\":\"" + url + "\",\"outbound\":\"proxy\"}");
+            "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"url\":\"" + url + "\"}");
     }
 
     public static String buildSubFetchRpc(String url, String fetchVia, String userAgent) {
@@ -161,17 +161,26 @@ public final class FlxV1Models {
 
     public static String buildMeshDeviceUpdateRpc(V1RuntimeState st) {
         return buildV1Rpc("mesh.device_update",
-            "{\"shields_up\":" + st.shieldsUp
+            "{\"id\":\"self\",\"shields_up\":" + st.shieldsUp
                 + ",\"allow_exit_node\":" + st.allowExitNode
-                + ",\"subnet_routes\":[" + (st.subnetSharingEnabled ? ("\"" + st.subnetRoutes + "\"") : "") + "]}");
+                + ",\"share_local_subnet\":" + st.subnetSharingEnabled
+                + ",\"subnet_cidrs\":[" + (st.subnetSharingEnabled ? ("\"" + st.subnetRoutes + "\"") : "") + "]}");
     }
 
     public static String buildBackupExportRpc(String uri) {
-        return buildV1Rpc("backup.export", "{\"output_path\":\"" + uri + "\",\"format\":\"flxbackup\"}");
+        return buildBackupExportRpc(uri, "");
+    }
+
+    public static String buildBackupExportRpc(String uri, String passphrase) {
+        return buildV1Rpc("backup.export", "{\"path\":\"" + uri + "\",\"passphrase\":\"" + passphrase + "\"}");
     }
 
     public static String buildBackupImportRpc(String uri) {
-        return buildV1Rpc("backup.import", "{\"input_path\":\"" + uri + "\"}");
+        return buildBackupImportRpc(uri, "");
+    }
+
+    public static String buildBackupImportRpc(String uri, String passphrase) {
+        return buildV1Rpc("backup.import", "{\"path\":\"" + uri + "\",\"passphrase\":\"" + passphrase + "\"}");
     }
 
     public static String buildOpenAccessSetRpc(V1RuntimeState st) {

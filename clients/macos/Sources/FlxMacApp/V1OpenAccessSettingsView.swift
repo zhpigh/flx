@@ -74,7 +74,7 @@ enum V1OpenAccessSettingsView {
                 flxV2(2, p.t("HTTP 接口", _fs(25, 1, 21)), p.t(st.httpEnabled ? "本机 127.0.0.1:\(st.httpPort) 与已勾选虚拟局域网可访问" : "开启后默认允许本机访问，可按虚拟局域网白名单开放", _fs(22, 0, 23, 2))).flxFillWLead(),
                 flxSpacer(4),
                 st.httpEnabled
-                    ? flxTextField("19777", text: portBind, size: 11.5, color: p.textPrimary).flxPad(8, 5).flxFrame(width: 68).flxBox(p, 9, 5, 6).ltrTechnicalField()
+                    ? flxTextField("7891", text: portBind, size: 11.5, color: p.textPrimary).flxPad(8, 5).flxFrame(width: 68).flxBox(p, 9, 5, 6).ltrTechnicalField()
                     : AnyView(EmptyView()),
                 CraftToggleSwitch(isOn: st.httpEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "HTTP 接口") { next in
                     vm.v1State.httpEnabled = next; vm.v1State.notifyChange()

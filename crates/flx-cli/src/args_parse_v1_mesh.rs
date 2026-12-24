@@ -22,21 +22,24 @@ pub(crate) fn parse_mesh_v1_subcommand(
             Ok(Commands::Rpc {
                 method: "mesh.device_update",
                 params: flx_core::cjson!({
+                    "id": "self",
                     "shields_up": shields_up,
                     "actor_kind": "human",
                     "actor_id": "cli"
                 }),
             })
         }
-        "device-update" => parse_rpc_table(
+        "device-update" => parse_rpc_table_defaults(
             "mesh.device_update",
             rest,
             &[
+                FlagSpec::new("--id", "id", FlagKind::Str),
                 FlagSpec::new("--name", "name", FlagKind::Str),
                 FlagSpec::new("--shields-up", "shields_up", FlagKind::Bool),
                 FlagSpec::new("--allow-exit-node", "allow_exit_node", FlagKind::Bool),
+                FlagSpec::new("--share-local-subnet", "share_local_subnet", FlagKind::Bool),
                 FlagSpec::new("--circle", "circles", FlagKind::StrList),
-                FlagSpec::new("--subnet", "subnet_routes", FlagKind::StrList),
+                FlagSpec::new("--subnet", "subnet_cidrs", FlagKind::StrList),
             ],
             TableOpts {
                 pos_key: None,
@@ -44,6 +47,7 @@ pub(crate) fn parse_mesh_v1_subcommand(
                 req_keys: &[],
                 default_actor: true,
             },
+            &[("id", DefaultVal::Str("self"))],
         ),
         "subnet" => parse_mesh_subnet(rest),
         "relay" => parse_mesh_relay(rest),
@@ -76,12 +80,14 @@ fn parse_mesh_subnet(args: &[String]) -> Result<Commands, CliParseError> {
             rest,
             &[
                 FlagSpec::new("--cidr", "cidr", FlagKind::Str),
+                FlagSpec::new("--cidrs", "cidrs", FlagKind::StrList),
                 FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-                FlagSpec::new("--approve", "approved", FlagKind::BoolOptTrue),
+                FlagSpec::new("--action", "action", FlagKind::Str),
+                FlagSpec::new("--share-local-subnet", "share_local_subnet", FlagKind::Bool),
             ],
             TableOpts {
                 pos_key: Some("cidr"),
-                req_pos: true,
+                req_pos: false,
                 req_keys: &[],
                 default_actor: true,
             },
@@ -118,14 +124,14 @@ fn parse_mesh_relay(args: &[String]) -> Result<Commands, CliParseError> {
             "mesh.relay_set",
             rest,
             &[
-                FlagSpec::new("--addr", "addr", FlagKind::Str),
+                FlagSpec::new("--url", "url", FlagKind::Str),
+                FlagSpec::new("--addr", "url", FlagKind::Str),
                 FlagSpec::new("--region", "region", FlagKind::Str),
-                FlagSpec::new("--priority", "priority", FlagKind::U16),
-                FlagSpec::new("--enabled", "enabled", FlagKind::Bool),
+                FlagSpec::new("--clear", "clear", FlagKind::BoolOptTrue),
             ],
             TableOpts {
-                pos_key: Some("addr"),
-                req_pos: true,
+                pos_key: Some("url"),
+                req_pos: false,
                 req_keys: &[],
                 default_actor: true,
             },

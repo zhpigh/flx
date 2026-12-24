@@ -85,13 +85,10 @@ enum EvidenceScreenshotExporter {
             window.setFrameOrigin(NSPoint(x: -16_000, y: -16_000))
             window.orderBack(nil)
 
-            let hasModal = vm.isPairSheetPresented
-                || vm.isAddSheetPresented
-                || vm.isSubManagerSheetPresented
-                || vm.isAddRuleSheetPresented
-                || vm.wave3031.isGroupSheetPresented
-                || vm.wave3031.isFeedbackSheetPresented
-                || vm.wave3031.isNewCircleSheetPresented
+            let hasModal = vm.isPairSheetPresented || vm.isAddSheetPresented || vm.isSubManagerSheetPresented
+                || vm.isAddRuleSheetPresented || vm.wave3031.isGroupSheetPresented || vm.wave3031.isFeedbackSheetPresented
+                || vm.wave3031.isNewCircleSheetPresented || vm.v1State.isRuleDbSheetPresented
+                || vm.v1State.isDeviceEditSheetPresented || vm.v1State.isNodeModalPresented || vm.v1State.isSubModalPresented
             pumpRunLoop(seconds: hasModal ? 0.45 : 0.30)
             clearTextFieldChromeAndFocus(in: window)
             window.layoutIfNeeded()
@@ -132,9 +129,9 @@ enum EvidenceScreenshotExporter {
         }
     }
 
-    private static func renderMenuBarPopover(filename: String, to outputDir: URL) throws {
+    static func renderMenuBarPopover(filename: String, to outputDir: URL, theme: ThemePreference = .dark) throws {
         try autoreleasepool {
-            let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: .dark, locale: "zh-Hans")
+            let (vm, tc, ls) = EvidenceFixtures.makeBaseViewModel(theme: theme, locale: "zh-Hans")
             let targetAppearance = tc.resolvedTheme.nsAppearance
             NSApp.appearance = targetAppearance
 
@@ -185,7 +182,7 @@ enum EvidenceScreenshotExporter {
             window.displayIfNeeded()
 
             let popoverImage = try captureViewAt2x(effectView, appearance: targetAppearance)
-            let framedImage = try framePopover(popoverImage, isDark: true)
+            let framedImage = try framePopover(popoverImage, isDark: tc.resolvedTheme == .dark)
 
             window.orderOut(nil)
             window.close()

@@ -207,8 +207,6 @@ class FlxLinuxV1Rpc:
                 "name": rs.name,
                 "url": rs.url,
                 "format": rs.fmt,
-                "outbound": rs.outbound,
-                "update_interval_hours": rs.update_interval_hours,
             }),
             locale,
         )
@@ -227,7 +225,7 @@ class FlxLinuxV1Rpc:
         ua = user_agent if user_agent in SUB_USER_AGENT_OPTIONS else "flx"
         return self._client.build_request(
             "sub.fetch",
-            self._human({"url": url, "name": name, "fetch_via": via, "user_agent": ua}),
+            self._human({"url": url, "group": name, "fetch_via": via, "user_agent": ua}),
             locale,
         )
 
@@ -235,10 +233,12 @@ class FlxLinuxV1Rpc:
         return self._client.build_request(
             "mesh.device_update",
             self._human({
+                "id": "self",
                 "name": cfg.device_name,
                 "shields_up": cfg.shields_up,
                 "allow_exit_node": cfg.allow_exit_node,
-                "subnet_routes": cfg.subnet_routes if cfg.subnet_sharing_enabled else [],
+                "share_local_subnet": cfg.subnet_sharing_enabled,
+                "subnet_cidrs": cfg.subnet_routes if cfg.subnet_sharing_enabled else [],
                 "circles": cfg.circle_ids,
                 "lan_ips": cfg.lan_ips,
             }),
@@ -246,22 +246,28 @@ class FlxLinuxV1Rpc:
         )
 
     def build_mesh_subnet_set(self, routes: Sequence[str], enabled: bool, locale: Optional[str] = None) -> Dict[str, Any]:
-        return self._client.build_request("mesh.subnet_set", self._human({"routes": list(routes), "enabled": bool(enabled)}), locale)
+        return self._client.build_request(
+            "mesh.subnet_set",
+            self._human({"cidrs": list(routes), "share_local_subnet": bool(enabled)}),
+            locale,
+        )
 
     def build_mesh_relay_set(self, relay_url: str, locale: Optional[str] = None) -> Dict[str, Any]:
-        return self._client.build_request("mesh.relay_set", self._human({"relay_url": relay_url}), locale)
+        trimmed = relay_url.strip()
+        extra = {"url": trimmed} if trimmed else {"clear": True}
+        return self._client.build_request("mesh.relay_set", self._human(extra), locale)
 
     def build_backup_export(self, passphrase: str, output_path: str, locale: Optional[str] = None) -> Dict[str, Any]:
         return self._client.build_request(
             "backup.export",
-            self._human({"passphrase": passphrase, "output_path": output_path, "format": BACKUP_FILE_EXTENSION}),
+            self._human({"passphrase": passphrase, "path": output_path}),
             locale,
         )
 
     def build_backup_import(self, passphrase: str, input_path: str, locale: Optional[str] = None) -> Dict[str, Any]:
         return self._client.build_request(
             "backup.import",
-            self._human({"passphrase": passphrase, "input_path": input_path}),
+            self._human({"passphrase": passphrase, "path": input_path}),
             locale,
         )
 

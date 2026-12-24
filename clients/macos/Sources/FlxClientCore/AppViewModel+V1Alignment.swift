@@ -127,7 +127,7 @@ public extension AppViewModel {
 
     func refreshRemoteRuleSets() async {
         let env = await transport.rulesetList(locale: localeStore.requestedLocale)
-        if env.ok, case .array(let arr) = env.facts["rulesets"] ?? env.facts["items"] {
+        if env.ok, case .array(let arr) = env.facts["remote_sets"] ?? env.facts["rulesets"] ?? env.facts["items"] {
             v1State.remoteRuleSets = arr.compactMap { RemoteRuleSetItem(json: $0) }
             v1State.notifyChange()
         }
@@ -302,7 +302,7 @@ public extension AppViewModel {
     }
 
     func syncOpenAccessConfig() async {
-        let port = Int(v1State.httpPort) ?? 19777
+        let port = Int(v1State.httpPort) ?? 7891
         let timeout = Int(v1State.mcpTimeoutSec) ?? 30
         _ = await transport.openAccessSet(
             stdioEnabled: v1State.stdioEnabled,

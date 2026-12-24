@@ -11,6 +11,7 @@ members = [
     "crates/flx-cli",
     "crates/flx-ffi",
 ]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "1.0.0"
@@ -30,12 +31,12 @@ flx-capture = { path = "crates/flx-capture" }
 flx-heal = { path = "crates/flx-heal" }
 flx-daemon = { path = "crates/flx-daemon" }
 flx-ffi = { path = "crates/flx-ffi" }
-sovereign-proto = { path = "../jvs/crates/sovereign-proto" }
-sovereign-brain-core = { path = "../jvs/crates/sovereign-brain-core" }
-sovereign-config-core = { path = "../jvs/crates/sovereign-config-core" }
-sovereign-permissions-core = { path = "../jvs/crates/sovereign-permissions-core" }
-sovereign-feedback-core = { path = "../jvs/crates/sovereign-feedback-core" }
-sovereign-i18n-core = { path = "../jvs/crates/sovereign-i18n-core" }
+sovereign-proto = { path = "vendor/sovereign/sovereign-proto" }
+sovereign-brain-core = { path = "vendor/sovereign/sovereign-brain-core" }
+sovereign-config-core = { path = "vendor/sovereign/sovereign-config-core" }
+sovereign-permissions-core = { path = "vendor/sovereign/sovereign-permissions-core" }
+sovereign-feedback-core = { path = "vendor/sovereign/sovereign-feedback-core" }
+sovereign-i18n-core = { path = "vendor/sovereign/sovereign-i18n-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

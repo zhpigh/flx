@@ -68,7 +68,8 @@ final class FlxIosV1Tests: XCTestCase {
 
         let bExp = FlxIosRpcBuilder.backupExport(passphrase: "secret", outputPath: "/tmp/a.flxbackup")
         XCTAssertTrue(bExp.contains("\"backup.export\""))
-        XCTAssertTrue(bExp.contains("\"flxbackup\""))
+        XCTAssertTrue(bExp.contains("a.flxbackup"))
+        XCTAssertTrue(bExp.contains("\"path\""))
         XCTAssertTrue(FlxIosRpcBuilder.backupImport(passphrase: "secret", inputPath: "/tmp/a.flxbackup").contains("\"backup.import\""))
         XCTAssertTrue(FlxIosRpcBuilder.configReset().contains("\"config.reset\""))
 

@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: ["master", "feat/**"]
+    branches: ["master", "feat/**", "zhpigh/**"]
   pull_request:
     branches: ["master"]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -48,18 +49,18 @@ jobs:
           trap 'rm -rf "$BASELINE_DIR"' EXIT
           git archive "origin/$BASE_REF" -- scripts/check-licenses.py scripts/check-architecture.sh | tar -x -C "$BASELINE_DIR"
 
-          echo "→ Running baseline origin/$BASE_REF check-licenses.py against PR workspace..."
+          echo "-> Running baseline origin/$BASE_REF check-licenses.py against PR workspace..."
           python3 "$BASELINE_DIR/scripts/check-licenses.py" --selftest
           python3 "$BASELINE_DIR/scripts/check-licenses.py"
 
-          echo "→ Running baseline origin/$BASE_REF check-architecture.sh against PR workspace..."
+          echo "-> Running baseline origin/$BASE_REF check-architecture.sh against PR workspace..."
           bash "$BASELINE_DIR/scripts/check-architecture.sh" --selftest
           if grep -q '"flx-ffi"' "$BASELINE_DIR/scripts/check-architecture.sh" \
             && grep -q '"flx-mesh"' "$BASELINE_DIR/scripts/check-architecture.sh" \
             && grep -q '"flx-heal"' "$BASELINE_DIR/scripts/check-architecture.sh"; then
             bash "$BASELINE_DIR/scripts/check-architecture.sh"
           else
-            echo "→ Bootstrap PR introducing flx-ffi/flx-mesh/flx-heal: enforcing baseline 6-crate DAG + full crates/ 400-line cap..."
+            echo "-> Bootstrap PR introducing flx-ffi/flx-mesh/flx-heal: enforcing baseline 6-crate DAG + full crates/ 400-line cap..."
             FILTERED_META="$(cargo metadata --format-version 1 --no-deps | python3 -c '
           import json, sys
           NEW_CRATES = {"flx-ffi", "flx-mesh", "flx-heal"}
@@ -88,10 +89,20 @@ jobs:
         run: python3 scripts/sync-locales.py --check
 
       - name: Verify cross-platform native shells & packaging gates
-        run: python3 packaging/scripts/verify-platform-shells.py --check --selftest
+        run: |
+          python3 packaging/scripts/verify-platform-shells.py --check --selftest
+          python3 scripts/verify-all-clients-wave86.py --check --selftest
+          bash clients/windows/Scripts/verify-windows.sh
+          bash clients/linux/scripts/verify-linux.sh
 
       - name: Run full single completion gate (just check, incl. C11 FFI harness)
         run: just check
+
+      - name: Run macOS & iOS Swift test suites
+        if: runner.os == 'macOS'
+        run: |
+          (cd clients/ios && swift test -j 2)
+          (cd clients/macos && swift test -j 2)
 
       - name: Run release binary size, cold-start & daemon RSS redline benchmark
         run: bash scripts/bench-stage1.sh

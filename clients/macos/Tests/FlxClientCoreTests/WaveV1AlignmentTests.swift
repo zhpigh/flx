@@ -241,7 +241,7 @@ final class WaveV1AlignmentTests: XCTestCase {
         XCTAssertEqual(devParams?["shields_up"]?.boolValue, true)
         XCTAssertEqual(devParams?["allow_exit_node"]?.boolValue, true)
         let subnetParams = await transport.lastCall(for: "mesh.subnet_set")
-        XCTAssertEqual(subnetParams?["enabled"]?.boolValue, true)
+        XCTAssertEqual(subnetParams?["share_local_subnet"]?.boolValue, true)
     }
 
     // 6. Settings Open Access (exact 62 capabilities + ACL/config RPCs) & Advanced (Backup/Relay/Reset)
@@ -261,16 +261,16 @@ final class WaveV1AlignmentTests: XCTestCase {
         let oaParams = await transport.lastCall(for: "open_access.set")
         XCTAssertEqual(oaParams?["http_enabled"]?.boolValue, true)
         XCTAssertEqual(oaParams?["http_port"]?.uint64Value, 19888)
-        XCTAssertEqual(oaParams?["global_perm"]?.stringValue, "read_only")
+        XCTAssertEqual(oaParams?["global_policy"]?.stringValue, "read_only")
 
         await vm.toggleOpenAccessCapability(id: "flx_sysproxy_set", enabled: true)
         let aclParams = await transport.lastCall(for: "open_access.acl_set")
-        XCTAssertEqual(aclParams?["capability_id"]?.stringValue, "flx_sysproxy_set")
+        XCTAssertEqual(aclParams?["capability"]?.stringValue, "flx_sysproxy_set")
         XCTAssertEqual(aclParams?["enabled"]?.boolValue, true)
 
         await vm.saveCustomRelayServer("derp.flx.dev:443")
         let relayParams = await transport.lastCall(for: "mesh.relay_set")
-        XCTAssertEqual(relayParams?["relay_url"]?.stringValue, "derp.flx.dev:443")
+        XCTAssertEqual(relayParams?["url"]?.stringValue, "derp.flx.dev:443")
 
         let exported = await vm.exportEncryptedBackup(to: "/tmp/test.flxbackup", passphrase: "secret")
         XCTAssertTrue(exported)

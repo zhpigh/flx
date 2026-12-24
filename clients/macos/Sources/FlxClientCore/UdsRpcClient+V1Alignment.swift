@@ -50,10 +50,11 @@ public extension FlxRpcTransport {
             "server": .string(_flxTrim(draft.server)),
             "port": .int(Int64(UInt16(_flxTrim(draft.port)) ?? 443))
         ]
-        if !draft.originalName.isEmpty { extra["original_name"] = .string(draft.originalName) }
-        if !_flxTrim(draft.credential).isEmpty { extra["credential"] = .string(_flxTrim(draft.credential)) }
-        if !_flxTrim(draft.sni).isEmpty { extra["sni"] = .string(_flxTrim(draft.sni)) }
-        if !_flxTrim(draft.transport).isEmpty { extra["transport"] = .string(_flxTrim(draft.transport)) }
+        if !_flxTrim(draft.credential).isEmpty { extra["credential_ref"] = .string(_flxTrim(draft.credential)) }
+        var transportOpts: [String: JSONValue] = [:]
+        if !_flxTrim(draft.sni).isEmpty { transportOpts["sni"] = .string(_flxTrim(draft.sni)) }
+        if !_flxTrim(draft.transport).isEmpty { transportOpts["transport"] = .string(_flxTrim(draft.transport)) }
+        if !transportOpts.isEmpty { extra["transport_options"] = .object(transportOpts) }
         if !_flxTrim(draft.dialerProxy).isEmpty { extra["dialer_proxy"] = .string(_flxTrim(draft.dialerProxy)) }
         return await _flxCallTrusted(self, "nodes.upsert", extra, reason: "v1 node upsert", locale: locale)
     }
@@ -108,13 +109,13 @@ public extension FlxRpcTransport {
         var ipsObj: [String: JSONValue] = [:]
         for (k, v) in draft.lanIps { ipsObj[k] = .string(v) }
         let extra: [String: JSONValue] = [
-            "device_id": .string(draft.deviceId),
-            "is_self": .bool(draft.isSelf),
+            "id": .string(draft.isSelf ? "self" : draft.deviceId),
             "name": .string(_flxTrim(draft.name)),
             "circles": .array(draft.circles.map(JSONValue.string)),
             "lan_ips": .object(ipsObj),
             "allow_exit_node": .bool(draft.allowExitNode),
-            "subnet_routes": .array(routes.map(JSONValue.string)),
+            "share_local_subnet": .bool(draft.subnetEnabled),
+            "subnet_cidrs": .array(routes.map(JSONValue.string)),
             "shields_up": .bool(draft.shieldsUp)
         ]
         return await _flxCallTrusted(self, "mesh.device_update", extra, reason: "v1 mesh device update", locale: locale)
@@ -123,8 +124,8 @@ public extension FlxRpcTransport {
     @inline(__always)
     func meshSubnetSet(routes: [String], enabled: Bool, locale: String? = nil) async -> ResponseEnvelope {
         await _flxCallTrusted(self, "mesh.subnet_set", [
-            "enabled": .bool(enabled),
-            "routes": .array(routes.map(JSONValue.string))
+            "share_local_subnet": .bool(enabled),
+            "cidrs": .array(routes.map(JSONValue.string))
         ], reason: "v1 mesh subnet set", locale: locale)
     }
 
@@ -135,7 +136,9 @@ public extension FlxRpcTransport {
 
     @inline(__always)
     func meshRelaySet(url: String, locale: String? = nil) async -> ResponseEnvelope {
-        await _flxCallTrusted(self, "mesh.relay_set", ["relay_url": .string(_flxTrim(url))], reason: "v1 custom relay set", locale: locale)
+        let trimmed = _flxTrim(url)
+        let extra: [String: JSONValue] = trimmed.isEmpty ? ["clear": .bool(true)] : ["url": .string(trimmed)]
+        return await _flxCallTrusted(self, "mesh.relay_set", extra, reason: "v1 custom relay set", locale: locale)
     }
 
     @inline(__always)
@@ -159,14 +162,14 @@ public extension FlxRpcTransport {
             "http_port": .int(Int64(httpPort)),
             "http_lan_circles": .array(httpLanCircles.map(JSONValue.string)),
             "timeout_sec": .int(Int64(timeoutSec)),
-            "global_perm": .string(globalPerm.rawValue)
+            "global_policy": .string(globalPerm.rawValue)
         ], reason: "v1 open access config", locale: locale)
     }
 
     @inline(__always)
     func openAccessAclSet(capabilityId: String, enabled: Bool, locale: String? = nil) async -> ResponseEnvelope {
         await _flxCallTrusted(self, "open_access.acl_set", [
-            "capability_id": .string(capabilityId),
+            "capability": .string(capabilityId),
             "enabled": .bool(enabled)
         ], reason: "v1 open access acl toggle", locale: locale)
     }

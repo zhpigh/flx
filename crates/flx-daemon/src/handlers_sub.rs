@@ -244,6 +244,7 @@ async fn run_sub_refresh(
         ));
     }
     let group = crate::handlers_util::param_str(p, "group")
+        .or_else(|| crate::handlers_util::param_str(p, "id"))
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .ok_or_else(|| GuardrailError::invalid_argument("group", "missing subscription group"))?;

@@ -130,7 +130,7 @@ for tok in (
     "nat_traversal", "multi_stun", "upnp_pcp", "relay_zero_sec_p2p_upgrade",
     "ruleset.list", "ruleset.upsert", "ruleset.remove", "ruleset.refresh",
     "backup.export", "backup.import", "config.reset", "fetch_via", "user_agent",
-    "mesh.device_update", "shields_up", "allow_exit_node", "subnet_routes",
+    "mesh.device_update", "shields_up", "allow_exit_node", "share_local_subnet", "subnet_cidrs",
     "mesh.subnet_set", "mesh.relay_set", "open_access.status", "open_access.set",
     "FlxTrayIconHelper", "ShowBuiltinAi: false", "ShowLiveConns: false",
 ):

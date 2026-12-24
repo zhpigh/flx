@@ -33,8 +33,10 @@ struct SettingsWindowContent: View {
         if viewModel.icebergState.isCommandPalettePresented { layers.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: p))) }
         if viewModel.icebergState.activeConfirmPrompt != nil { layers.append(IcebergSettingsUI.confirmModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p)) }
         if viewModel.permissionCenter.activePrePrompt != nil { layers.append(FlxPermissionsUI.prePromptSheet(viewModel: viewModel, palette: p, localeStore: localeStore)) }
+        #if !FLX_LEAN_RELEASE
         if viewModel.brainState.isShareModalPresented { layers.append(FlxBrainShareUI.modalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p)) }
         if viewModel.brainState.addModelExpanded || viewModel.brainState.editingEndpointId != nil { layers.append(FlxBrainSettingsUI.modalOverlays(viewModel: viewModel, localeStore: localeStore, palette: p)) }
+        #endif
         layers.append(AnyView(Button("") { handleEscapeKey() }.keyboardShortcut(.escape, modifiers: []).opacity(0).frame(width: 0, height: 0)))
 
         return flxZList(alignment: .center, layers)
@@ -214,10 +216,15 @@ struct SettingsView: View {
 
     /// General strictly contains 3 items: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
     private var generalCard: AnyView { sectionCard([themeRow, languageRow, launchAtLoginRow]) }
+    #if !FLX_LEAN_RELEASE
     private var aiModelsCard: AnyView { FlxBrainSettingsUI.settingsSection(viewModel: viewModel, localeStore: localeStore, palette: palette) }
     private var feedbackCard: AnyView {
         AnyView(FeedbackFormView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, embeddedInSettings: true))
     }
+    #else
+    private var aiModelsCard: AnyView { V1OpenAccessSettingsView.view(viewModel: viewModel, localeStore: localeStore, palette: palette, onSaved: flashSavedBadge) }
+    private var feedbackCard: AnyView { generalCard }
+    #endif
 
     @inline(never)
     private func labeledRow(icon: String, titleKey: String, hintKey: String? = nil, trailing: AnyView) -> AnyView {

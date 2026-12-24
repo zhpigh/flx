@@ -21,19 +21,14 @@ pub(crate) fn parse_backup_command(args: &[String]) -> Result<Commands, CliParse
             "backup.export",
             rest,
             &[
-                FlagSpec::new("--out", "output_path", FlagKind::Str),
-                FlagSpec::new("--path", "output_path", FlagKind::Str),
+                FlagSpec::new("--out", "path", FlagKind::Str),
+                FlagSpec::new("--path", "path", FlagKind::Str),
                 FlagSpec::new("--passphrase", "passphrase", FlagKind::Str),
-                FlagSpec::new(
-                    "--include-secrets",
-                    "include_secrets",
-                    FlagKind::BoolOptTrue,
-                ),
             ],
             TableOpts {
-                pos_key: Some("output_path"),
+                pos_key: Some("path"),
                 req_pos: false,
-                req_keys: &[],
+                req_keys: &["path", "passphrase"],
                 default_actor: true,
             },
         ),
@@ -41,15 +36,13 @@ pub(crate) fn parse_backup_command(args: &[String]) -> Result<Commands, CliParse
             "backup.import",
             rest,
             &[
-                FlagSpec::new("--path", "input_path", FlagKind::Str),
+                FlagSpec::new("--path", "path", FlagKind::Str),
                 FlagSpec::new("--passphrase", "passphrase", FlagKind::Str),
-                FlagSpec::new("--replace", "replace", FlagKind::BoolOptTrue),
-                FlagSpec::new("--dry-run", "dry_run", FlagKind::BoolOptTrue),
             ],
             TableOpts {
-                pos_key: Some("input_path"),
+                pos_key: Some("path"),
                 req_pos: true,
-                req_keys: &[],
+                req_keys: &["passphrase"],
                 default_actor: true,
             },
         ),
@@ -63,7 +56,7 @@ pub(crate) fn parse_backup_command(args: &[String]) -> Result<Commands, CliParse
 pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliParseError> {
     let Some((sub, rest)) = args.split_first() else {
         return Err(CliParseError::err(
-            "error: missing subcommand for 'ruleset' (list|add|upsert|remove|refresh)",
+            "error: missing subcommand for 'ruleset' (list|add|upsert|remove|refresh|set-geosite)",
         ));
     };
     match sub.as_str() {
@@ -77,14 +70,11 @@ pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliPars
                 FlagSpec::new("--url", "url", FlagKind::Str),
                 FlagSpec::new("--format", "format", FlagKind::Str),
                 FlagSpec::new("--behavior", "behavior", FlagKind::Str),
-                FlagSpec::new("--outbound", "outbound", FlagKind::Str),
-                FlagSpec::new("--interval-secs", "interval_secs", FlagKind::U64),
-                FlagSpec::new("--enabled", "enabled", FlagKind::Bool),
             ],
             TableOpts {
                 pos_key: Some("name"),
                 req_pos: false,
-                req_keys: &["url"],
+                req_keys: &["name", "url"],
                 default_actor: true,
             },
         ),
@@ -102,9 +92,26 @@ pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliPars
         "refresh" => parse_rpc_table(
             "ruleset.refresh",
             rest,
-            &[FlagSpec::new("--id", "id", FlagKind::Str)],
+            &[
+                FlagSpec::new("--id", "id", FlagKind::Str),
+                FlagSpec::new("--timeout-secs", "timeout_secs", FlagKind::U64),
+            ],
             TableOpts {
                 pos_key: Some("id"),
+                req_pos: false,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
+        "set-geosite" => parse_rpc_table(
+            "ruleset.set_geosite",
+            rest,
+            &[
+                FlagSpec::new("--url", "url", FlagKind::Str),
+                FlagSpec::new("--auto-update", "auto_update", FlagKind::Str),
+            ],
+            TableOpts {
+                pos_key: Some("url"),
                 req_pos: false,
                 req_keys: &[],
                 default_actor: true,
@@ -134,7 +141,8 @@ pub(crate) fn parse_open_access_command(args: &[String]) -> Result<Commands, Cli
                 FlagSpec::new("--http-port", "http_port", FlagKind::U16),
                 FlagSpec::new("--allow-lan-circle", "http_lan_circles", FlagKind::StrList),
                 FlagSpec::new("--timeout-sec", "timeout_sec", FlagKind::U64),
-                FlagSpec::new("--global-perm", "global_perm", FlagKind::Str),
+                FlagSpec::new("--global-policy", "global_policy", FlagKind::Str),
+                FlagSpec::new("--global-perm", "global_policy", FlagKind::Str),
             ],
             TableOpts {
                 pos_key: None,
@@ -145,14 +153,14 @@ pub(crate) fn parse_open_access_command(args: &[String]) -> Result<Commands, Cli
         ),
         "acl" => {
             let mut pos: Vec<String> = rest.to_vec();
-            let tool = req_pos(&mut pos, "tool")?;
+            let capability = req_pos(&mut pos, "capability")?;
             let state = req_pos(&mut pos, "enabled")?;
             no_extra_pos(&pos)?;
             let enabled = parse_on_off(&state, "enabled")?;
             Ok(Commands::Rpc {
                 method: "open_access.acl_set",
                 params: flx_core::cjson!({
-                    "tool": tool,
+                    "capability": capability,
                     "enabled": enabled,
                     "actor_kind": "human",
                     "actor_id": "cli"
@@ -169,7 +177,7 @@ pub(crate) fn parse_open_access_command(args: &[String]) -> Result<Commands, Cli
 pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseError> {
     let Some((sub, rest)) = args.split_first() else {
         return Err(CliParseError::err(
-            "error: missing subcommand for 'sub' (list|add|refresh|remove)",
+            "error: missing subcommand for 'sub' (list|add|upsert|refresh|remove)",
         ));
     };
     match sub.as_str() {
@@ -179,7 +187,8 @@ pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseErr
             rest,
             &[
                 FlagSpec::new("--url", "url", FlagKind::Str),
-                FlagSpec::new("--name", "name", FlagKind::Str),
+                FlagSpec::new("--group", "group", FlagKind::Str),
+                FlagSpec::new("--name", "group", FlagKind::Str),
                 FlagSpec::new("--fetch-via", "fetch_via", FlagKind::Str),
                 FlagSpec::new("--user-agent", "user_agent", FlagKind::Str),
             ],
@@ -190,16 +199,35 @@ pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseErr
                 default_actor: true,
             },
         ),
+        "upsert" => parse_rpc_table(
+            "sub.upsert",
+            rest,
+            &[
+                FlagSpec::new("--group", "group", FlagKind::Str),
+                FlagSpec::new("--name", "group", FlagKind::Str),
+                FlagSpec::new("--url", "url", FlagKind::Str),
+                FlagSpec::new("--fetch-via", "fetch_via", FlagKind::Str),
+                FlagSpec::new("--user-agent", "user_agent", FlagKind::Str),
+                FlagSpec::new("--auto-refresh-secs", "auto_refresh_secs", FlagKind::U64),
+            ],
+            TableOpts {
+                pos_key: Some("group"),
+                req_pos: true,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
         "refresh" => parse_rpc_table(
             "sub.refresh",
             rest,
             &[
-                FlagSpec::new("--id", "id", FlagKind::Str),
+                FlagSpec::new("--group", "group", FlagKind::Str),
+                FlagSpec::new("--id", "group", FlagKind::Str),
                 FlagSpec::new("--fetch-via", "fetch_via", FlagKind::Str),
                 FlagSpec::new("--user-agent", "user_agent", FlagKind::Str),
             ],
             TableOpts {
-                pos_key: Some("id"),
+                pos_key: Some("group"),
                 req_pos: false,
                 req_keys: &[],
                 default_actor: true,

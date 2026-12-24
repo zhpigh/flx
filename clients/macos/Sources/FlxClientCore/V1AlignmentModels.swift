@@ -59,7 +59,7 @@ public enum OpenAccessPermLevel: String, CaseIterable, Equatable, Sendable {
     case denyAll = "deny_all"
     case readOnly = "read_only"
     case askApproval = "ask_approval"
-    case fullAuto = "full_auto"
+    case fullAuto = "full_access"
 }
 
 /// Remote rule-set item persisted via `ruleset.*` RPCs.
@@ -96,8 +96,15 @@ public struct RemoteRuleSetItem: Identifiable, FlxTestEquatable {
         self.name = rawName.isEmpty ? rawUrl : rawName
         self.url = rawUrl
         self.format = d.str("format").isEmpty ? "mrs" : d.str("format")
-        self.ruleCount = d.optInt("rule_count") ?? d.optInt("count") ?? 0
-        self.updatedLabel = d.str("updated_at").isEmpty ? "—" : d.str("updated_at")
+        self.ruleCount = d.optInt("entry_count") ?? d.optInt("rule_count") ?? d.optInt("count") ?? 0
+        let rawUpdated = d.str("updated_at")
+        if !rawUpdated.isEmpty {
+            self.updatedLabel = rawUpdated
+        } else if let ts = d.optInt("updated_at"), ts > 0 {
+            self.updatedLabel = "\(ts)"
+        } else {
+            self.updatedLabel = "—"
+        }
     }
 }
 
@@ -351,7 +358,7 @@ public final class V1ClientState: @unchecked Sendable {
     public var openAccessTab: OpenAccessTab = .connect
     public var stdioEnabled: Bool = true
     public var httpEnabled: Bool = false
-    public var httpPort: String = "19777"
+    public var httpPort: String = "7891"
     public var httpLanCircles: Set<String> = []
     public var mcpTimeoutSec: String = "30"
     public var cliInstalled: Bool = true
