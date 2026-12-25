@@ -81,6 +81,22 @@ pub enum Commands {
         action: Box<FeedbackCommands>,
     },
     Mcp(Box<McpArgs>),
+    ZeroVpsPeer(Box<ZeroVpsPeerArgs>),
+}
+
+#[derive(Debug, Clone)]
+pub struct ZeroVpsPeerArgs {
+    pub circle_secret: String,
+    pub node_id: String,
+    pub virtual_ip: String,
+    pub relay_url: Option<String>,
+    pub ping_target: Option<String>,
+    pub count: u16,
+    pub timeout_ms: u64,
+    pub wait_peer_ms: u64,
+    pub serve_secs: u64,
+    pub disable_stun: bool,
+    pub enable_ipv6: bool,
 }
 
 #[derive(Debug, Clone)]

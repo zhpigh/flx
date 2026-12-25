@@ -22,9 +22,9 @@ pub(crate) async fn handle_v1_mesh_rpc(
     p: &Value,
 ) -> ResponseEnvelope {
     match op {
-        0 => handle_mesh_device_update(rt, cat, loc, p).await,
-        1 => handle_mesh_relay_list(rt, cat, loc, p).await,
-        _ => handle_mesh_relay_set(rt, cat, loc, p).await,
+        0 => Box::pin(handle_mesh_device_update(rt, cat, loc, p)).await,
+        1 => Box::pin(handle_mesh_relay_list(rt, cat, loc, p)).await,
+        _ => Box::pin(handle_mesh_relay_set(rt, cat, loc, p)).await,
     }
 }
 

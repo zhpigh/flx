@@ -36,6 +36,7 @@ use crate::tunnel::TunnelManager;
 use crate::utun_selfheal::UtunSelfHealCoordinator;
 use crate::v1_state::V1State;
 use crate::wave18_state::Wave18State;
+use crate::zero_vps_mesh::ZeroVpsMeshManager;
 
 /// Result of toggling system proxy via `sysproxy.apply`.
 #[derive(Debug, Clone)]
@@ -65,6 +66,7 @@ pub struct DaemonRuntime {
     pub kill_switch: KillSwitch,
     pub scene: Arc<RwLock<SceneManager>>,
     pub mesh: Arc<RwLock<MeshEngine>>,
+    pub zero_vps_mesh: Arc<ZeroVpsMeshManager>,
     pub heal: Arc<RwLock<SelfHealEngine>>,
     pub sysproxy: Arc<Mutex<Option<SysProxyManager>>>,
     pub sysproxy_snapshot_path: Arc<Mutex<PathBuf>>,
@@ -133,6 +135,7 @@ impl DaemonRuntime {
             kill_switch,
             scene: Arc::new(RwLock::new(SceneManager::default())),
             mesh: Arc::new(RwLock::new(mesh)),
+            zero_vps_mesh: Arc::new(ZeroVpsMeshManager::new()),
             heal: Arc::new(RwLock::new(SelfHealEngine::default())),
             sysproxy: Arc::new(Mutex::new(None)),
             sysproxy_snapshot_path: Arc::new(Mutex::new(

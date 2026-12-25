@@ -12,7 +12,7 @@ use tokio::time::timeout;
 
 use crate::mcp::McpBackend;
 use crate::mcp_policy::{TOOL_CATALOG_META, canonical_tool_id};
-use crate::mcp_schema::MCP_SIMPLE_ROUTES;
+use crate::mcp_schema::lookup_mcp_simple_route;
 
 pub(crate) async fn execute_canonical_tool(
     backend: &McpBackend,
@@ -47,7 +47,7 @@ fn resolve_mcp_tool_rpc(
     loc: &str,
 ) -> Result<(&'static str, Value), Box<ResponseEnvelope>> {
     let canonical = canonical_tool_id(name);
-    if let Some(&(_, method, mode)) = MCP_SIMPLE_ROUTES.iter().find(|r| r.0 == canonical) {
+    if let Some((method, mode)) = lookup_mcp_simple_route(canonical) {
         let payload = match mode {
             0 => json!({}),
             1 => args.clone(),

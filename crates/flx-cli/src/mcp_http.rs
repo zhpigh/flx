@@ -52,7 +52,7 @@ pub async fn start_mcp_http_server(
     let config = Arc::new(config);
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
-    let task = tokio::spawn(async move {
+    let task = flx_core::spawn_boxed(async move {
         loop {
             tokio::select! {
                 _ = shutdown_rx.changed() => {
@@ -66,7 +66,7 @@ pub async fn start_mcp_http_server(
                     };
                     let cfg = Arc::clone(&config);
                     let ctx_clone = Arc::clone(&ctx);
-                    tokio::spawn(async move {
+                    flx_core::spawn_boxed(async move {
                         let _ = handle_http_connection(stream, peer_addr.ip(), &cfg, &ctx_clone).await;
                     });
                 }

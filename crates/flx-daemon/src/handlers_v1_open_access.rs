@@ -18,9 +18,9 @@ pub(crate) async fn handle_open_access_rpc(
     p: &Value,
 ) -> ResponseEnvelope {
     match op {
-        0 => handle_open_access_status(rt, cat, loc, p).await,
-        1 => handle_open_access_set(rt, cat, loc, p).await,
-        _ => handle_open_access_acl_set(rt, cat, loc, p).await,
+        0 => Box::pin(handle_open_access_status(rt, cat, loc, p)).await,
+        1 => Box::pin(handle_open_access_set(rt, cat, loc, p)).await,
+        _ => Box::pin(handle_open_access_acl_set(rt, cat, loc, p)).await,
     }
 }
 

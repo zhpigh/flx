@@ -332,35 +332,65 @@ impl Transport for OutboundTransport {
     }
 }
 
-fn load_os_pem_root_certs(store: &mut RootCertStore) {
+pub fn load_os_pem_root_certs(store: &mut RootCertStore) {
+    if let Ok(file) = std::env::var("SSL_CERT_FILE") {
+        load_pem_file_into(std::path::Path::new(&file), store);
+    }
+    if let Ok(dir) = std::env::var("SSL_CERT_DIR") {
+        load_pem_dir_into(std::path::Path::new(&dir), store);
+    }
     const CANDIDATE_PATHS: &[&str] = &[
         "/etc/ssl/cert.pem",
         "/etc/ssl/certs/ca-certificates.crt",
         "/etc/pki/tls/certs/ca-bundle.crt",
     ];
     for path in CANDIDATE_PATHS {
-        let Ok(raw) = std::fs::read_to_string(path) else {
-            continue;
-        };
-        let mut in_cert = false;
-        let mut b64 = String::new();
-        for line in raw.lines() {
-            let trimmed = line.trim();
-            if trimmed == "-----BEGIN CERTIFICATE-----" {
-                in_cert = true;
-                b64.clear();
-            } else if trimmed == "-----END CERTIFICATE-----" && in_cert {
-                in_cert = false;
-                if let Ok(der) = STANDARD.decode(&b64) {
-                    let _ = store.add(CertificateDer::from(der));
-                }
-                b64.clear();
-            } else if in_cert {
-                b64.push_str(trimmed);
+        if !store.is_empty() {
+            return;
+        }
+        load_pem_file_into(std::path::Path::new(path), store);
+    }
+    for dir in [
+        "/apex/com.android.conscrypt/cacerts",
+        "/system/etc/security/cacerts",
+    ] {
+        if !store.is_empty() {
+            return;
+        }
+        load_pem_dir_into(std::path::Path::new(dir), store);
+    }
+}
+
+fn load_pem_dir_into(dir: &std::path::Path, store: &mut RootCertStore) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                load_pem_file_into(&p, store);
             }
         }
-        if !store.is_empty() {
-            break;
+    }
+}
+
+fn load_pem_file_into(path: &std::path::Path, store: &mut RootCertStore) {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let mut in_cert = false;
+    let mut b64 = String::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed == "-----BEGIN CERTIFICATE-----" {
+            in_cert = true;
+            b64.clear();
+        } else if trimmed == "-----END CERTIFICATE-----" && in_cert {
+            in_cert = false;
+            if let Ok(der) = STANDARD.decode(&b64) {
+                let _ = store.add(CertificateDer::from(der));
+            }
+            b64.clear();
+        } else if in_cert {
+            b64.push_str(trimmed);
         }
     }
 }

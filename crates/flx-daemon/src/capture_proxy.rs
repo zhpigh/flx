@@ -1,13 +1,12 @@
 //! Real async loopback HTTP/1.1 & HTTPS-CONNECT capture proxy with fail-closed sensitive bypass
 //! and zero-mock rewrite/mock execution.
 
-use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
 use flx_core::{
-    BypassReason, CaptureEngine, CaptureRecordInput, HeaderPair, MAX_REPLAY_BODY_BYTES,
+    BypassReason, CaptureEngine, CaptureRecordInput, HeaderPair, MAX_REPLAY_BODY_BYTES, VecMap,
     WaterfallTimings, apply_header_mutations, measured_stage_ms,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
@@ -26,7 +25,7 @@ use crate::handlers_wave8::now_unix_ms;
 #[derive(Debug)]
 pub struct CaptureProxyHandle {
     pub listen_addr: SocketAddr,
-    upstream_overrides: Arc<RwLock<HashMap<String, SocketAddr>>>,
+    upstream_overrides: Arc<RwLock<VecMap<String, SocketAddr>>>,
     shutdown_tx: Option<watch::Sender<bool>>,
     join: JoinHandle<()>,
 }
@@ -45,8 +44,8 @@ impl CaptureProxyHandle {
         }
         let listener = TcpListener::bind(bind_addr).await?;
         let listen_addr = listener.local_addr()?;
-        let upstream_overrides: Arc<RwLock<HashMap<String, SocketAddr>>> =
-            Arc::new(RwLock::new(HashMap::new()));
+        let upstream_overrides: Arc<RwLock<VecMap<String, SocketAddr>>> =
+            Arc::new(RwLock::new(VecMap::new()));
         let overrides_bg = Arc::clone(&upstream_overrides);
         let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
@@ -101,7 +100,7 @@ impl CaptureProxyHandle {
 async fn handle_client(
     mut client: TcpStream,
     capture: Arc<RwLock<CaptureEngine>>,
-    overrides: Arc<RwLock<HashMap<String, SocketAddr>>>,
+    overrides: Arc<RwLock<VecMap<String, SocketAddr>>>,
 ) -> std::io::Result<()> {
     let started_ms = now_unix_ms();
     let started = Instant::now();
@@ -263,7 +262,7 @@ async fn handle_connect_tunnel(
     started_ms: u64,
     started: Instant,
     capture: Arc<RwLock<CaptureEngine>>,
-    overrides: Arc<RwLock<HashMap<String, SocketAddr>>>,
+    overrides: Arc<RwLock<VecMap<String, SocketAddr>>>,
 ) -> std::io::Result<()> {
     let (host, port) = split_connect_authority(target)?;
     let (capture_enabled, bypass_reason) = {
@@ -322,7 +321,7 @@ async fn handle_connect_tunnel(
 async fn resolve_upstream_addr(
     host: &str,
     port: u16,
-    overrides: &Arc<RwLock<HashMap<String, SocketAddr>>>,
+    overrides: &Arc<RwLock<VecMap<String, SocketAddr>>>,
 ) -> std::io::Result<(SocketAddr, Option<u64>)> {
     let key = host.trim().trim_end_matches('.').to_ascii_lowercase();
     if let Some(&addr) = overrides.read().await.get(&key) {

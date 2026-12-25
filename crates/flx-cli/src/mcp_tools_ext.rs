@@ -2,79 +2,78 @@
 //! combined with `mcp_schema.rs` (Groups 1–3: proxy, rules, diag = 33 tools) for all 62 V1 capabilities.
 
 /// Compact schema JSON array for Groups 4–7 (29 tools).
-pub(crate) const MCP_TOOLS_COMPACT_EXT: &str = concat!(
-    // Group 4: mesh (10)
-    r#"[~Nmesh_status"~DInspect virtual LAN mesh status, local virtual IP, and encrypted routes.",~I~O~L}}},~Nmesh_peers"~DList paired mesh devices, online status, and direct/relay paths.",~I~O~L}}},~Nmesh_pair_code"~DGenerate one-time pairing code/URI for adding a device to the mesh.",~I~O"relay":~S,"ttl_secs":{~i~m30,~M3600,~d300},~L}}},~Nmesh_path_probe"~DProbe UDP hole-punching and direct vs relay path quality for a mesh peer.",~I~R"peer_id"~P"peer_id":~S,~C,"direct_addr":~S,"relay_addr":~S,"probe_rounds":{~i~m1,~M10,~d3},~L}}},~Nmesh_expose"~DExpose local port on virtual LAN mesh under strict ACL protection.",~I~R"port"~P"port":{~i~m1,~M65535},"allowed_peers":~A,"label":~S,~E}}},~Ncircle_list"~DList virtual LAN circles, subnets, and shared exit devices.",~I~O~L}}},~Ncircle_exit_failover"~DSwitch or failover shared exit node for a virtual LAN circle.",~I~R"circle_id"~P~C,"requester_peer_id":~S,"action":{~s"status","resolve","register","revoke","set_health"]},"peer_id":~S,"mode":~S,"priority":~G,"healthy":~B,"rtt_ms":~G,~L}}},~Nintent_connect"~DRequest intent-based isolated proxy or encrypted path lease.",~I~R"target"~P"target":~S,"capability":~S,"preferred_region":~S,"max_latency_ms":~G,"ttl_secs":{~i~d120},"preferred_medium":{~s"ip_internet","quic_datagram","https_relay","local_near_field_mesh","delay_tolerant_dtn"]},"preferred_kex":{~s"x25519","hybrid_x25519_ml_kem_768"]},~E}}},~Nliquid_status"~DInspect Liquid Mesh multipath quality and cooperative exit status.",~I~O~L}}},~Nliquid_route"~DSolve QoS-aware Liquid Mesh optimal transport path.",~I~R"target"~P"target":~S,"qos_class":{~s"signaling","realtime_av","spatial_sensor","control_tunnel","database_long_lived","object_stream","bulk","Signaling","RealtimeAv","SpatialSensor","ControlTunnel","DatabaseLongLived","ObjectStream","Bulk"]},~L}}}"#,
-    // Group 5: sys (6)
-    r#",~Nscript_run"~DRun or dry-run a sandboxed orchestration script with rollback protection.",~I~R"code"~P"lang":{~s"js","py","sh"],~d"js"},"code":~S,"dry_run":{~b~dtrue},~E,~L}}},~Nsysproxy_set"~DEnable or disable OS system proxy takeover with 10s anti-lockout rollback.",~I~R"enabled"~P"enabled":~B,~E,~L}}},~Ntun_set"~DEnable or disable transparent virtual NIC (TUN) takeover with self-heal.",~I~R"enabled"~P"enabled":~B,~E,~L}}},~Nrollback"~DRoll back immediately to the previous safe routing snapshot.",~I~O"snapshot_id":~S,~E}}},~Naudit_list"~DQuery sanitized audit log entries (filterable by actor/risk/keyword).",~I~O"actor_kind":{~s"human","ai","system"]},"limit":{~i~m1,~M500,~d50},"keyword":~S,~L}}},~Naudit_undo"~DUndo a reversible configuration mutation by transaction ID.",~I~R"tx_id"~P"tx_id":~S,~E,~L}}}"#,
-    // Group 6: settings (8 — V2-ready brain hooks clearly marked)
-    r#",~Nhelp"~DList flx CLI subcommands, MCP capability catalog, and usage reference.",~I~O"topic":~S,~L}}},~Nconfig_schema"~DRead all configurable preference keys, types, ranges, and defaults.",~I~O"query":~S,"kind":~S,"limit":{~i~m1,~M256,~d100},~L}}},~Nconfig_get"~DRead all or a specific configuration value (secrets automatically redacted).",~I~O"key":~S,~L}}},~Nconfig_set"~DModify general/advanced preference (audited, undoable; AI cannot elevate permission ceiling).",~I~R"key","value"~P"key":~S,"value":{},"confirm":~B,~E,~L}}},~Nconfig_reset"~DReset application preferences to defaults while preserving subscriptions, nodes, and mesh peers.",~I~O"key":~S,"confirm":~B,~E,~L}}},~Npermissions_status"~DInspect real-time OS system permission grant status.",~I~O~L}}},~Nbrain_status"~D[v2-ready] Inspect AI brain primary model, slots, and status (never exposes plaintext keys).",~I~O~L}}},~Nbrain_set_primary"~D[v2-ready] Switch primary AI brain engine or per-scene model preference.",~I~R"engine_id"~P"engine_id":~S,"model":~S,"scene":~S,~E,~L}}}"#,
-    // Group 7: feedback (5)
-    r#",~Nfeedback_preview"~DBuild sanitized diagnostics feedback preview (strips secrets and traffic payloads).",~I~R"summary"~P"summary":~S,"kind":{~s"bug","feature","friction","crash"],~d"bug"},"repro_steps":~A,"error_code":~S,"latency_ms":~G,"include_env":{~b~dtrue},"contact_optional":~S,~L}}},~Nfeedback_submit"~DSubmit or export sanitized feedback bundle with explicit user consent.",~I~R"user_consented"~P"user_consented":~B,"channel":{~s"dry-run","local-bundle","mailto","github-url","anonymous-relay"],~d"dry-run"},"summary":~S,"kind":{~s"bug","feature","friction","crash"]},"from_pending_crash":{~b~dfalse},"bundle_dir":~S,"relay_url":~S,"repro_steps":~A,"error_code":~S,~L}}},~Nfeedback_crash_pending"~DCheck pending crash report notice.",~I~O~L}}},~Nfeedback_crash_dismiss"~DDismiss pending crash report notice.",~I~O~L}}},~Nfeedback_friction"~DRecord or query UX friction signals for continuous improvement.",~I~O"tool_or_cmd":~S,"summary":~S,"category":{~s"route_failure","timeout","retry_burst","unexpected_error","human_preempted","capability_gap","other"]},"error_code":~S,"latency_ms":~G,"retry_count":~G,"param_skeleton":~A,"list_only":{~b~dfalse},~L}}}]"#,
-);
+pub(crate) const MCP_TOOLS_COMPACT_EXT: &str = r##"[~Nmesh~7~ULAN mesh ~h, local ~UIP,~3encrypted routes~lmesh_peers"~DList paired mesh devices, online ~h,~3~j/relay paths~lmesh_pair_code"~DGenerate one-time pairing code/URI for adding a device to the mesh~9relay~2~nm30,~M3600,~d300},~0mesh_path_probe"~DProbe UDP hole-punching~3~j vs relay path quality for a mesh peer~ppeer_id~wpeer_~V~C,"~j_addr~2"relay_addr~2"probe_rounds~410,~d3},~0mesh_expose"~DExpose local port on ~ULAN mesh under strict ACL protec~6~pport~wport~465535},"allowed_peers":~A,"label~2~E}}},~Ncircle~f~ULAN circles, subnets,~3shared exit devices~lcircle_exit_failover"~DSwitch~ofailover shared exit node for a ~ULAN circle~pcircle_id"~P~C,"requester_peer_~V"ac~6~5~h","resolve","register","revoke","set_health~Xpeer_~V"mode~2"priority":~G,"healthy~r"rtt_ms":~G,~0intent_connect~xquest intent-based isolated ~W~oencrypted path lease~8"cap~H~2"preferred_region~2"max_~F_ms":~G,~nd120},"preferred_medium~5ip_internet","quic_datagram","https_relay","local_near_field_mesh","delay_tolerant_dtn~Xpreferred_kex~5x25519","hybrid_x25519_ml_kem_768"]},~E}}},~Nliquid~7Liquid Mesh multipath quality~3cooperative exit ~h~lliquid_route"~DSolve QoS-aware Liquid Mesh optimal transport path~8"qos_class~5signaling","realtime_av","spatial_sensor","control_tunnel","database_long_lived","object_stream","bulk","Signaling","RealtimeAv","SpatialSensor","ControlTunnel","DatabaseLongLived","ObjectStream","Bulk"]},~0script_run"~DRun~odry-run a sandboxed orchestra~6 script~z rollback protec~6~pcode~wlang~5js","py","sh"],~d"js"},"code~2"dry_run":{~b~dtrue},~csys~W_set"~DEnable~odisable OS system ~W takeover~z 10s anti-lockout rollback~p~Qw~Qr~ctun_set"~DEnable~odisable transparent ~UNIC (TUN) takeover~z self-heal~p~Qw~Qr~crollback"~DRoll back immediately to the previous safe~a snapshot~9snapshot_~V~E}}},~Naudit_list"~DQuery sanitized audit log entries (filterable by actor/risk/keyword)~9actor_kind~5human","ai","system~Xlimit~4500,~d50},"keyword~2~0audit_undo"~DUndo a reversible ~ygura~6 muta~6 by transac~6 ID~ptx_id~wtx_~V~chelp"~DList flx CLI subcommands, MCP cap~H catalog,~3usage reference~9topic~2~0~yg_schema~xad all ~ygurable~e keys, types, ranges,~3defaults~9query~2"kind~2"limit~4256,~d100},~0~yg_get~xad all~oa specific ~ygura~6 value (secrets automatically redacted)~9key~2~0~yg_set"~DModify general/advanced~e (audited, undoable; AI cannot elevate permission ceiling)~pkey","value~wkey~2"value":{},"~yrm~r~c~yg_reset~xset applica~6~es to defaults while preserving~us, nodes,~3mesh peers~9key~2"~yrm~r~cpermissions~7real-time OS system permission grant ~h~lbrain_~h"~D[v2-ready] Inspect AI brain primary model, slots,~3~h (never exposes plaintext keys)~lbrain_set_primary"~D[v2-ready] Switch primary AI brain engine~oper-scene model~e~pengine_id~wengine_~V"model~2"scene~2~c~t_preview"~DBuild sanitized diagnostics ~t preview (strips secrets~3traffic payloads)~psummary~wsummary~2"kind~5bug","feature","fric~6","crash"],~d"bug"},"repro_steps":~A,"error_code~2"~F_ms":~G,"include_env":{~b~dtrue},"contact_op~6al~2~0~t_submit"~DSubmit~oexport sanitized ~t bundle~z explicit user consent~puser_consented~wuser_consented~r"channel~5dry-run","local-bundle","mailto","github-url","anonymous-relay"],~d"dry-run"},"summary~2"kind~5bug","feature","fric~6","crash~Xfrom_pending_crash":{~b~dfalse},"bundle_dir~2"relay_url~2"repro_steps":~A,"error_code~2~0~t_crash_pending"~DCheck pending crash report notice~l~t_crash_dismiss"~DDismiss pending crash report notice~l~t_fric~6~xcord~oquery UX fric~6 signals for continuous improvement~9tool_or_cmd~2"summary~2"category~5route_failure","timeout","retry_burst","unexpected_error","human_preempted","cap~H_gap","other~Xerror_code~2"~F_ms":~G,"retry_count":~G,"param_skeleton":~A,"list_only":{~b~dfalse},~L}}}]"##;
 
-/// Pass-through MCP tool dispatch table for all direct-mapped canonical tools:
-/// `(canonical_tool_name, rpc_method, mode)` where:
-/// mode `0` = empty `{}`, `1` = raw `args`, `2` = `with_ai_actor(args)`.
-pub(crate) const MCP_SIMPLE_ROUTES: &[(&str, &str, u8)] = &[
-    // Group 1: proxy
-    ("flx_status", "status", 0),
-    ("flx_sub_list", "sub.list", 0),
-    ("flx_sub_add", "sub.fetch", 2),
-    ("flx_sub_refresh", "sub.refresh", 2),
-    ("flx_sub_remove", "sub.remove", 2),
-    ("flx_nodes_list", "nodes.list", 0),
-    ("flx_nodes_test", "nodes.test_latency", 1),
-    ("flx_heal", "heal.run", 2),
-    ("flx_route_evolve_status", "route.evolve_status", 1),
-    ("flx_route_evolve_reset", "route.evolve_reset", 2),
-    // Group 2: rules
-    ("flx_rules_list", "rules.list", 0),
-    ("flx_rules_test", "rules.test", 1),
-    ("flx_rules_draft", "rules.draft", 2),
-    ("flx_rules_set", "rules.set", 2),
-    ("flx_conn_quick_rule", "conn.quick_rule", 2),
-    ("flx_dns_geo_status", "rules.geosite_status", 1),
-    ("flx_dns_explain_split", "dns.explain_split", 1),
-    ("flx_dns_stats", "dns.cache_stats", 0),
-    // Group 3: diag
-    ("flx_diagnose", "diagnose", 1),
-    ("flx_conn_timeline", "conn.timeline", 1),
-    ("flx_conn_diagnose", "conn.diagnose", 1),
-    ("flx_l1_observability", "l1.observability", 0),
-    ("flx_capture_waterfall", "capture.waterfall", 1),
-    ("flx_capture_rewrite_list", "capture.rewrite_list", 0),
-    ("flx_capture_rewrite_set", "capture.rewrite_set", 2),
-    ("flx_capture_replay", "capture.replay", 2),
-    ("flx_capture_export_har", "capture.export_har", 1),
-    ("flx_isolated_proxy_create", "isolated_proxy.create", 2),
-    // Group 4: mesh
-    ("flx_mesh_status", "mesh.status", 0),
-    ("flx_mesh_peers", "mesh.peers", 0),
-    ("flx_mesh_pair_code", "pair.create", 1),
-    ("flx_mesh_path_probe", "mesh.path_probe", 1),
-    ("flx_mesh_expose", "mesh.expose", 2),
-    ("flx_circle_list", "circle.list", 0),
-    ("flx_circle_exit_failover", "circle.exit_failover", 2),
-    ("flx_intent_connect", "intent.connect", 2),
-    ("flx_liquid_status", "liquid.status", 0),
-    // Group 5: sys
-    ("flx_sysproxy_set", "sysproxy.apply", 2),
-    ("flx_tun_set", "tun.set", 2),
-    ("flx_rollback", "rollback", 2),
-    ("flx_audit_list", "audit.list", 1),
-    ("flx_audit_undo", "config.undo", 2),
-    // Group 6: settings
-    ("flx_config_schema", "config.schema", 1),
-    ("flx_config_get", "config.get", 1),
-    ("flx_config_set", "config.set", 2),
-    ("flx_config_reset", "config.reset", 2),
-    ("flx_permissions_status", "permissions.spec", 0),
-    ("flx_brain_status", "brain.shared.status", 0),
-    ("flx_brain_set_primary", "brain.route_model", 2),
-    // Group 7: feedback
-    ("flx_feedback_preview", "feedback.preview", 2),
-    ("flx_feedback_crash_pending", "feedback.crash_pending", 2),
-    ("flx_feedback_crash_dismiss", "feedback.crash_dismiss", 2),
-    ("flx_feedback_friction", "feedback.report_friction", 2),
-];
+/// Pass-through MCP tool dispatch table encoded as compact newline-separated triples
+/// (`canonical_tool_name\trpc_method\tmode`) to avoid 2.1 KiB of `__DATA_CONST` pointer relocations.
+const MCP_SIMPLE_ROUTES_STR: &str = "\
+flx_status\tstatus\t0\n\
+flx_sub_list\tsub.list\t0\n\
+flx_sub_add\tsub.fetch\t2\n\
+flx_sub_refresh\tsub.refresh\t2\n\
+flx_sub_remove\tsub.remove\t2\n\
+flx_nodes_list\tnodes.list\t0\n\
+flx_nodes_test\tnodes.test_latency\t1\n\
+flx_heal\theal.run\t2\n\
+flx_route_evolve_status\troute.evolve_status\t1\n\
+flx_route_evolve_reset\troute.evolve_reset\t2\n\
+flx_rules_list\trules.list\t0\n\
+flx_rules_test\trules.test\t1\n\
+flx_rules_draft\trules.draft\t2\n\
+flx_rules_set\trules.set\t2\n\
+flx_conn_quick_rule\tconn.quick_rule\t2\n\
+flx_dns_geo_status\trules.geosite_status\t1\n\
+flx_dns_explain_split\tdns.explain_split\t1\n\
+flx_dns_stats\tdns.cache_stats\t0\n\
+flx_diagnose\tdiagnose\t1\n\
+flx_conn_timeline\tconn.timeline\t1\n\
+flx_conn_diagnose\tconn.diagnose\t1\n\
+flx_l1_observability\tl1.observability\t0\n\
+flx_capture_waterfall\tcapture.waterfall\t1\n\
+flx_capture_rewrite_list\tcapture.rewrite_list\t0\n\
+flx_capture_rewrite_set\tcapture.rewrite_set\t2\n\
+flx_capture_replay\tcapture.replay\t2\n\
+flx_capture_export_har\tcapture.export_har\t1\n\
+flx_isolated_proxy_create\tisolated_proxy.create\t2\n\
+flx_mesh_status\tmesh.status\t0\n\
+flx_mesh_peers\tmesh.peers\t0\n\
+flx_mesh_pair_code\tpair.create\t1\n\
+flx_mesh_path_probe\tmesh.path_probe\t1\n\
+flx_mesh_expose\tmesh.expose\t2\n\
+flx_circle_list\tcircle.list\t0\n\
+flx_circle_exit_failover\tcircle.exit_failover\t2\n\
+flx_intent_connect\tintent.connect\t2\n\
+flx_liquid_status\tliquid.status\t0\n\
+flx_sysproxy_set\tsysproxy.apply\t2\n\
+flx_tun_set\ttun.set\t2\n\
+flx_rollback\trollback\t2\n\
+flx_audit_list\taudit.list\t1\n\
+flx_audit_undo\tconfig.undo\t2\n\
+flx_config_schema\tconfig.schema\t1\n\
+flx_config_get\tconfig.get\t1\n\
+flx_config_set\tconfig.set\t2\n\
+flx_config_reset\tconfig.reset\t2\n\
+flx_permissions_status\tpermissions.spec\t0\n\
+flx_brain_status\tbrain.shared.status\t0\n\
+flx_brain_set_primary\tbrain.route_model\t2\n\
+flx_feedback_preview\tfeedback.preview\t2\n\
+flx_feedback_crash_pending\tfeedback.crash_pending\t2\n\
+flx_feedback_crash_dismiss\tfeedback.crash_dismiss\t2\n\
+flx_feedback_friction\tfeedback.report_friction\t2";
+
+pub(crate) fn lookup_mcp_simple_route(canonical: &str) -> Option<(&'static str, u8)> {
+    for line in MCP_SIMPLE_ROUTES_STR.split('\n') {
+        let mut parts = line.split('\t');
+        if parts.next()? == canonical {
+            let method = parts.next()?;
+            let mode = parts
+                .next()?
+                .as_bytes()
+                .first()
+                .copied()?
+                .wrapping_sub(b'0');
+            return Some((method, mode));
+        }
+    }
+    None
+}

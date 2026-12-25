@@ -22,9 +22,9 @@ pub(crate) async fn handle_mesh_subnet_rpc(
     p: &Value,
 ) -> ResponseEnvelope {
     match op {
-        0 => handle_mesh_subnet_list(rt, cat, loc, p).await,
-        1 => handle_mesh_subnet_set(rt, cat, loc, p).await,
-        _ => handle_mesh_subnet_approve(rt, cat, loc, p).await,
+        0 => Box::pin(handle_mesh_subnet_list(rt, cat, loc, p)).await,
+        1 => Box::pin(handle_mesh_subnet_set(rt, cat, loc, p)).await,
+        _ => Box::pin(handle_mesh_subnet_approve(rt, cat, loc, p)).await,
     }
 }
 

@@ -7,47 +7,13 @@
 use serde_json::Value;
 
 use crate::args::{CliParseError, Commands};
-use crate::args_table::{
-    FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table, parse_table_value,
-};
+use crate::args_table::{TableOpts, parse_empty_rpc, parse_rpc_table, parse_table_value};
 
-const PATH_STATUS_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-];
+const PATH_STATUS_SPECS: &str = "--peer=peer_id:s,--peer-id:s,--circle=circle_id:s,--circle-id:s";
 
-const PATH_PROBE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--direct-addr", "direct_addr", FlagKind::Str),
-    FlagSpec::new("--direct", "direct_addr", FlagKind::Str),
-    FlagSpec::new("--relay-addr", "relay_addr", FlagKind::Str),
-    FlagSpec::new("--relay", "relay_addr", FlagKind::Str),
-    FlagSpec::new("--probe-rounds", "probe_rounds", FlagKind::U32),
-    FlagSpec::new("--rounds", "probe_rounds", FlagKind::U32),
-];
+const PATH_PROBE_SPECS: &str = "--peer=peer_id:s,--peer-id:s,--circle=circle_id:s,--circle-id:s,--direct-addr:s,--direct=direct_addr:s,--relay-addr:s,--relay=relay_addr:s,--probe-rounds:3,--rounds=probe_rounds:3";
 
-const CIRCLE_FO_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--requester", "requester_peer_id", FlagKind::Str),
-    FlagSpec::new("--requester-peer-id", "requester_peer_id", FlagKind::Str),
-    FlagSpec::new("--action", "action", FlagKind::Str),
-    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
-    FlagSpec::new("--mode", "mode", FlagKind::Str),
-    FlagSpec::new("--target-group-id", "target_group_id", FlagKind::Str),
-    FlagSpec::new("--group", "target_group_id", FlagKind::Str),
-    FlagSpec::new("--priority", "priority", FlagKind::U16),
-    FlagSpec::new("--healthy", "healthy", FlagKind::Bool),
-    FlagSpec::new("--rtt-ms", "rtt_ms", FlagKind::U32),
-    FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
-    FlagSpec::new("--actor-id", "actor_id", FlagKind::Str),
-];
+const CIRCLE_FO_SPECS: &str = "--circle=circle_id:s,--circle-id:s,--requester=requester_peer_id:s,--requester-peer-id:s,--action:s,--peer=peer_id:s,--peer-id:s,--mode:s,--target-group-id:s,--group=target_group_id:s,--priority:2,--healthy:b,--rtt-ms:3,--actor=actor_kind:s,--actor-id:s";
 
 #[inline(never)]
 pub(crate) fn parse_mesh_path_subcommand(

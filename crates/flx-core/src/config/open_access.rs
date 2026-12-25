@@ -121,7 +121,7 @@ impl OpenAccessConfig {
                 clean.push(trimmed.to_string());
             }
         }
-        clean.sort();
+        crate::compact_sort(&mut clean);
         self.http_lan_circles = clean;
         Ok(())
     }
@@ -146,7 +146,7 @@ impl OpenAccessConfig {
                 clean.push(trimmed.to_string());
             }
         }
-        clean.sort();
+        crate::compact_sort(&mut clean);
         self.disabled_capabilities = clean;
         Ok(())
     }
@@ -173,7 +173,7 @@ impl OpenAccessConfig {
                 ));
             }
             self.disabled_capabilities.push(trimmed.to_string());
-            self.disabled_capabilities.sort();
+            crate::compact_sort(&mut self.disabled_capabilities);
         }
         Ok(())
     }
@@ -216,7 +216,11 @@ struct PersistedOpenAccess<'a> {
 
 fn parse_open_access_bytes(raw: &[u8]) -> Result<OpenAccessConfig, ConfigError> {
     let val: Value = crate::parse_json_utf8(raw)?;
-    let obj = crate::JsonObj::from_value(&val, false)
+    parse_open_access_value(&val)
+}
+
+pub(crate) fn parse_open_access_value(val: &Value) -> Result<OpenAccessConfig, ConfigError> {
+    let obj = crate::JsonObj::from_value(val, false)
         .map_err(|e| ConfigError::ParseError(e.to_string()))?;
     let mut cfg = OpenAccessConfig::default();
     if let Ok(Some(v)) = obj.opt_bool("stdio_enabled") {

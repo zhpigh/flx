@@ -1,11 +1,10 @@
 //! V1 Mesh (`stealth`, `device-update`, `subnet`, `relay`, `pair-code`) and `mcp [serve]` CLI parsers.
 
-use crate::args::{CliParseError, Commands, McpArgs};
+use crate::args::{CliParseError, Commands, McpArgs, ZeroVpsPeerArgs};
 use crate::args_parse::{Cursor, no_extra_pos, req_pos, split_flag, unexpected_flag};
 use crate::args_parse_v1::parse_on_off;
 use crate::args_table::{
-    DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table,
-    parse_rpc_table_defaults,
+    DefaultVal, TableOpts, parse_empty_rpc, parse_rpc_table, parse_rpc_table_defaults,
 };
 
 #[inline(never)]
@@ -32,15 +31,7 @@ pub(crate) fn parse_mesh_v1_subcommand(
         "device-update" => parse_rpc_table_defaults(
             "mesh.device_update",
             rest,
-            &[
-                FlagSpec::new("--id", "id", FlagKind::Str),
-                FlagSpec::new("--name", "name", FlagKind::Str),
-                FlagSpec::new("--shields-up", "shields_up", FlagKind::Bool),
-                FlagSpec::new("--allow-exit-node", "allow_exit_node", FlagKind::Bool),
-                FlagSpec::new("--share-local-subnet", "share_local_subnet", FlagKind::Bool),
-                FlagSpec::new("--circle", "circles", FlagKind::StrList),
-                FlagSpec::new("--subnet", "subnet_cidrs", FlagKind::StrList),
-            ],
+            "--id:s,--name:s,--shields-up:b,--allow-exit-node:b,--share-local-subnet:b,--circle=circles:L,--subnet=subnet_cidrs:L",
             TableOpts {
                 pos_key: None,
                 req_pos: false,
@@ -54,13 +45,46 @@ pub(crate) fn parse_mesh_v1_subcommand(
         "pair-code" => parse_rpc_table_defaults(
             "pair.create",
             rest,
-            &[
-                FlagSpec::new("--relay", "relay", FlagKind::Str),
-                FlagSpec::new("--ttl-secs", "ttl_secs", FlagKind::U64),
-            ],
+            "--relay:s,--ttl-secs:u",
             TableOpts::EMPTY,
             &[("ttl_secs", DefaultVal::U64(300))],
         ),
+        "transport-status" => parse_empty_rpc("mesh.transport_status", rest),
+        "ping" => parse_rpc_table_defaults(
+            "mesh.ping",
+            rest,
+            "-c=count:u,--count:u,--timeout-ms:u,--interval-ms:u,--wait-peer-ms:u,--circle-secret:s,--node-id:s,--virtual-ip:s,--relay=relay_url:s,--failover-ms=failover_timeout_ms:u,--no-stun=disable_stun:T",
+            TableOpts {
+                pos_key: Some("target"),
+                req_pos: true,
+                req_keys: &[],
+                default_actor: false,
+            },
+            &[("count", DefaultVal::U64(4))],
+        ),
+        "zero-vps-start" => parse_rpc_table(
+            "mesh.zero_vps_start",
+            rest,
+            "--circle-secret:s,--node-id:s,--virtual-ip:s,--relay=relay_url:s,--failover-ms=failover_timeout_ms:u,--no-stun=disable_stun:T,--no-ipv6=enable_ipv6:F",
+            TableOpts {
+                pos_key: None,
+                req_pos: false,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
+        "zero-vps-stop" => parse_rpc_table(
+            "mesh.zero_vps_stop",
+            rest,
+            "",
+            TableOpts {
+                pos_key: None,
+                req_pos: false,
+                req_keys: &[],
+                default_actor: true,
+            },
+        ),
+        "zero-vps-peer" => parse_zero_vps_peer(rest),
         other => Err(CliParseError::err(format!(
             "error: unrecognized subcommand 'mesh {other}'"
         ))),
@@ -78,13 +102,7 @@ fn parse_mesh_subnet(args: &[String]) -> Result<Commands, CliParseError> {
         "set" => parse_rpc_table(
             "mesh.subnet_set",
             rest,
-            &[
-                FlagSpec::new("--cidr", "cidr", FlagKind::Str),
-                FlagSpec::new("--cidrs", "cidrs", FlagKind::StrList),
-                FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-                FlagSpec::new("--action", "action", FlagKind::Str),
-                FlagSpec::new("--share-local-subnet", "share_local_subnet", FlagKind::Bool),
-            ],
+            "--cidr:s,--cidrs:L,--peer=peer_id:s,--action:s,--share-local-subnet:b",
             TableOpts {
                 pos_key: Some("cidr"),
                 req_pos: false,
@@ -95,10 +113,7 @@ fn parse_mesh_subnet(args: &[String]) -> Result<Commands, CliParseError> {
         "approve" => parse_rpc_table(
             "mesh.subnet_approve",
             rest,
-            &[
-                FlagSpec::new("--cidr", "cidr", FlagKind::Str),
-                FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-            ],
+            "--cidr:s,--peer=peer_id:s",
             TableOpts {
                 pos_key: Some("cidr"),
                 req_pos: true,
@@ -123,12 +138,7 @@ fn parse_mesh_relay(args: &[String]) -> Result<Commands, CliParseError> {
         "set" => parse_rpc_table(
             "mesh.relay_set",
             rest,
-            &[
-                FlagSpec::new("--url", "url", FlagKind::Str),
-                FlagSpec::new("--addr", "url", FlagKind::Str),
-                FlagSpec::new("--region", "region", FlagKind::Str),
-                FlagSpec::new("--clear", "clear", FlagKind::BoolOptTrue),
-            ],
+            "--url:s,--addr=url:s,--region:s,--clear:B",
             TableOpts {
                 pos_key: Some("url"),
                 req_pos: false,
@@ -140,6 +150,35 @@ fn parse_mesh_relay(args: &[String]) -> Result<Commands, CliParseError> {
             "error: unrecognized subcommand 'mesh relay {other}'"
         ))),
     }
+}
+
+fn parse_zero_vps_peer(args: &[String]) -> Result<Commands, CliParseError> {
+    let val = crate::args_table::parse_table_value(
+        args,
+        "--circle-secret:s,--node-id:s,--virtual-ip:s,--relay=relay_url:s,--ping=ping_target:s,-c=count:2,--count:2,--timeout-ms:u,--wait-peer-ms:u,--serve-secs:u,--no-stun=disable_stun:T,--no-ipv6=enable_ipv6:F",
+        TableOpts {
+            pos_key: None,
+            req_pos: false,
+            req_keys: &["circle_secret"],
+            default_actor: false,
+        },
+    )?;
+    let s = |k: &str| val.get(k).and_then(serde_json::Value::as_str);
+    let u = |k: &str| val.get(k).and_then(serde_json::Value::as_u64);
+    let b = |k: &str| val.get(k).and_then(serde_json::Value::as_bool);
+    Ok(Commands::ZeroVpsPeer(Box::new(ZeroVpsPeerArgs {
+        circle_secret: s("circle_secret").unwrap_or_default().to_string(),
+        node_id: s("node_id").unwrap_or("flx-peer").to_string(),
+        virtual_ip: s("virtual_ip").unwrap_or("100.64.18.2").to_string(),
+        relay_url: s("relay_url").map(str::to_string),
+        ping_target: s("ping_target").map(str::to_string),
+        count: u("count").unwrap_or(4) as u16,
+        timeout_ms: u("timeout_ms").unwrap_or(4000),
+        wait_peer_ms: u("wait_peer_ms").unwrap_or(8000),
+        serve_secs: u("serve_secs").unwrap_or(0),
+        disable_stun: b("disable_stun").unwrap_or(false),
+        enable_ipv6: b("enable_ipv6").unwrap_or(true),
+    })))
 }
 
 #[inline(never)]

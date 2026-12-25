@@ -3,26 +3,14 @@
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_empty_rpc, parse_rpc_table};
 
-const FLUSH_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--domain", "domain", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-];
+const FLUSH_SPECS: &str = "--domain:s,--circle=circle_id:s,--circle-id:s";
 
-const EXPLAIN_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--domain", "domain", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--answer-ip", "answer_ips", FlagKind::StrList),
-];
+const EXPLAIN_SPECS: &str =
+    "--domain:s,--circle=circle_id:s,--circle-id:s,--answer-ip=answer_ips:L";
 
-const RESOLVE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--domain", "domain", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-];
+const RESOLVE_SPECS: &str = "--domain:s,--circle=circle_id:s,--circle-id:s";
 
 #[inline(never)]
 pub(crate) fn parse_dns_command(args: &[String]) -> Result<Commands, CliParseError> {

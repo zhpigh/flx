@@ -8,6 +8,8 @@ use std::time::Duration;
 use flx_capture::TunPacketPipeline;
 #[cfg(unix)]
 use flx_capture::{build_udp_reply_packet, parse_ipv4_icmp_echo, wrap_utun_pi_header};
+#[cfg(unix)]
+use flx_daemon::ZeroVpsMeshManager;
 use flx_daemon::{DaemonRuntime, sync_mesh_subnets_to_pipeline};
 #[cfg(unix)]
 use tokio::net::UdpSocket;
@@ -67,6 +69,35 @@ pub(crate) fn sync_runtime_mesh_to_pipeline(
         }
         pipeline.set_mesh_subnets(&merged);
     }
+}
+
+/// Forward an outbound IPv4 ICMP Echo Request over the active Zero-VPS Mesh Transport session
+/// (Direct UDP / IPv6 / STUN P2P / Serverless E2E Relay) and return a TUN-ready Echo Reply frame.
+#[cfg(unix)]
+pub(crate) async fn forward_mesh_icmp_over_zero_vps(
+    zero_vps: &ZeroVpsMeshManager,
+    raw_packet: &[u8],
+    utun_pi: Option<[u8; 4]>,
+    timeout: Duration,
+) -> Option<Vec<u8>> {
+    let req = parse_ipv4_icmp_echo(raw_packet).ok()?;
+    if !req.is_echo_request() || !req.checksums_valid() {
+        return None;
+    }
+    let reply_bytes = zero_vps
+        .forward_tun_icmp(raw_packet.to_vec(), timeout)
+        .await?;
+    let reply = parse_ipv4_icmp_echo(&reply_bytes).ok()?;
+    if !reply.is_echo_reply()
+        || !reply.checksums_valid()
+        || reply.identifier != req.identifier
+        || reply.sequence != req.sequence
+        || reply.src_ip != req.dst_ip
+        || reply.dst_ip != req.src_ip
+    {
+        return None;
+    }
+    Some(wrap_utun_pi_header(utun_pi, reply_bytes))
 }
 
 /// Forward an outbound IPv4 ICMP Echo Request over a platform-protected UDP socket to a

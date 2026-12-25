@@ -454,6 +454,7 @@ dependencies = [
  "flx-core",
  "flx-daemon",
  "flx-i18n",
+ "flx-mesh",
  "serde_json",
  "tokio",
 ]

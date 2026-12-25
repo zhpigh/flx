@@ -184,6 +184,13 @@ impl FlxEngine {
             if protect_rc != FLX_OK {
                 return FLX_ERR_TUN_FAILED;
             }
+            let protect_fn: flx_mesh::SocketProtectFn = std::sync::Arc::new(move |sock_fd: i32| {
+                // SAFETY: `cb` and `user_data` stay valid until `stop_tunnel_pump` clears this hook.
+                unsafe { cb(sock_fd, user_data as *mut std::ffi::c_void) == FLX_OK }
+            });
+            self.runtime.zero_vps_mesh.set_protect_fd(Some(protect_fn));
+        } else {
+            self.runtime.zero_vps_mesh.set_protect_fd(None);
         }
 
         let tokio_handle = self.tokio_rt.as_ref().map(|rt| rt.handle().clone());
@@ -233,6 +240,7 @@ impl FlxEngine {
         if let Some(p) = pump {
             p.stop();
         }
+        self.runtime.zero_vps_mesh.set_protect_fd(None);
         self.runtime.kill_switch.set_tunnel_healthy(false);
         FLX_OK
     }
@@ -257,9 +265,11 @@ impl FlxEngine {
         if let Some(p) = pump {
             p.stop();
         }
+        self.runtime.zero_vps_mesh.set_protect_fd(None);
         self.runtime.kill_switch.set_tunnel_healthy(false);
         if let Some(rt) = self.tokio_rt.take() {
             rt.block_on(async {
+                let _ = self.runtime.zero_vps_mesh.stop_session().await;
                 let _ = self.runtime.cp.shutdown_isolated_proxies().await;
                 self.runtime.shutdown_mixed().await;
                 self.runtime.transfer.shutdown().await;

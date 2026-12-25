@@ -86,13 +86,13 @@ fn parse_cond_arr(
 }
 
 #[inline(never)]
-fn parse_rules_file_bytes(raw: &[u8]) -> Result<PersistedRulesFile, ConfigError> {
-    let val: Value = crate::parse_json_utf8(raw)?;
+pub(crate) fn parse_rules_and_policies_from_obj(
+    o: &crate::JsonObj<'_>,
+    rules_key: &str,
+) -> Result<(Vec<UserRouteRule>, BTreeMap<String, NodePolicy>), ConfigError> {
     let me = |e: crate::GuardrailError| ConfigError::ParseError(e.to_string());
-    let o = crate::JsonObj::from_value(&val, false).map_err(me)?;
-    let version = o.req_u32("version").map_err(me)?;
     let mut rules = Vec::new();
-    match o.get("rules") {
+    match o.get(rules_key) {
         None | Some(Value::Null) => {}
         Some(Value::Array(arr)) => {
             for item in arr {
@@ -139,6 +139,16 @@ fn parse_rules_file_bytes(raw: &[u8]) -> Result<PersistedRulesFile, ConfigError>
         }
         Some(_) => return Err(ConfigError::ParseError("invalid node_policies map".into())),
     }
+    Ok((rules, node_policies))
+}
+
+#[inline(never)]
+fn parse_rules_file_bytes(raw: &[u8]) -> Result<PersistedRulesFile, ConfigError> {
+    let val: Value = crate::parse_json_utf8(raw)?;
+    let me = |e: crate::GuardrailError| ConfigError::ParseError(e.to_string());
+    let o = crate::JsonObj::from_value(&val, false).map_err(me)?;
+    let version = o.req_u32("version").map_err(me)?;
+    let (rules, node_policies) = parse_rules_and_policies_from_obj(&o, "rules")?;
     Ok(PersistedRulesFile {
         version,
         rules,

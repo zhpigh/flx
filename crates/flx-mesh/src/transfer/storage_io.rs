@@ -13,8 +13,8 @@ use std::path::Path;
 use flx_core::config::{
     is_permission_refusal, path_exists_nofollow, read_regular_file_nofollow_bounded,
 };
-use flx_core::{ConfigError, backup_path_for};
-use serde::{Deserialize, Serialize};
+use flx_core::{ConfigError, JsonObj, backup_path_for};
+use serde::Serialize;
 
 use crate::identity::encode_hex;
 use crate::transfer::bitmap::ChunkBitmap;
@@ -31,7 +31,7 @@ use crate::transfer::path_guard::UNIX_O_NOFOLLOW;
 pub const MAX_PART_META_BYTES: u64 = 512 * 1024;
 
 /// On-disk metadata state persisted beside `.flxpart` via RSI #09 atomic + `.bak` writes.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub(crate) struct PartMetaState {
     pub schema_version: String,
     pub transfer_id: String,
@@ -43,13 +43,30 @@ pub(crate) struct PartMetaState {
     pub carrier: String,
 }
 
+impl PartMetaState {
+    pub(crate) fn from_json_bytes(raw: &[u8]) -> Option<Self> {
+        let val: serde_json::Value = flx_core::parse_json_utf8(raw).ok()?;
+        let o = JsonObj::from_value(&val, false).ok()?;
+        Some(Self {
+            schema_version: o.req_str("schema_version").ok()?,
+            transfer_id: o.req_str("transfer_id").ok()?,
+            blake3_root: o.req_str("blake3_root").ok()?,
+            total_bytes: o.req_u64("total_bytes").ok()?,
+            chunk_size_bytes: o.req_u32("chunk_size_bytes").ok()?,
+            chunk_count: o.req_u32("chunk_count").ok()?,
+            chunk_bitmap: o.req_str("chunk_bitmap").ok()?,
+            carrier: o.req_str("carrier").ok()?,
+        })
+    }
+}
+
 /// Strict schema validator used by `write_atomic_restricted_file_checked` so corrupt or
 /// empty JSON (`{}` / `null`) NEVER overwrites a healthy `.meta.json.bak` (P1-2).
 pub(crate) fn is_valid_part_meta_bytes(raw: &[u8]) -> bool {
     if raw.is_empty() || raw.len() as u64 > MAX_PART_META_BYTES {
         return false;
     }
-    let Ok(st) = flx_core::parse_json_utf8::<PartMetaState>(raw) else {
+    let Some(st) = PartMetaState::from_json_bytes(raw) else {
         return false;
     };
     st.schema_version == SOVEREIGN_TRANSFER_SCHEMA_V1
@@ -131,7 +148,7 @@ fn load_part_meta_with_bak(meta_path: &Path) -> Result<Option<PartMetaState>, Tr
     }
     match read_regular_file_nofollow_bounded(meta_path, MAX_PART_META_BYTES) {
         Ok(raw) => {
-            if let Ok(st) = flx_core::parse_json_utf8::<PartMetaState>(&raw) {
+            if let Some(st) = PartMetaState::from_json_bytes(&raw) {
                 return Ok(Some(st));
             }
             load_backup_meta_fail_closed(&bak)
@@ -156,7 +173,7 @@ fn load_backup_meta_fail_closed(bak: &Path) -> Result<Option<PartMetaState>, Tra
         return Ok(None);
     }
     match read_regular_file_nofollow_bounded(bak, MAX_PART_META_BYTES) {
-        Ok(raw) => Ok(flx_core::parse_json_utf8::<PartMetaState>(&raw).ok()),
+        Ok(raw) => Ok(PartMetaState::from_json_bytes(&raw)),
         Err(bak_err) if is_permission_refusal(&bak_err) => {
             Err(TransferError::SymlinkRefused(bak_err.to_string()))
         }

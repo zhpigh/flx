@@ -335,33 +335,7 @@ struct PersistedRuleSets<'a> {
 
 fn parse_rulesets_bytes(raw: &[u8]) -> Result<RuleSetsStore, ConfigError> {
     let val: Value = crate::parse_json_utf8(raw)?;
-    let obj = crate::JsonObj::from_value(&val, false)
-        .map_err(|e| ConfigError::ParseError(e.to_string()))?;
-    let mut store = RuleSetsStore::default();
-    if let Ok(Some(v)) = obj.opt_str("geosite_version")
-        && !v.trim().is_empty()
-    {
-        store.geosite_version = v.trim().to_string();
-    }
-    if let Ok(Some(u)) = obj.opt_str("geosite_url") {
-        let _ = store.set_geosite(Some(&u), None);
-    }
-    if let Ok(Some(a)) = obj.opt_str("auto_update")
-        && let Ok(parsed) = RulesetAutoUpdate::parse(&a)
-    {
-        store.auto_update = parsed;
-    }
-    if let Some(arr) = obj.get("remote_sets").and_then(Value::as_array) {
-        store.remote_sets = arr
-            .iter()
-            .take(MAX_REMOTE_RULESETS)
-            .filter_map(|i| serde_json::from_value::<RemoteRuleSetEntry>(i.clone()).ok())
-            .filter(|e| {
-                crate::is_valid_identifier_slug(&e.id) && validate_http_url("url", &e.url).is_ok()
-            })
-            .collect();
-    }
-    Ok(store)
+    crate::config::backup_parse::parse_rulesets_value(&val)
 }
 
 fn is_valid_rulesets_bytes(raw: &[u8]) -> bool {

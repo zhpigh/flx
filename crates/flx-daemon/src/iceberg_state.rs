@@ -2,7 +2,6 @@
 //! atomic loopback `mixed_port` rebind, safe `tun_enabled` worker-drain degradation, and real
 //! async 15s Dead-Man's Switch auto-rollback watchdog for `flx-daemon`.
 
-use std::collections::HashMap;
 use std::net::{SocketAddr, TcpListener as StdTcpListener};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
@@ -13,12 +12,12 @@ use flx_capture::{
     CaptureMode as TunCaptureMode, KillSwitch, MixedInboundHandle, MixedRoutingState,
     probe_tun_capability,
 };
-use flx_core::build_region_member_groups;
 use flx_core::iceberg::{
     ApplySubscriber, ConfigSnapshot, DualIcebergEngine, IcebergConfigError, KEY_AUTO_UPDATE_GEO,
     KEY_DNS_FALLBACK, KEY_EXIT_OUTBOUND, KEY_KILL_SWITCH, KEY_MIXED_PORT, KEY_STRICT_HOLD,
     KEY_TUN_ENABLED, PendingDeadManSwitch, open_flx_config_engine, open_flx_config_engine_in,
 };
+use flx_core::{VecMap, build_region_member_groups};
 use serde::Serialize;
 use tokio::sync::oneshot;
 
@@ -58,7 +57,7 @@ pub struct IcebergRuntimeState {
     dns_fallback_enabled: Arc<AtomicBool>,
     auto_update_geo: Arc<AtomicBool>,
     deadman_override_ms: Arc<AtomicU64>,
-    deadman_cancels: Arc<Mutex<HashMap<String, oneshot::Sender<()>>>>,
+    deadman_cancels: Arc<Mutex<VecMap<String, oneshot::Sender<()>>>>,
 }
 
 impl std::fmt::Debug for IcebergRuntimeState {
@@ -91,7 +90,7 @@ impl IcebergRuntimeState {
             dns_fallback_enabled: Arc::new(AtomicBool::new(true)),
             auto_update_geo: Arc::new(AtomicBool::new(true)),
             deadman_override_ms: Arc::new(AtomicU64::new(0)),
-            deadman_cancels: Arc::new(Mutex::new(HashMap::new())),
+            deadman_cancels: Arc::new(Mutex::new(VecMap::new())),
         };
         state.attach_subscriber_and_seed();
         state

@@ -2,7 +2,7 @@
 //! for the Wave 59 `sovereign.sync.v1` encrypted sync payload pipe.
 
 use flx_core::{VecMap, VecSet};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
 use flx_core::GuardrailError;
 use flx_mesh::{CircleManager, OriSyncChannel, OriSyncKey, ReplayWindow};
@@ -61,7 +61,7 @@ pub(super) struct TopicBucket {
     pub(super) next_inbound_seq: u64,
     pub(super) next_outbox_wire_seq: u64,
     send_receipts_order: VecDeque<String>,
-    pub(super) send_receipts: HashMap<String, SyncSendReceipt>,
+    pub(super) send_receipts: VecMap<String, SyncSendReceipt>,
     pub(super) seen_inbound_ids: BoundedIdSet,
     pub(super) dropped_count: u64,
     pub(super) expired_count: u64,
@@ -76,7 +76,7 @@ impl Default for TopicBucket {
             next_inbound_seq: 0,
             next_outbox_wire_seq: 0,
             send_receipts_order: VecDeque::new(),
-            send_receipts: HashMap::new(),
+            send_receipts: VecMap::new(),
             seen_inbound_ids: BoundedIdSet::new(MAX_DEDUP_IDS_PER_TOPIC),
             dropped_count: 0,
             expired_count: 0,
@@ -121,7 +121,7 @@ pub(super) struct SyncPipeInner {
     pub(super) ori_channel: OriSyncChannel,
     pub(super) revoked_peers: VecSet<String>,
     pub(super) topics: VecMap<TopicKey, TopicBucket>,
-    pub(super) replay_windows: HashMap<ReplayKey, ReplayWindow>,
+    pub(super) replay_windows: VecMap<ReplayKey, ReplayWindow>,
     pub(super) global_dropped: u64,
     pub(super) global_expired: u64,
     pub(super) global_dedup: u64,
@@ -142,7 +142,7 @@ impl SyncPipeInner {
             ori_channel,
             revoked_peers: VecSet::new(),
             topics: VecMap::new(),
-            replay_windows: HashMap::new(),
+            replay_windows: VecMap::new(),
             global_dropped: 0,
             global_expired: 0,
             global_dedup: 0,

@@ -4,124 +4,15 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::feedback::schema::RedactionReport;
 
-const SECRET_TOKEN_PREFIXES: &[&str] = &[
-    "ghp_",
-    "gho_",
-    "ghu_",
-    "ghs_",
-    "github_pat_",
-    "sk-",
-    "xoxb-",
-    "xoxp-",
-    "AKIA",
-];
+const SECRET_TOKEN_PREFIXES: &str = "ghp_|gho_|ghu_|ghs_|github_pat_|sk-|xoxb-|xoxp-|AKIA";
 
-const COMMON_TLDS: &[&str] = &[
-    "com",
-    "net",
-    "org",
-    "io",
-    "co",
-    "edu",
-    "gov",
-    "mil",
-    "int",
-    "info",
-    "biz",
-    "name",
-    "pro",
-    "xyz",
-    "top",
-    "vip",
-    "icu",
-    "club",
-    "site",
-    "online",
-    "store",
-    "tech",
-    "app",
-    "dev",
-    "cloud",
-    "network",
-    "systems",
-    "services",
-    "link",
-    "click",
-    "one",
-    "me",
-    "tv",
-    "cc",
-    "gg",
-    "ai",
-    "ws",
-    "pw",
-    "to",
-    "in",
-    "cn",
-    "hk",
-    "tw",
-    "jp",
-    "kr",
-    "sg",
-    "us",
-    "uk",
-    "de",
-    "fr",
-    "nl",
-    "ca",
-    "au",
-    "ru",
-    "eu",
-    "ch",
-    "se",
-    "it",
-    "es",
-    "pl",
-    "br",
-    "tr",
-    "id",
-    "vn",
-    "th",
-    "my",
-    "ph",
-    "nz",
-    "ie",
-    "at",
-    "be",
-    "dk",
-    "fi",
-    "no",
-    "cz",
-    "pt",
-    "mx",
-    "ar",
-    "cl",
-    "za",
-    "il",
-    "ae",
-    "sa",
-    "example",
-    "local",
-    "localhost",
-    "internal",
-    "lan",
-    "home",
-    "corp",
-    "intranet",
-    "private",
-    "arpa",
-    "onion",
-    "test",
-    "invalid",
-    "mesh",
-];
+const COMMON_TLDS: &str = "com|net|org|io|co|edu|gov|mil|int|info|biz|name|pro|xyz|top|vip|icu|club|site|online|store|tech|app|dev|cloud|network|systems|services|link|click|one|me|tv|cc|gg|ai|ws|pw|to|in|cn|hk|tw|jp|kr|sg|us|uk|de|fr|nl|ca|au|ru|eu|ch|se|it|es|pl|br|tr|id|vn|th|my|ph|nz|ie|at|be|dk|fi|no|cz|pt|mx|ar|cl|za|il|ae|sa|example|local|localhost|internal|lan|home|corp|intranet|private|arpa|onion|test|invalid|mesh";
 
-const SAFE_FILE_EXTS: &[&str] = &[
-    "rs", "json", "jsonl", "toml", "yaml", "yml", "txt", "md", "log", "sock", "token", "bak",
-    "tmp", "lock", "py", "js", "ts", "swift", "cpp", "java", "css", "html", "xml", "csv", "ini",
-    "cfg", "conf", "exe", "dmg", "pkg", "deb", "rpm", "zip", "tar", "gz", "png", "jpg", "svg",
-    "pdf", "so", "dylib", "dll",
-];
+const SAFE_FILE_EXTS: &str = "rs|json|jsonl|toml|yaml|yml|txt|md|log|sock|token|bak|tmp|lock|py|js|ts|swift|cpp|java|css|html|xml|csv|ini|cfg|conf|exe|dmg|pkg|deb|rpm|zip|tar|gz|png|jpg|svg|pdf|so|dylib|dll";
+
+fn pipe_has(list: &str, needle: &str) -> bool {
+    list.split('|').any(|item| item == needle)
+}
 
 pub(crate) fn is_strict_redacted_placeholder(s: &str) -> bool {
     let Some(inner) = s
@@ -139,7 +30,7 @@ pub(crate) fn is_strict_redacted_placeholder(s: &str) -> bool {
 
 pub(crate) fn has_secret_token_prefix(tok: &str) -> bool {
     SECRET_TOKEN_PREFIXES
-        .iter()
+        .split('|')
         .any(|p| tok.starts_with(p) && tok.len() >= p.len() + 6)
 }
 
@@ -282,7 +173,7 @@ pub(crate) fn is_non_loopback_host_port(tok: &str) -> bool {
         return false;
     }
     let tld = host.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    if SAFE_FILE_EXTS.contains(&tld.as_str()) {
+    if pipe_has(SAFE_FILE_EXTS, &tld) {
         return false;
     }
     is_valid_hostname_labels(host)
@@ -298,10 +189,10 @@ pub(crate) fn is_bare_non_loopback_hostname(tok: &str) -> bool {
     }
     let labels: Vec<&str> = host.split('.').collect();
     let tld = labels.last().copied().unwrap_or("").to_ascii_lowercase();
-    if SAFE_FILE_EXTS.contains(&tld.as_str()) {
+    if pipe_has(SAFE_FILE_EXTS, &tld) {
         return false;
     }
-    if COMMON_TLDS.contains(&tld.as_str()) {
+    if pipe_has(COMMON_TLDS, &tld) {
         return true;
     }
     labels.len() >= 3

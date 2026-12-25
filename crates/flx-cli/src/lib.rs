@@ -22,6 +22,7 @@ mod args_table;
 mod cmd_feedback;
 mod cmd_sync;
 mod cmd_wave7;
+mod cmd_zero_vps;
 pub mod mcp;
 mod mcp_catalog;
 mod mcp_dispatch;
@@ -119,6 +120,9 @@ fn build_cli_future(cli: Cli) -> Pin<Box<dyn Future<Output = ExitCode>>> {
         Commands::Mcp(mcp_args) => Box::pin(async move {
             let tok = resolve_token(token.as_deref(), &token_file);
             run_mcp_cmd(&socket, tok, locale, *mcp_args).await
+        }),
+        Commands::ZeroVpsPeer(zargs) => Box::pin(async move {
+            cmd_zero_vps::run_zero_vps_peer_cmd(*zargs, json, locale.as_deref()).await
         }),
         other => Box::pin(async move {
             let tok = resolve_token(token.as_deref(), &token_file).unwrap_or_default();
@@ -236,7 +240,7 @@ async fn run_daemon_cmd(socket: &str, token_file: &str, d: crate::args::DaemonAr
         token_ttl: Duration::from_secs(24 * 3600),
         mixed_listen_addr,
     };
-    let handle = match start_daemon(config).await {
+    let handle = match Box::pin(start_daemon(config)).await {
         Ok(h) => h,
         Err(err) => {
             eprintln!("daemon startup failed: {err}");
@@ -249,20 +253,21 @@ async fn run_daemon_cmd(socket: &str, token_file: &str, d: crate::args::DaemonAr
             .set_sysproxy_snapshot_path(PathBuf::from(snap_path));
     }
     if sysproxy {
-        let Some(listen) = handle.mixed_listen_addr else {
+        if let Some(listen) = handle.mixed_listen_addr {
+            if let Err(err) = handle.runtime.enable_os_sysproxy(listen, None) {
+                eprintln!("failed to enable OS system proxy: {err}");
+                Box::pin(handle.shutdown()).await;
+                return ExitCode::from(2);
+            }
+        } else {
             eprintln!("--sysproxy requires --mixed-listen to be set");
-            handle.shutdown().await;
-            return ExitCode::from(2);
-        };
-        if let Err(err) = handle.runtime.enable_os_sysproxy(listen, None) {
-            eprintln!("failed to enable OS system proxy: {err}");
-            handle.shutdown().await;
+            Box::pin(handle.shutdown()).await;
             return ExitCode::from(2);
         }
     }
 
     wait_for_shutdown_signal().await;
-    handle.shutdown().await;
+    Box::pin(handle.shutdown()).await;
     ExitCode::SUCCESS
 }
 
@@ -338,7 +343,8 @@ fn build_client_rpc(cmd: Commands) -> (&'static str, Value) {
         | Commands::Daemon(_)
         | Commands::Mcp(_)
         | Commands::Relay(_)
-        | Commands::Pair { .. } => unreachable!(),
+        | Commands::Pair { .. }
+        | Commands::ZeroVpsPeer(_) => unreachable!(),
     }
 }
 

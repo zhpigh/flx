@@ -242,8 +242,7 @@ async fn handle_offer_handshake(
     sessions: &SessionTable,
     payload: &[u8],
 ) -> Result<(String, Option<String>, SessionArc, TransferResumePlan), TransferError> {
-    let wire: WireOfferPayload = flx_core::parse_json_utf8(payload)
-        .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
+    let wire = WireOfferPayload::from_json_bytes(payload)?;
     let owner_actor = wire
         .owner_actor
         .map(|s| s.trim().to_string())

@@ -51,8 +51,13 @@ fn parse_protocol_exact(s: &str) -> Option<OutboundProtocol> {
 #[inline(never)]
 pub(crate) fn parse_profile_from_bytes(raw: &[u8]) -> Result<Profile, ConfigError> {
     let val: Value = crate::parse_json_utf8(raw)?;
+    parse_profile_from_value(&val)
+}
+
+#[inline(never)]
+pub(crate) fn parse_profile_from_value(val: &Value) -> Result<Profile, ConfigError> {
     let me = |e: GuardrailError| ConfigError::ParseError(e.to_string());
-    let o = JsonObj::from_value(&val, false).map_err(me)?;
+    let o = JsonObj::from_value(val, false).map_err(me)?;
     let mode = match o.req_str("mode").map_err(me)?.as_str() {
         "rule" => RoutingMode::Rule,
         "global" => RoutingMode::Global,

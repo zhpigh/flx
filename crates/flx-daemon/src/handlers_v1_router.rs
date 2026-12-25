@@ -16,6 +16,7 @@ use crate::handlers_v1_mesh_subnet::handle_mesh_subnet_rpc;
 use crate::handlers_v1_nodes::handle_nodes_upsert;
 use crate::handlers_v1_open_access::handle_open_access_rpc;
 use crate::handlers_v1_rulesets::handle_ruleset_rpc;
+use crate::handlers_zero_vps_mesh::handle_zero_vps_rpc;
 use crate::runtime::DaemonRuntime;
 
 type BoxRpcFuture<'a> = Pin<Box<dyn Future<Output = ResponseEnvelope> + Send + 'a>>;
@@ -41,6 +42,10 @@ pub(crate) fn try_route_v1_rpc<'a>(
         "mesh.route_plan" => Some(Box::pin(handle_mesh_route_plan(rt, cat, loc, p))),
         "mesh.relay_list" => Some(Box::pin(handle_v1_mesh_rpc(1, rt, cat, loc, p))),
         "mesh.relay_set" => Some(Box::pin(handle_v1_mesh_rpc(2, rt, cat, loc, p))),
+        "mesh.transport_status" => Some(Box::pin(handle_zero_vps_rpc(0, rt, cat, loc, p))),
+        "mesh.zero_vps_start" => Some(Box::pin(handle_zero_vps_rpc(1, rt, cat, loc, p))),
+        "mesh.zero_vps_stop" => Some(Box::pin(handle_zero_vps_rpc(2, rt, cat, loc, p))),
+        "mesh.ping" => Some(Box::pin(handle_zero_vps_rpc(3, rt, cat, loc, p))),
         "backup.export" => Some(Box::pin(handle_backup_rpc(false, rt, cat, loc, p))),
         "backup.import" => Some(Box::pin(handle_backup_rpc(true, rt, cat, loc, p))),
         "open_access.status" => Some(Box::pin(handle_open_access_rpc(0, rt, cat, loc, p))),

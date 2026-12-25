@@ -287,7 +287,8 @@ pub fn open_flx_backup(raw: &[u8], passphrase: &str) -> Result<BackupBundle, Bac
         )
         .map_err(|_| BackupError::AuthenticationFailed)?;
 
-    let mut bundle: BackupBundle = crate::parse_json_utf8(plaintext)?;
+    let mut bundle: BackupBundle =
+        crate::config::backup_parse::parse_backup_bundle_bytes(plaintext)?;
     if bundle.schema_version != FLX_BACKUP_SCHEMA_VERSION {
         return Err(BackupError::InvalidFormat);
     }

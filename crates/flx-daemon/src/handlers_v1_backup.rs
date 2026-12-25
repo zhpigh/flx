@@ -25,9 +25,9 @@ pub(crate) async fn handle_backup_rpc(
     p: &Value,
 ) -> ResponseEnvelope {
     if is_import {
-        handle_backup_import(rt, cat, loc, p).await
+        Box::pin(handle_backup_import(rt, cat, loc, p)).await
     } else {
-        handle_backup_export(rt, cat, loc, p).await
+        Box::pin(handle_backup_export(rt, cat, loc, p)).await
     }
 }
 

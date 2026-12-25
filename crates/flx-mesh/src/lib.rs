@@ -63,6 +63,7 @@ pub mod stun_client;
 pub mod subnet_router;
 pub mod transfer;
 pub mod zero_config;
+pub mod zero_vps;
 
 pub use circle::{
     BridgeRule, CircleError, CircleExitCandidate, CircleExitFailover, CircleExitVerdict,
@@ -284,4 +285,19 @@ pub use transfer::{
 };
 pub use zero_config::{
     TierAttempt, TraversalTier, ZeroConfigConfig, ZeroConfigConnectResult, ZeroConfigConnector,
+};
+pub use zero_vps::{
+    DEFAULT_SERVERLESS_RELAY_URLS, DEFAULT_ZERO_VPS_STUN_SERVERS, LocalMqttTestBroker,
+    MAX_MQTT_PACKET_BYTES, MqttPacket, ObservedBrokerPublish, PunchProbePayload,
+    RelayInboundMessage, RendezvousAnnouncement, ServerlessRelayClient, SocketProtectFn,
+    ZERO_VPS_FRAME_VERSION, ZERO_VPS_KIND_L3_PACKET, ZERO_VPS_KIND_PUNCH_PING,
+    ZERO_VPS_KIND_PUNCH_PONG, ZERO_VPS_KIND_RENDEZVOUS, ZeroVpsCircleCrypto, ZeroVpsMeshSession,
+    ZeroVpsPeerStatus, ZeroVpsPingResult, ZeroVpsSessionConfig, ZeroVpsTransportStatus,
+    ZeroVpsTransportTier, bind_protected_udp, build_pinned_tls_config, build_public_tls_config,
+    compute_ws_accept, connect_protected_tcp, connect_serverless_relay_pool, decode_mqtt_body,
+    decode_ntfy_ws_message, discover_global_ipv6, discover_physical_ipv4, encode_connect,
+    encode_disconnect, encode_ntfy_http_post, encode_pingreq, encode_publish_qos0,
+    encode_remaining_len, encode_subscribe, is_global_unicast_ipv6, is_virtual_tun_ipv4,
+    load_os_root_certs, probe_public_stun_parallel, read_mqtt_packet, ws_client_handshake,
+    ws_read_frame, ws_write_frame,
 };

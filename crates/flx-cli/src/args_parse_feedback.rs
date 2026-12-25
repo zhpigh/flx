@@ -5,36 +5,15 @@ use serde_json::Value;
 
 use crate::args::{CliParseError, Commands, FeedbackCommands};
 use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_table_value};
+use crate::args_table::{TableOpts, parse_table_value};
 
-const PREVIEW_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--summary", "summary", FlagKind::Str),
-    FlagSpec::new("--kind", "kind", FlagKind::Str),
-    FlagSpec::new("--repro", "repro_steps", FlagKind::StrList),
-    FlagSpec::new("--error-code", "error_code", FlagKind::Str),
-    FlagSpec::new("--contact", "contact", FlagKind::Str),
-    FlagSpec::new("--offline", "offline", FlagKind::ConstBool(true)),
-];
+const PREVIEW_SPECS: &str =
+    "--summary:s,--kind:s,--repro=repro_steps:L,--error-code:s,--contact:s,--offline:T";
 
-const BUNDLE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--summary", "summary", FlagKind::Str),
-    FlagSpec::new("--kind", "kind", FlagKind::Str),
-    FlagSpec::new("--channel", "channel", FlagKind::Str),
-    FlagSpec::new("--out-dir", "out_dir", FlagKind::Str),
-    FlagSpec::new("--relay-url", "relay_url", FlagKind::Str),
-    FlagSpec::new("--consent", "consent", FlagKind::ConstBool(true)),
-    FlagSpec::new("--offline", "offline", FlagKind::ConstBool(true)),
-];
+const BUNDLE_SPECS: &str =
+    "--summary:s,--kind:s,--channel:s,--out-dir:s,--relay-url:s,--consent:T,--offline:T";
 
-const FRICTION_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--tool", "tool_or_cmd", FlagKind::Str),
-    FlagSpec::new("--summary", "summary", FlagKind::Str),
-    FlagSpec::new("--category", "category", FlagKind::Str),
-    FlagSpec::new("--error-code", "error_code", FlagKind::Str),
-    FlagSpec::new("--latency-ms", "latency_ms", FlagKind::U64),
-    FlagSpec::new("--retries", "retry_count", FlagKind::U32),
-    FlagSpec::new("--list", "list_only", FlagKind::ConstBool(true)),
-];
+const FRICTION_SPECS: &str = "--tool=tool_or_cmd:s,--summary:s,--category:s,--error-code:s,--latency-ms:u,--retries=retry_count:3,--list=list_only:T";
 
 #[inline(never)]
 fn split_flag_and_pos(args: &[String]) -> (Vec<String>, Vec<String>) {

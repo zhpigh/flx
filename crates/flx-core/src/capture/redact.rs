@@ -5,94 +5,20 @@ use crate::feedback::sanitizer_tokens::{has_secret_token_prefix, is_jwt_token};
 /// Canonical placeholder emitted for every redacted secret header, cookie, or query parameter.
 pub const CAPTURE_REDACTED: &str = "[REDACTED]";
 
-const SENSITIVE_HEADER_NAMES: &[&str] = &[
-    "authorization",
-    "proxy-authorization",
-    "cookie",
-    "set-cookie",
-    "x-api-key",
-    "api-key",
-    "apikey",
-    "token",
-    "x-token",
-    "x-auth-token",
-    "x-access-token",
-    "x-refresh-token",
-    "x-csrf-token",
-    "x-xsrf-token",
-    "x-session-token",
-    "x-secret-key",
-    "x-amz-security-token",
-    "x-goog-api-key",
-    "x-supabase-auth",
-    "www-authenticate",
-    "proxy-authenticate",
-];
-
-const SENSITIVE_HEADER_KEYWORDS: &[&str] = &[
-    "auth",
-    "cookie",
-    "token",
-    "secret",
-    "api-key",
-    "apikey",
-    "password",
-    "passwd",
-    "credential",
-    "private-key",
-    "session-id",
-];
-
-const SENSITIVE_QUERY_KEYS: &[&str] = &[
-    "token",
-    "access_token",
-    "refresh_token",
-    "id_token",
-    "oauth_token",
-    "api_key",
-    "apikey",
-    "key",
-    "secret",
-    "client_secret",
-    "password",
-    "passwd",
-    "pwd",
-    "auth",
-    "authorization",
-    "session",
-    "session_id",
-    "sid",
-    "cookie",
-    "jwt",
-    "bearer",
-    "signature",
-    "sig",
-    "code",
-    "x-amz-credential",
-    "x-amz-signature",
-    "x-amz-security-token",
-];
-
-const SENSITIVE_QUERY_KEYWORDS: &[&str] = &[
-    "token",
-    "secret",
-    "password",
-    "passwd",
-    "apikey",
-    "api_key",
-    "auth",
-    "cookie",
-    "credential",
-    "session",
-];
+const SENSITIVE_HEADER_NAMES: &str = "authorization|proxy-authorization|cookie|set-cookie|x-api-key|api-key|apikey|token|x-token|x-auth-token|x-access-token|x-refresh-token|x-csrf-token|x-xsrf-token|x-session-token|x-secret-key|x-amz-security-token|x-goog-api-key|x-supabase-auth|www-authenticate|proxy-authenticate";
+const SENSITIVE_HEADER_KEYWORDS: &str =
+    "auth|cookie|token|secret|api-key|apikey|password|passwd|credential|private-key|session-id";
+const SENSITIVE_QUERY_KEYS: &str = "token|access_token|refresh_token|id_token|oauth_token|api_key|apikey|key|secret|client_secret|password|passwd|pwd|auth|authorization|session|session_id|sid|cookie|jwt|bearer|signature|sig|code|x-amz-credential|x-amz-signature|x-amz-security-token";
+const SENSITIVE_QUERY_KEYWORDS: &str =
+    "token|secret|password|passwd|apikey|api_key|auth|cookie|credential|session";
 
 /// Returns `true` if the HTTP header name carries credentials, cookies, API keys, or session tokens.
 pub fn is_sensitive_header_name(name: &str) -> bool {
     let lower = name.trim().to_ascii_lowercase();
     !lower.is_empty()
-        && (SENSITIVE_HEADER_NAMES.contains(&lower.as_str())
+        && (SENSITIVE_HEADER_NAMES.split('|').any(|n| n == lower)
             || SENSITIVE_HEADER_KEYWORDS
-                .iter()
+                .split('|')
                 .any(|kw| lower.contains(kw)))
 }
 
@@ -100,8 +26,10 @@ pub fn is_sensitive_header_name(name: &str) -> bool {
 pub fn is_sensitive_query_key(key: &str) -> bool {
     let lower = key.trim().to_ascii_lowercase();
     !lower.is_empty()
-        && (SENSITIVE_QUERY_KEYS.contains(&lower.as_str())
-            || SENSITIVE_QUERY_KEYWORDS.iter().any(|kw| lower.contains(kw)))
+        && (SENSITIVE_QUERY_KEYS.split('|').any(|k| k == lower)
+            || SENSITIVE_QUERY_KEYWORDS
+                .split('|')
+                .any(|kw| lower.contains(kw)))
 }
 
 /// Returns `true` if a header/query value looks like a bearer credential, JWT, or API token.

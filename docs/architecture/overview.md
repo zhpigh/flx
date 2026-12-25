@@ -288,3 +288,13 @@ Every dependency edge is statically enforced in CI by `scripts/check-architectur
 - **macOS V1 UX Polish (`clients/macos/Sources/{FlxClientCore/V1Copy*.swift,FlxMacApp/FlxCursorModifier.swift}`)**:
   - Adds AppKit-backed `resetCursorRects()` + `hitTest(_:) -> nil` `.flxCursor(.pointingHand)` across all interactive controls (respecting `@Environment(\.isEnabled)`) and `.resizeLeftRight` on resizable split dividers without corrupting the `NSCursor` stack.
   - Packs all 439 V1 multi-language UI entries into zero-codegen static UTF-8 tables (`V1Copy`), enabling instant zero-Chinese-leakage locale switching across Home, Proxy Nodes/Rules, Mesh, Settings (6 tabs + `⌘K`), Feedback, and Menubar while keeping the all-in-one `flx.app` bundle under `6.000 MiB`.
+
+## 24. Zero-VPS 4-Tier Mesh Transport Ladder & Cross-Subnet ICMP Reachability
+
+- **Zero-VPS 4-Tier Transport Stack (`flx-mesh/src/zero_vps/*`)**:
+  - **Tier 1 (LAN Direct UDP)** → **Tier 2 (Global IPv6 `2000::/3` Direct UDP)** → **Tier 3 (RFC 5389 Public STUN + Simultaneous AEAD UDP Hole-Punching)** → **Tier 4 (Zero-VPS Serverless E2E-Encrypted Public Fallback Relay)**.
+  - Binds the mesh UDPv4 socket to the physical non-TUN egress IPv4 (`discover_physical_ipv4`, bypassing Clash Fake-IP `198.18.0.0/15` and CGNAT `100.64.0.0/10`) so public STUN discovers the real WAN NAT mapping.
+  - Replaces unreachable placeholder `tls://relay-*.flx.network:443` defaults with a zero-account, zero-VPS multi-provider serverless pool (`mqtts://broker.emqx.io:8883`, `wss://broker.emqx.io:8084/mqtt`, `https://ntfy.sh:443`, `mqtts://test.mosquitto.org:8883`, `mqtts://broker.hivemq.com:8883`) while preserving explicit user-configured custom `flx-relay` (`tls://...`) URLs.
+  - Enforces strict zero-metadata E2E privacy: BLAKE3-hashed opaque topics (`flx/v1/<hex24>/rv`, `<circle>/p/<hex16>`), QoS 0 `retain=false`, and ChaCha20-Poly1305 AEAD encryption on every rendezvous announcement and L3 IPv4/ICMP frame, with automatic `<= 1.5s` relay failover and background UDP hole-punch auto-upgrade.
+- **Control Plane, CLI, FFI & Android VPN Wiring (`flx-daemon`, `flx-cli`, `flx-ffi`, `FlxVpnService.java`)**:
+  - Exposes `mesh.transport_status`, `mesh.ping`, `mesh.zero_vps_start`, and `mesh.zero_vps_stop` JSON-RPC 2.0 endpoints and CLI subcommands (`flxctl mesh ping <peer> [-c N]`, `flxctl mesh transport-status`, `flxctl mesh zero-vps-peer`) plus `flx-ffi` TUN L3 ICMP forwarding with Android `VpnService.protect(fd)` socket loop protection.

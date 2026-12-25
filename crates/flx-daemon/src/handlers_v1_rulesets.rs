@@ -26,11 +26,11 @@ pub(crate) async fn handle_ruleset_rpc(
     p: &Value,
 ) -> ResponseEnvelope {
     match op {
-        0 => handle_ruleset_list(rt, cat, loc, p).await,
-        1 => handle_ruleset_upsert(rt, cat, loc, p).await,
-        2 => handle_ruleset_remove(rt, cat, loc, p).await,
-        3 => handle_ruleset_refresh(rt, cat, loc, p).await,
-        _ => handle_ruleset_set_geosite(rt, cat, loc, p).await,
+        0 => Box::pin(handle_ruleset_list(rt, cat, loc, p)).await,
+        1 => Box::pin(handle_ruleset_upsert(rt, cat, loc, p)).await,
+        2 => Box::pin(handle_ruleset_remove(rt, cat, loc, p)).await,
+        3 => Box::pin(handle_ruleset_refresh(rt, cat, loc, p)).await,
+        _ => Box::pin(handle_ruleset_set_geosite(rt, cat, loc, p)).await,
     }
 }
 

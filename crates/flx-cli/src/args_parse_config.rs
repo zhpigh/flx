@@ -18,42 +18,50 @@ const M_CONFIRM: u8 = 8;
 const M_UNDO: u8 = 9;
 const M_ROLLBACK: u8 = 10;
 
-const METHODS: &[(&str, &str)] = &[
-    ("schema", "config.schema"),
-    ("get", "config.get"),
-    ("preview", "config.preview"),
-    ("token", "config.issue_token"),
-    ("set", "config.set"),
-    ("reset", "config.reset"),
-    ("overrides", "config.overrides"),
-    ("audit", "config.audit"),
-    ("confirm", "config.confirm"),
-    ("undo", "config.undo"),
-    ("rollback", "config.rollback"),
-];
+const METHODS_STR: &str = "\
+schema:config.schema\n\
+get:config.get\n\
+preview:config.preview\n\
+token:config.issue_token\n\
+set:config.set\n\
+reset:config.reset\n\
+overrides:config.overrides\n\
+audit:config.audit\n\
+confirm:config.confirm\n\
+undo:config.undo\n\
+rollback:config.rollback";
 
-const STR_FLAGS: &[(u8, &str, &str)] = &[
-    (M_SCHEMA, "--query", "query"),
-    (M_SCHEMA, "--kind", "kind"),
-    (M_TOKEN, "--ops-hash", "ops_hash"),
-    (M_TOKEN, "--risk", "risk"),
-    (M_SET, "--reason", "reason"),
-    (M_RESET, "--reason", "reason"),
-    (M_SET, "--actor", "actor_kind"),
-    (M_RESET, "--actor", "actor_kind"),
-    (M_UNDO, "--actor", "actor_kind"),
-    (M_ROLLBACK, "--actor", "actor_kind"),
-    (M_SET, "--actor-id", "actor_id"),
-    (M_RESET, "--actor-id", "actor_id"),
-    (M_SET, "--confirm-token", "confirm_token"),
-    (M_RESET, "--confirm-token", "confirm_token"),
-    (M_UNDO, "--confirm-token", "confirm_token"),
-    (M_ROLLBACK, "--confirm-token", "confirm_token"),
-    (M_AUDIT, "--actor-kind", "actor_kind"),
-    (M_AUDIT, "--risk-min", "risk_min"),
-    (M_AUDIT, "--status", "status"),
-    (M_AUDIT, "--keyword", "keyword"),
-];
+const STR_FLAGS_STR: &str = "\
+0:--query:query\n\
+0:--kind:kind\n\
+3:--ops-hash:ops_hash\n\
+3:--risk:risk\n\
+4:--reason:reason\n\
+5:--reason:reason\n\
+4:--actor:actor_kind\n\
+5:--actor:actor_kind\n\
+9:--actor:actor_kind\n\
+10:--actor:actor_kind\n\
+4:--actor-id:actor_id\n\
+5:--actor-id:actor_id\n\
+4:--confirm-token:confirm_token\n\
+5:--confirm-token:confirm_token\n\
+9:--confirm-token:confirm_token\n\
+10:--confirm-token:confirm_token\n\
+7:--actor-kind:actor_kind\n\
+7:--risk-min:risk_min\n\
+7:--status:status\n\
+7:--keyword:keyword";
+
+fn lookup_str_flag(mid: u8, flag: &str) -> Option<&'static str> {
+    for line in STR_FLAGS_STR.split('\n') {
+        let mut p = line.split(':');
+        if p.next()?.parse::<u8>().ok()? == mid && p.next()? == flag {
+            return p.next();
+        }
+    }
+    None
+}
 
 #[inline(never)]
 fn parse_cli_scalar(raw: &str) -> Value {
@@ -82,14 +90,12 @@ pub(crate) fn parse_config_command(args: &[String]) -> Result<Commands, CliParse
             "error: missing subcommand for 'config' (schema|get|preview|token|set|reset|overrides|audit|confirm|undo|rollback)",
         ));
     };
-    let Some((mid, &(_, method))) = METHODS
-        .iter()
-        .enumerate()
-        .find(|&(_, &(name, _))| name == sub.as_str())
-    else {
+    let Some((mid, method)) = METHODS_STR.split('\n').enumerate().find_map(|(idx, line)| {
+        let (name, m) = line.split_once(':')?;
+        (name == sub.as_str()).then_some((idx as u8, m))
+    }) else {
         return Err(unexpected_flag(sub));
     };
-    let mid = mid as u8;
     let mut cur = Cursor::new(rest);
     let mut pos: Vec<String> = Vec::new();
     let mut pairs: Vec<(&'static str, Value)> = Vec::new();
@@ -103,7 +109,7 @@ pub(crate) fn parse_config_command(args: &[String]) -> Result<Commands, CliParse
             continue;
         }
         let (f, v) = split_flag(tok);
-        if let Some(&(_, _, key)) = STR_FLAGS.iter().find(|&&(m, fl, _)| m == mid && fl == f) {
+        if let Some(key) = lookup_str_flag(mid, f) {
             has_actor |= key == "actor_kind";
             has_actor_id |= key == "actor_id";
             has_ops_hash |= key == "ops_hash";

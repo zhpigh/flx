@@ -145,8 +145,10 @@ pub fn validate_relay_url(raw: &str) -> Result<(), PairingError> {
     let Some((scheme, rest)) = raw.split_once("://") else {
         return Err(PairingError::InvalidRelayUrl);
     };
-    if !matches!(scheme, "https" | "wss" | "tls" | "tcp" | "ws" | "http")
-        || rest.is_empty()
+    if !matches!(
+        scheme,
+        "https" | "wss" | "tls" | "tcp" | "ws" | "http" | "mqtts"
+    ) || rest.is_empty()
         || rest.contains('#')
     {
         return Err(PairingError::InvalidRelayUrl);
