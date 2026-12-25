@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+
+import FlxClientCore
+import SwiftUI
+
+/// Shared V1 `flx-design.html` pure-neutral zero-shadow UI primitives (`0.5pt` Retina hairlines):
+/// - `modeTintSwitch`, `primaryPlusButton`, `primaryPlusMenu`, `compactIconGroup`, `iconAction`
+/// - `moreMenuButton`, `unifiedBar`, `unifiedSegMenu`, `rulePill`, `proxyTopControlPill`
+@MainActor
+enum V1SharedUI {
+    /// Mode tint color for active proxy switch (Rule = green, Global = blue, Direct = dim neutral).
+    @inline(never)
+    static func proxyModeTint(_ mode: RoutingMode, palette p: FlxCraftPalette) -> Color {
+        switch mode {
+        case .rule: return p.statusGreen
+        case .global: return p.statusBlue
+        case .direct: return p.textTertiary
+        }
+    }
+
+    /// `28x28` solid monochrome primary `+` button (`plus-primary-btn`).
+    @inline(never)
+    static func primaryPlusButton(
+        help: String,
+        palette p: FlxCraftPalette,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            _flxPlainBtn(
+                flxIcon("plus", 13, .semibold, p.chipActiveText)
+                    .flxFrame(width: 28, height: 28)
+                    .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 7)
+                    .flxOpacity(disabled ? 0.35 : 1.0)
+                    .flxShapeRR(7),
+                action: action
+            )
+            .flxDisabled(disabled).flxHelp(help).flxA11yLabel(help)
+        }
+    }
+
+    /// `28x28` solid monochrome primary `+` menu button (opens universal Add Sub/Node picker).
+    @inline(never)
+    static func primaryPlusMenu(items: [FlxMenuItem], help: String, palette p: FlxCraftPalette) -> AnyView {
+        _flxHoverState { hovered in
+            flxMenu(
+                items,
+                label: flxIcon("plus", 13, .semibold, p.chipActiveText)
+                    .flxFrame(width: 28, height: 28)
+                    .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 7)
+                    .flxShapeRR(7),
+                fixed: true,
+                accessibilityLabel: help
+            ).flxHelp(help)
+        }
+    }
+
+    /// Compact `30pt` bordered icon button group (`sub-top-actions` / `rule-top-actions`).
+    @inline(never)
+    static func compactIconGroup(_ items: [AnyView], palette p: FlxCraftPalette) -> AnyView {
+        flxHL(0, items)
+            .flxFrame(height: 30)
+            .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+    }
+
+    /// Individual hover-aware icon cell inside a `compactIconGroup` or card row.
+    @inline(never)
+    static func iconAction(
+        _ symbol: String,
+        help: String,
+        palette p: FlxCraftPalette,
+        size: CGFloat = 12.5,
+        boxW: CGFloat = 32,
+        boxH: CGFloat = 28,
+        activeTint: Color? = nil,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            let fg: Color = activeTint ?? (hovered ? p.textPrimary : p.textSecondary)
+            let bg: Color
+            if let activeTint {
+                bg = activeTint.opacity(p.isDark ? 0.14 : 0.10)
+            } else {
+                bg = hovered ? p.rowHoverFill : .clear
+            }
+            return _flxPlainBtn(
+                flxIcon(symbol, size, .regular, fg)
+                    .flxFrame(width: boxW, height: boxH)
+                    .craftBg(bg, radius: 6)
+                    .flxOpacity(disabled ? 0.4 : 1.0)
+                    .flxShapeRR(6),
+                action: action
+            )
+            .flxDisabled(disabled).flxHelp(help).flxA11yLabel(help)
+        }
+    }
+
+    /// Individual hover-aware `⋯` menu trigger.
+    @inline(never)
+    static func moreMenuButton(
+        items: [FlxMenuItem],
+        palette p: FlxCraftPalette,
+        boxW: CGFloat = 30,
+        boxH: CGFloat = 28,
+        help: String = "更多操作"
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            flxMenu(
+                items,
+                label: flxIcon("ellipsis", 12.5, .medium, hovered ? p.textPrimary : p.textSecondary)
+                    .flxFrame(width: boxW, height: boxH)
+                    .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6)
+                    .flxShapeRR(6),
+                fixed: true,
+                accessibilityLabel: help
+            ).flxHelp(help)
+        }
+    }
+
+    /// Single connected `34pt` `unified-bar` (`[left | center | right]`) with `0.5pt` vertical dividers.
+    @inline(never)
+    static func unifiedBar(
+        left: AnyView,
+        center: AnyView,
+        right: AnyView?,
+        palette p: FlxCraftPalette,
+        height: CGFloat = 34
+    ) -> AnyView {
+        let barBg: Color = p.isDark ? Color(hex: 0x121212) : p.cardSurface
+        let vDiv = Rectangle().fill(p.borderStrong.opacity(0.85)).flxFrame(width: 0.5, height: max(12, height - 14))
+        var cells: [AnyView] = [left, vDiv, center.flxFillWLead()]
+        if let right { cells.append(vDiv); cells.append(right) }
+        return flxHL(0, cells)
+            .flxFrame(height: height)
+            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+    }
+
+    /// Segment menu button inside `unified-bar` (`label ▾`).
+    @inline(never)
+    static func unifiedSegMenu(
+        label: String,
+        items: [FlxMenuItem],
+        palette p: FlxCraftPalette,
+        height: CGFloat = 34
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            flxMenu(
+                items,
+                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)), p.ic("chevron.down", _fs(17, 2, 23)))
+                    .flxPadH(10).flxFrame(height: height)
+                    .craftBg(hovered ? p.rowHoverFill : .clear, radius: 7)
+                    .flxShapeRR(7),
+                fixed: true,
+                accessibilityLabel: label
+            )
+        }
+    }
+
+    /// Inline `.rule-pill` (`• 代理 · 出口` / `• 直连` / `• 拦截`) matching `flx-design.html`.
+    @inline(never)
+    static func rulePill(
+        action: String,
+        exitLabel: String?,
+        palette p: FlxCraftPalette,
+        disabled: Bool = false,
+        onTap: @escaping () -> Void
+    ) -> AnyView {
+        let dotColor: Color = action == "direct" ? p.statusGreen : (action == "block" ? p.statusRed : p.statusBlue)
+        let actionText: String = action == "direct" ? "直连" : (action == "block" ? "拦截" : "代理")
+        var parts: [AnyView] = [CraftStatusDot(color: dotColor, size: 5.5), p.t(actionText, _fs(23, 0, 22, 1))]
+        if let ex = exitLabel, !ex.isEmpty {
+            parts.append(p.t("·", _fs(22, 0, 23)).flxOpacity(0.5))
+            parts.append(p.t(ex, _fs(23, 0, 23, 1)))
+        }
+        return _flxHoverState { hovered in
+            _flxPlainBtn(
+                flxHL(5, parts).flxPadH(7).flxFrame(height: 22)
+                    .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6).flxShapeRR(6),
+                action: onTap
+            ).flxDisabled(disabled).flxHelp("点击修改连接方式与使用节点")
+        }
+    }
+
+    /// Top centered `renderProxyTopControl()` pill (`[switch | 规则 ▾ | 自动 · 香港 01 ▾]`) on Proxy page.
+    @inline(never)
+    static func proxyTopControlPill(
+        viewModel: AppViewModel,
+        palette p: FlxCraftPalette,
+        localeStore: GlobalLocaleStore
+    ) -> AnyView {
+        let hasNodes = !viewModel.routableUserNodes.isEmpty
+        let barBg: Color = p.isDark ? Color(hex: 0x121212) : p.cardSurface
+        let vDiv = Rectangle().fill(p.borderStrong.opacity(0.85)).flxFrame(width: 0.5, height: 16)
+        guard hasNodes else {
+            return flxH3(0,
+                CraftToggleSwitch(isOn: false, activeColor: p.accent, palette: p, compact: true, disabled: true, modeTint: p.statusGreen) { _ in }.flxPadH(9),
+                vDiv,
+                p.t("未配置节点", _fs(23, 0, 22, 1)).flxPadH(10)
+            )
+            .flxFrame(height: 30)
+            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+            .flxOpacity(0.72)
+        }
+        let isOn = viewModel.isProtectedActive
+        let curMode = viewModel.status?.mode ?? .rule
+        let tint = proxyModeTint(curMode, palette: p)
+        let modeText: String = isOn ? localeStore.ui("home.mode.\(curMode.rawValue)") : "已关闭"
+        let modeItems: [FlxMenuItem] = RoutingMode.allCases.map { m in
+            .item(localeStore.ui("home.mode.\(m.rawValue)"), icon: (isOn && m == curMode) ? "checkmark" : nil) {
+                flxTask { await viewModel.setMode(m) }
+            }
+        }
+        let exitLabel = viewModel.homeExitDisplayName()
+        var exitItems: [FlxMenuItem] = [
+            .item("自动最优", icon: (viewModel.status?.selectedOutbound ?? "auto:fastest").hasPrefix("auto:") ? "checkmark" : nil) {
+                flxTask { await viewModel.selectNode("auto:fastest") }
+            }
+        ]
+        if !viewModel.routableUserNodes.isEmpty {
+            exitItems.append(.divider)
+            for node in viewModel.routableUserNodes.prefix(10) {
+                exitItems.append(.item(viewModel.humanizedNodeLabel(node), icon: viewModel.status?.selectedOutbound == node.name ? "checkmark" : nil) {
+                    flxTask { await viewModel.selectNode(node.name) }
+                })
+            }
+        }
+        let sw = CraftToggleSwitch(
+            isOn: viewModel.isSysProxyEnabled,
+            activeColor: p.accent,
+            palette: p,
+            compact: true,
+            disabled: viewModel.isTogglingSysProxy,
+            modeTint: tint,
+            accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
+        ) { viewModel.requestHeroMasterSwitchFromUI($0) }.flxPadH(9)
+        let modeBtn = unifiedSegMenu(label: modeText, items: modeItems, palette: p, height: 30).flxOpacity(isOn ? 1.0 : 0.68)
+        let exitBtn = unifiedSegMenu(label: exitLabel, items: exitItems, palette: p, height: 30).flxOpacity(curMode == .direct ? 0.5 : 1.0)
+        return flxH5(0, sw, vDiv, modeBtn, vDiv, exitBtn)
+            .flxFrame(height: 30)
+            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+    }
+}

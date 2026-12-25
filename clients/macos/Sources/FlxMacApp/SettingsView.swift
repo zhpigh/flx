@@ -127,7 +127,14 @@ struct SettingsView: View {
     /// Clean V1/V2 settings section dispatch.
     private func activeSectionContent(_ p: FlxCraftPalette) -> AnyView {
         switch activeSection {
-        case .general: return generalCard
+        case .general:
+            if viewModel.releaseScope == .v1 {
+                return V1AdvancedAndAboutViews.generalSection(
+                    viewModel: viewModel, themeController: themeController,
+                    palette: p, languagePicker: languagePickerControl, onSaved: flashSavedBadge
+                )
+            }
+            return generalCard
         case .openAccess:
             return V1OpenAccessSettingsView.view(viewModel: viewModel, localeStore: localeStore, palette: p, onSaved: flashSavedBadge)
         case .proxyRouting:
@@ -214,7 +221,7 @@ struct SettingsView: View {
         return flxV2(8, flxUi(localeStore, titleKey, 11.5, .medium, p.textSecondary).flxPad(.leading, 4), card)
     }
 
-    /// General strictly contains 3 items: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
+    /// General strictly contains 3 items in V2: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
     private var generalCard: AnyView { sectionCard([themeRow, languageRow, launchAtLoginRow]) }
     #if !FLX_LEAN_RELEASE
     private var aiModelsCard: AnyView { FlxBrainSettingsUI.settingsSection(viewModel: viewModel, localeStore: localeStore, palette: palette) }
@@ -245,13 +252,13 @@ struct SettingsView: View {
         ).flxPadH(16).flxFrame(height: 52)
     }
 
-    private var languageRow: AnyView {
+    private var languagePickerControl: AnyView {
         let p = palette
         let options = localeStore.canonicalSelectorOptions
         let selectedCode = localeStore.canonicalLanguageCode
         let selectedLabel = localeStore.selectedLanguageDisplayLabel
         let a11yTitle = localeStore.ui(_Uk.prefs_language)
-        let picker = flxHList(spacing: 8, [
+        return flxHList(spacing: 8, [
             flxText(selectedLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
         ]).flxPadH(12).flxFrame(height: 28)
@@ -268,7 +275,10 @@ struct SettingsView: View {
         }
         .flxShapeRR(8)
         .flxHover { isLanguageMenuHovered = $0 }
-        return labeledRow(icon: "globe", titleKey: "prefs.language", trailing: picker).flxPadH(16).flxFrame(height: 52)
+    }
+
+    private var languageRow: AnyView {
+        labeledRow(icon: "globe", titleKey: "prefs.language", trailing: languagePickerControl).flxPadH(16).flxFrame(height: 52)
     }
 
     private var launchAtLoginRow: AnyView {

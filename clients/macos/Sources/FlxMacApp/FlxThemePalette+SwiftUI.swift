@@ -26,6 +26,7 @@ final class FlxCraftPalette {
     let stageNSColor: NSColor
     let borderStrong: Color
     let trackBorder: Color
+    let statusBlue: Color
     private let c: [Color]
 
     private init(
@@ -38,13 +39,14 @@ final class FlxCraftPalette {
         badgeFill: Color, badgeBorder: Color, trackFill: Color, trackBorder: Color, thumbFill: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, neutralMeta: Color,
         accent: Color, accentHover: Color, textOnAccent: Color,
-        statusGreen: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
+        statusGreen: Color, statusBlue: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
         chartStroke: Color, popoverSurface: Color
     ) {
         self.isDark = isDark
         self.stageNSColor = stageNSColor
         self.borderStrong = borderStrong
         self.trackBorder = trackBorder
+        self.statusBlue = statusBlue
         self.c = [
             rail, listColumn, stage, cardSurface, cardSecondary, cardBorder, hairline,
             rowSelectedFill, rowHoverFill, inputFill, chipInactiveFill, chipActiveFill, chipActiveText,
@@ -159,7 +161,7 @@ final class FlxCraftPalette {
         accent: Color(hex: 0xF5F5F5),
         accentHover: Color(hex: 0xFFFFFF),
         textOnAccent: Color(hex: 0x0B0B0B),
-        statusGreen: Color(hex: 0x3DD68C), statusAmber: Color(hex: 0xF5B82E), statusRed: Color(hex: 0xF56565),
+        statusGreen: Color(hex: 0x3DD68C), statusBlue: Color(hex: 0x52A9FF), statusAmber: Color(hex: 0xF5B82E), statusRed: Color(hex: 0xF56565),
         timeoutText: Color(hex: 0xA88484),
         chartStroke: Color(hex: 0x8C8C8C),
         popoverSurface: Color(hex: 0x171717)
@@ -197,7 +199,7 @@ final class FlxCraftPalette {
         accent: Color(hex: 0x111111),
         accentHover: Color(hex: 0x2A2A2A),
         textOnAccent: Color(hex: 0xFFFFFF),
-        statusGreen: Color(hex: 0x157A4B), statusAmber: Color(hex: 0xA85400), statusRed: Color(hex: 0xC92A2A),
+        statusGreen: Color(hex: 0x157A4B), statusBlue: Color(hex: 0x0066D6), statusAmber: Color(hex: 0xA85400), statusRed: Color(hex: 0xC92A2A),
         timeoutText: Color(hex: 0x8F6D6D),
         chartStroke: Color(hex: 0x474747),
         popoverSurface: Color(hex: 0xECECEC)

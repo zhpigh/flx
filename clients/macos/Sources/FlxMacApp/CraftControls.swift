@@ -14,6 +14,7 @@ func CraftToggleSwitch(
     palette: FlxCraftPalette,
     compact: Bool = false,
     disabled: Bool = false,
+    modeTint: Color? = nil,
     accessibilityLabel: String = "",
     onToggle: @escaping (Bool) -> Void
 ) -> AnyView {
@@ -26,24 +27,27 @@ func CraftToggleSwitch(
     let knobColor: Color = isOn
         ? palette.textOnAccent
         : (palette.isDark ? Color(hex: 0xB2B2B2) : Color.white)
+    let resolvedTrack: Color = (isOn && modeTint != nil) ? (modeTint ?? trackFill) : trackFill
+    let resolvedKnob: Color = (isOn && modeTint != nil) ? Color.white : knobColor
     let trackStroke: Color = isOn ? .clear : palette.trackBorder
-    return _flxPlainBtn(
-        flxZList(alignment: isOn ? .trailing : .leading, [
-            Capsule()
-                .fill(trackFill)
-                .overlay { Capsule().strokeBorder(trackStroke, lineWidth: 0.5) }
-                .flxFrame(width: trackW, height: trackH),
-            Circle()
-                .fill(knobColor)
-                .flxFrame(width: knob, height: knob)
-                .flxPad(inset)
-        ])
-        .animation(.easeInOut(duration: 0.15), value: isOn)
-        .flxOpacity(disabled ? 0.45 : 1.0)
-        .contentShape(Capsule()).flxAny()
-    ) { onToggle(!isOn) }
-    .flxDisabled(disabled)
-    .flxA11yToggle(accessibilityLabel, isOn: isOn)
+    let visual = flxZList(alignment: isOn ? .trailing : .leading, [
+        Capsule()
+            .fill(resolvedTrack)
+            .overlay { Capsule().strokeBorder(trackStroke, lineWidth: 0.5) }
+            .flxFrame(width: trackW, height: trackH),
+        Circle()
+            .fill(resolvedKnob)
+            .flxFrame(width: knob, height: knob)
+            .flxPad(inset)
+    ])
+    .animation(.easeInOut(duration: 0.15), value: isOn)
+    .flxOpacity(disabled ? 0.45 : 1.0)
+    .contentShape(Capsule()).flxAny()
+    if disabled {
+        return visual.flxA11yToggle(accessibilityLabel, isOn: isOn)
+    }
+    return _flxPlainBtn(visual) { onToggle(!isOn) }
+        .flxA11yToggle(accessibilityLabel, isOn: isOn)
 }
 
 /// Non-generic V1 segmented control (ZERO shadows, 0.5pt Retina hairlines):

@@ -368,6 +368,12 @@ public final class V1ClientState: @unchecked Sendable {
     public var resourcePermOverrides: [String: String] = [:]
 
     public var allowLanProxyShare: Bool = false
+    public var autoCheckUpdates: Bool = true
+    public var rulesTestMode: Bool = false
+    public var fallbackRuleAction: String = "proxy"
+    public var collapsedSubGroups: Set<String> = []
+    public var expandedRuleIds: Set<String> = []
+    public var lanDisabledIds: Set<String> = []
     public var dnsMode: String = "auto"
     public var customRelayServer: String = ""
     public var isBackupBusy: Bool = false

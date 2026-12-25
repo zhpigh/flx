@@ -37,6 +37,7 @@ func HomeHeroControlCard(
         palette: p,
         compact: false,
         disabled: viewModel.isTogglingSysProxy,
+        modeTint: V1SharedUI.proxyModeTint(currentMode, palette: p),
         accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
     ) { viewModel.requestHeroMasterSwitchFromUI($0) }
     .flxHelp(isConnected ? "关闭代理" : "开启代理")
@@ -110,7 +111,7 @@ func HomeHeroControlCard(
     let scopeTitle: String = isSingleNode ? "单个指定节点" : (viewModel.v1State.exitScopeKey == "all" ? "全部节点" : viewModel.v1State.exitScopeKey)
     let scopeSub: String = isSingleNode ? "已固定单节点" : "共 \(routableCount) 个可用节点"
     var scopeItems: [FlxMenuItem] = [
-        .item("全部节点 (\(routableCount))", icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
+        .item("全部节点（\(routableCount)）", icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
             viewModel.v1State.exitScopeKey = "all"; viewModel.v1State.notifyChange()
             flxTask { await viewModel.selectNode("auto:fastest") }
         }

@@ -136,7 +136,7 @@ func V1SubEditModalView(
                         }
                     ),
                     flxH3(8,
-                        flxV2(2, p.t("请求标识 (UA)", _fs(23, 1, 21)), p.t("兼容校验客户端类型的订阅源", _fs(20, 0, 23, 1))),
+                        flxV2(2, p.t("请求标识（UA）", _fs(23, 1, 21)), p.t("兼容校验客户端类型的订阅源", _fs(20, 0, 23, 1))),
                         flxSpacer(4),
                         flxSegmented(labels: ["默认", "Clash", "小火箭"], selected: uaAll.firstIndex(of: draft.userAgent) ?? 0, palette: p, compact: true) { idx in
                             viewModel.v1State.subEditDraft.userAgent = uaAll[idx]; viewModel.v1State.notifyChange()

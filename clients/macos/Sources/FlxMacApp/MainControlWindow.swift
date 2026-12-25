@@ -257,6 +257,9 @@ struct MainControlWindow: View {
             }
             return AnyView(RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .devices:
+            if viewModel.releaseScope == .v1 {
+                return V1MeshView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            }
             return AnyView(DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth))
         #if !FLX_LEAN_RELEASE
         case .ai:

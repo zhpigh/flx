@@ -3,10 +3,10 @@
 import FlxClientCore
 import SwiftUI
 
-/// Unified V1 `代理` (`Proxy`) workspace:
-/// - Top bar with centered `[节点 | 规则]` segmented switch (`连接` cleanly hidden in V1)
-/// - `节点` sub-tab: inline subscription sync-error retry strip + Add Node / Add Sub modal triggers + `ConnectView`
-/// - `规则` sub-tab: `RulesPageView` with instant Domain Match Preview & Rule DB footer
+/// Unified V1 `代理` (`Proxy`) workspace matching `renderProxy()` in `flx-design.html` 100%:
+/// - Row 1 (`page-head`): Left `代理` title + Center compact `renderProxyTopControl()` pill
+/// - Row 2 (`row-between`): Left `[节点 | 规则]` segmented pill + Right monochrome `+` button & compact bordered icon group
+/// - Body: 100% single-column full-width `V1ProxyNodesView` or `V1ProxyRulesView` (ZERO 2-column legacy split!)
 @MainActor @inline(never)
 func ProxyWorkspaceView(
     viewModel: AppViewModel,
@@ -18,95 +18,142 @@ func ProxyWorkspaceView(
     initialInspectorPresented: Bool = false,
     forceSubTab: ProxySubTab? = nil
 ) -> AnyView {
+    let _ = (middleColumnWidth, isRailCollapsed, initialDetailStripExpanded, initialInspectorPresented)
     let p = FlxCraftPalette.resolve(themeController.resolvedTheme)
     let activeTab = forceSubTab ?? viewModel.v1State.proxySubTab
     let tabs = ProxySubTab.allCases
     let selectedIdx = tabs.firstIndex(of: activeTab) ?? 0
 
-    let topControl = flxSegmented(
+    let pageHead = flxZList(alignment: .center, [
+        flxH3(8,
+            p.t("代理", _fs(34, 2, 21)).flxTrack(-0.3),
+            flxSpacer(4),
+            Color.clear.flxFrame(width: 48, height: 1)
+        ),
+        V1SharedUI.proxyTopControlPill(viewModel: viewModel, palette: p, localeStore: localeStore)
+    ])
+    .flxFrame(height: 32)
+
+    let subSeg = flxSegmented(
         labels: ["节点", "规则"],
         selected: selectedIdx,
         palette: p,
-        compact: true
+        compact: false
     ) { idx in
         viewModel.openProxySubTab(tabs[idx])
     }
 
     let rightActions: AnyView
     if activeTab == .subs {
-        rightActions = flxH3(6,
-            p.b("新增订阅", "link", _bf(26, 9, 22, false, false)) {
-                viewModel.openSubEditModal(editing: nil)
+        let allSubKeys = Set(viewModel.subscriptions.map(\.group)).union(["__manual__"])
+        let allCollapsed = !allSubKeys.isEmpty && allSubKeys.isSubset(of: viewModel.v1State.collapsedSubGroups)
+        let plusMenu = V1SharedUI.primaryPlusMenu(
+            items: [
+                .item("新增订阅", icon: "link") { viewModel.openSubEditModal(editing: nil) },
+                .item("新增节点", icon: "plus.circle") { viewModel.openNodeEditModal(editing: nil) },
+                .item("粘贴链接 / 扫码导入", icon: "qrcode.viewfinder") {
+                    viewModel.lastAddError = nil
+                    viewModel.isAddSheetPresented = true
+                },
+                .divider,
+                .item("订阅管理与清理", icon: "slider.horizontal.3") {
+                    viewModel.isSubManagerSheetPresented = true
+                }
+            ],
+            help: "新增订阅或节点",
+            palette: p
+        )
+        let moreItems: [FlxMenuItem] = [
+            .item("全部测速", icon: "bolt") { flxTask { await viewModel.testLatency() } },
+            .item("全部刷新", icon: "arrow.clockwise") { flxTask { await viewModel.refreshAllSubscriptions() } },
+            .divider,
+            .item(allCollapsed ? "全部展开" : "全部收起", icon: allCollapsed ? "chevron.down" : "chevron.up") {
+                if allCollapsed {
+                    viewModel.v1State.collapsedSubGroups.removeAll()
+                } else {
+                    viewModel.v1State.collapsedSubGroups = allSubKeys
+                }
+                viewModel.v1State.notifyChange()
             },
-            p.b("新增节点", "plus", _bf(26, 9, 22, false, false)) {
-                viewModel.openNodeEditModal(editing: nil)
-            },
-            p.ub(localeStore, _Uk.subs_manager_title, "slider.horizontal.3", _bf(26, 9, 22, false, false)) {
+            .divider,
+            .item("订阅管理与清理", icon: "slider.horizontal.3") {
                 viewModel.isSubManagerSheetPresented = true
             }
-        )
+        ]
+        let iconGroup = V1SharedUI.compactIconGroup([
+            V1SharedUI.iconAction("bolt", help: "全部测速", palette: p, disabled: viewModel.isTestingLatency) {
+                flxTask { await viewModel.testLatency() }
+            },
+            V1SharedUI.iconAction("arrow.clockwise", help: "全部刷新", palette: p, disabled: viewModel.isRefreshingSubscriptions) {
+                flxTask { await viewModel.refreshAllSubscriptions() }
+            },
+            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28)
+        ], palette: p)
+        rightActions = flxH2(8, plusMenu, iconGroup)
     } else {
-        rightActions = flxH2(6,
-            p.b("规则库", "tray.full", _bf(26, 9, 22, false, false)) {
+        let isTest = viewModel.v1State.rulesTestMode
+        let allRuleIds = Set(viewModel.userRules.map(\.id))
+        let allExpanded = !allRuleIds.isEmpty && allRuleIds.isSubset(of: viewModel.v1State.expandedRuleIds)
+        let plusBtn = V1SharedUI.primaryPlusButton(help: "新增规则", palette: p, disabled: isTest) {
+            viewModel.openAddRuleSheet()
+        }
+        let moreItems: [FlxMenuItem] = [
+            .item(isTest ? "退出命中测试" : "命中测试", icon: "scope") {
+                viewModel.v1State.rulesTestMode.toggle()
+                viewModel.v1State.notifyChange()
+            },
+            .item(allExpanded ? "全部收起" : "全部展开", icon: allExpanded ? "chevron.up" : "chevron.down") {
+                if allExpanded {
+                    viewModel.v1State.expandedRuleIds.removeAll()
+                } else {
+                    viewModel.v1State.expandedRuleIds = allRuleIds
+                }
+                viewModel.v1State.notifyChange()
+            },
+            .divider,
+            .item("分流规则库管理", icon: "tray.full") {
                 viewModel.v1State.isRuleDbSheetPresented = true
                 viewModel.v1State.notifyChange()
                 flxTask { await viewModel.refreshRemoteRuleSets() }
-            },
-            p.upb(localeStore, _Uk.rules_add_btn, "plus", _bf(26, 10, 22, false, false)) {
-                viewModel.openAddRuleSheet()
             }
-        )
+        ]
+        let iconGroup = V1SharedUI.compactIconGroup([
+            V1SharedUI.iconAction(
+                "scope",
+                help: isTest ? "退出命中测试" : "命中测试",
+                palette: p,
+                activeTint: isTest ? p.statusBlue : nil
+            ) {
+                viewModel.v1State.rulesTestMode.toggle()
+                viewModel.v1State.notifyChange()
+            },
+            V1SharedUI.iconAction(
+                allExpanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
+                help: allExpanded ? "全部收起" : "全部展开",
+                palette: p,
+                disabled: viewModel.userRules.isEmpty
+            ) {
+                if allExpanded {
+                    viewModel.v1State.expandedRuleIds.removeAll()
+                } else {
+                    viewModel.v1State.expandedRuleIds = allRuleIds
+                }
+                viewModel.v1State.notifyChange()
+            },
+            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28)
+        ], palette: p)
+        rightActions = flxH2(8, plusBtn, iconGroup)
     }
 
-    let topBar = flxH3(10,
-        p.t("代理", _fs(34, 2, 21)).flxTrack(-0.3).flxFrame(width: 96, alignment: .leading),
-        flxH3(0, flxSpacer(4), topControl, flxSpacer(4)),
-        rightActions
-    )
-    .flxPad(.top, 36).flxPadH(20).flxPad(.bottom, 10)
-    .flxFillBg(p.stage)
-
-    var subErrorBanners: [AnyView] = []
-    if activeTab == .subs {
-        for (group, errText) in viewModel.v1State.subSyncErrorByGroup.sorted(by: { $0.key < $1.key }) {
-            subErrorBanners.append(
-                flxH4(8,
-                    p.dot(30, 6),
-                    p.t("订阅「\(group)」同步失败：\(errText)", _fs(23, 0, 30, 1)).flxFillWLead(),
-                    p.b("重试", "arrow.clockwise", _bf(24, 9, 22, false, viewModel.isRefreshingSubscriptions)) {
-                        flxTask { await viewModel.refreshSingleSubscription(group: group) }
-                    },
-                    _flxPlainBtn(p.ic("xmark", _fs(19, 1, 23)).flxFrame(width: 20, height: 20)) {
-                        viewModel.v1State.subSyncErrorByGroup.removeValue(forKey: group)
-                        viewModel.v1State.notifyChange()
-                    }
-                )
-                .flxPad(12, 8)
-                .craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 8, lineWidth: 0.5)
-                .flxPadH(20).flxPad(.bottom, 8)
-            )
-        }
-    }
+    let tabBar = flxH3(10, subSeg, flxSpacer(4), rightActions)
 
     let bodyContent: AnyView = activeTab == .subs
-        ? ConnectView(
-            viewModel: viewModel,
-            themeController: themeController,
-            localeStore: localeStore,
-            middleColumnWidth: middleColumnWidth,
-            isRailCollapsed: isRailCollapsed,
-            initialDetailStripExpanded: initialDetailStripExpanded,
-            initialInspectorPresented: initialInspectorPresented
-        )
-        : RulesPageView(
-            viewModel: viewModel,
-            themeController: themeController,
-            localeStore: localeStore,
-            embeddedInProxy: true
-        )
+        ? V1ProxyNodesView(viewModel: viewModel, palette: p, localeStore: localeStore)
+        : V1ProxyRulesView(viewModel: viewModel, palette: p, localeStore: localeStore)
 
-    var stack: [AnyView] = [topBar, p.div()]
-    stack.append(contentsOf: subErrorBanners)
-    stack.append(bodyContent.flxFill())
-    return flxVL(0, stack).flxFill().flxFillBg(p.stage)
+    return flxVL(13, [pageHead, tabBar, bodyContent.flxFill()])
+        .flxFlexFrame(maxWidth: 720, alignment: .leading)
+        .flxPad(.top, 34).flxPadH(22).flxPad(.bottom, 16)
+        .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .flxFillBg(p.stage)
 }

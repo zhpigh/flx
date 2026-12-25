@@ -8,6 +8,63 @@ import UniformTypeIdentifiers
 /// V1 Settings -> `高级` (2 clean sections: `网络与代理` + `备份与重置`) & `关于`.
 @MainActor
 enum V1AdvancedAndAboutViews {
+    /// V1 Settings -> `通用` (`外观与语言` + `启动与更新`, clean typography without leading row icons).
+    @inline(never)
+    static func generalSection(
+        viewModel: AppViewModel,
+        themeController: ThemeController,
+        palette p: FlxCraftPalette,
+        languagePicker: AnyView,
+        onSaved: @escaping () -> Void
+    ) -> AnyView {
+        let all = ThemePreference.allCases
+        let themeSeg = flxSegmented(
+            labels: ["跟随系统", "浅色", "深色"],
+            selected: all.firstIndex(of: themeController.preference) ?? 0,
+            palette: p
+        ) { sel in
+            flxTask { await viewModel.setThemePreference(all[sel]); onSaved() }
+        }
+        func row(_ title: String, _ sub: String, _ trailing: AnyView) -> AnyView {
+            flxH3(12,
+                flxV2(2, p.t(title, _fs(26, 1, 21, 1)), p.t(sub, _fs(23, 0, 22, 1))).flxFillWLead(),
+                flxSpacer(4),
+                trailing
+            ).flxPad(14, 11)
+        }
+        let appearanceCard = flxVL(0, [
+            row("外观", "选择系统、浅色或深色模式", themeSeg),
+            p.div(),
+            row("语言", "界面语言设置", languagePicker)
+        ]).craftElevatedCard(palette: p, cornerRadius: 10)
+        var startupRows: [AnyView] = [
+            row("开机自动启动", "登录 macOS 时自动在后台启动 flx",
+                CraftToggleSwitch(isOn: viewModel.launchAtLoginEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "开机自动启动") { next in
+                    viewModel.requestLaunchAtLoginFromUI(next)
+                    if viewModel.launchAtLoginStatusMessage == nil && viewModel.permissionCenter.activePrePrompt == nil { onSaved() }
+                }
+            )
+        ]
+        if let statusMsg = viewModel.launchAtLoginStatusMessage, !statusMsg.isEmpty {
+            startupRows.append(flxText(statusMsg, 11, .regular, p.statusAmber).flxPad(EdgeInsets(top: 0, leading: 14, bottom: 10, trailing: 14)).flxWrap())
+        }
+        startupRows.append(p.div())
+        startupRows.append(
+            row("自动检查更新", "有新版本可用时在应用内提示更新",
+                CraftToggleSwitch(isOn: viewModel.v1State.autoCheckUpdates, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "自动检查更新") { next in
+                    viewModel.v1State.autoCheckUpdates = next
+                    viewModel.v1State.notifyChange()
+                    onSaved()
+                }
+            )
+        )
+        let startupCard = flxVL(0, startupRows).craftElevatedCard(palette: p, cornerRadius: 10)
+        return flxV2(14,
+            flxV2(6, p.t("外观与语言", _fs(23, 1, 22)).flxPad(.leading, 2), appearanceCard),
+            flxV2(6, p.t("启动与更新", _fs(23, 1, 22)).flxPad(.leading, 2), startupCard)
+        )
+    }
+
     @inline(never)
     static func advancedSection(
         viewModel: AppViewModel,
