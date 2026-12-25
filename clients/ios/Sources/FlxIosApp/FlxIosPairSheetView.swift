@@ -17,6 +17,7 @@ public struct FlxIosPairSheetView: View {
     @ObservedObject private var wave3031Store: FlxIosWave3031Store
     private let palette: FlxIosPalette
     private let initialShareTab: Bool
+    private let onOpenSelfSubnetEdit: (() -> Void)?
 
     @State private var selectedTab: Int = 0
     @State private var inputText: String = ""
@@ -40,12 +41,14 @@ public struct FlxIosPairSheetView: View {
         viewModel: FlxIosViewModel,
         wave3031Store: FlxIosWave3031Store,
         palette: FlxIosPalette,
-        initialShareTab: Bool = false
+        initialShareTab: Bool = false,
+        onOpenSelfSubnetEdit: (() -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.wave3031Store = wave3031Store
         self.palette = palette
         self.initialShareTab = initialShareTab
+        self.onOpenSelfSubnetEdit = onOpenSelfSubnetEdit
     }
 
     private var hasSubView: Bool { isScanningQr || helpOpen || activeGuide != nil || sasDeviceName != nil }
@@ -74,7 +77,10 @@ public struct FlxIosPairSheetView: View {
                     } else if isScanningQr {
                         FlxIosPairSubViews.qrScanBody(scannedCode: scannedCode, torchOn: $torchOn, palette: palette)
                     } else if let guide = activeGuide {
-                        FlxIosPairSubViews.guideDetailBody(guide: guide, serverGuideMode: $serverGuideMode, pairLinkFull: pairLinkFull, palette: palette)
+                        FlxIosPairSubViews.guideDetailBody(guide: guide, serverGuideMode: $serverGuideMode, pairLinkFull: pairLinkFull, palette: palette) {
+                            dismiss()
+                            onOpenSelfSubnetEdit?()
+                        }
                     } else if helpOpen {
                         FlxIosPairSubViews.helpDirectoryBody(palette: palette) { cat in activeGuide = cat; helpOpen = false }
                     } else {

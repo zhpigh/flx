@@ -39,6 +39,7 @@ export struct FlxPairModal {
   onToast: (msg: string) => void = () => {};
   onRegenerate: () => void = () => {};
   onJoinSubmit: (raw: string) => void = () => {};
+  onOpenSelfSubnetEdit: () => void = () => {};
 
   aboutToAppear(): void {
     this.activeTab = this.initialTab;
@@ -241,7 +242,8 @@ export struct FlxPairModal {
             FlxPairHelpView({
               palette: this.palette, isEn: this.isEn, pairUri: this.pairCode.uri, shortCode: this.shortCodeText(),
               onBack: () => { this.subView = 'main'; },
-              onCopy: (_cmd: string, label: string) => { this.onToast(label); }
+              onCopy: (_cmd: string, label: string) => { this.onToast(label); },
+              onOpenSelfSubnetEdit: () => { this.onClose(); this.onOpenSelfSubnetEdit(); }
             })
           } else if (this.subView === 'sas') {
             FlxPairSasView({

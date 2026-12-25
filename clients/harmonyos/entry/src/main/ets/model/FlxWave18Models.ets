@@ -6,8 +6,10 @@
  */
 
 export type FlxRoutingMode = 'rule' | 'global' | 'direct';
-export type FlxForegroundMode = 'rule' | 'global';
-export const FLX_UI_ROUTING_MODES: ReadonlyArray<FlxForegroundMode> = ['rule', 'global'];
+export type FlxForegroundMode = 'rule' | 'global' | 'direct';
+export const FLX_UI_ROUTING_MODES: ReadonlyArray<FlxForegroundMode> = ['rule', 'global', 'direct'];
+export type FlxNodeStrategy = 'fastest' | 'failover' | 'random';
+export const FLX_NODE_STRATEGIES: ReadonlyArray<FlxNodeStrategy> = ['fastest', 'failover', 'random'];
 export const AUTO_FASTEST_OUTBOUND = 'auto:fastest';
 
 export type FlxNodeSortMode = 'default' | 'latency' | 'name' | 'region';
@@ -124,7 +126,14 @@ const PLACEHOLDER_KEYWORDS: ReadonlyArray<string> = [
 ];
 
 export function normalizeForegroundMode(raw: string): FlxForegroundMode {
-  return raw.trim().toLowerCase() === 'global' ? 'global' : 'rule';
+  const v = raw.trim().toLowerCase();
+  if (v === 'global') {
+    return 'global';
+  }
+  if (v === 'direct') {
+    return 'direct';
+  }
+  return 'rule';
 }
 
 export function isPlaceholderServer(server: string): boolean {

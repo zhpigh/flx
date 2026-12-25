@@ -2,20 +2,30 @@
 
 import Foundation
 
-/// Routing modes matching `flx_core::RoutingMode`.
-/// Foreground UI exposes ONLY `uiModes` (`[.rule, .global]`); `.direct` stays decodable for
-/// legacy wire payloads and per-rule direct actions.
+/// Routing modes matching `flx_core::RoutingMode` and Stage-1 SSOT (`rule | global | direct`).
 public enum FlxRoutingMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
     case rule
     case global
     case direct
 
     public var id: String { rawValue }
-    public static let uiModes: [FlxRoutingMode] = [.rule, .global]
+    public static let uiModes: [FlxRoutingMode] = [.rule, .global, .direct]
 
     public static func normalizeForeground(_ raw: String) -> FlxRoutingMode {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "global" ? .global : .rule
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "global": return .global
+        case "direct": return .direct
+        default: return .rule
+        }
     }
+}
+
+public enum FlxNodeStrategy: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {
+    case fastest
+    case failover
+    case random
+
+    public var id: String { rawValue }
 }
 
 public enum FlxNodeSortMode: String, Codable, CaseIterable, Equatable, Sendable, Identifiable {

@@ -151,7 +151,8 @@ public struct FlxIosPairSubViews {
         guide: FlxIosPairHelpCategory,
         serverGuideMode: Binding<String>,
         pairLinkFull: String,
-        palette: FlxIosPalette
+        palette: FlxIosPalette,
+        onOpenSelfSubnetEdit: (() -> Void)? = nil
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if guide == .server {
@@ -178,6 +179,17 @@ public struct FlxIosPairSubViews {
                     .font(.system(size: 11, design: .monospaced)).padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(palette.bgSubtle.color, in: RoundedRectangle(cornerRadius: 8))
+            } else if guide == .subnet {
+                Text("在同局域网的一台设备上开启共享所在物理内网即可免装直访 NAS、打印机与摄像头。")
+                    .font(.system(size: 12.5)).foregroundColor(palette.textSecondary.color)
+                if let onOpenSelfSubnetEdit {
+                    Button("去开启本机共享", action: onOpenSelfSubnetEdit)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .padding(.horizontal, 14).frame(minHeight: 36)
+                        .background(palette.accent.color, in: RoundedRectangle(cornerRadius: 8))
+                        .foregroundColor(palette.accentContrast.color)
+                        .buttonStyle(FlxIosPressFeedbackStyle())
+                }
             } else {
                 Text(guide.titleZh).font(.system(size: 12.5)).foregroundColor(palette.textSecondary.color)
             }

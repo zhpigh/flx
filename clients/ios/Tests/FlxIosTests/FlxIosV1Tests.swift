@@ -15,7 +15,7 @@ final class FlxIosV1Tests: XCTestCase {
 
         XCTAssertEqual(FlxV1NavItem.desktopPrimary, [.home, .proxy, .mesh])
         XCTAssertEqual(FlxV1NavItem.desktopFooter, [.feedback, .settings])
-        XCTAssertEqual(FlxV1NavItem.mobileTabs, [.home, .proxy, .mesh, .feedback, .settings])
+        XCTAssertEqual(FlxV1NavItem.mobileTabs, [.home, .proxy, .mesh, .settings])
         XCTAssertEqual(FlxV1SettingsTab.allCases.count, 6)
     }
 

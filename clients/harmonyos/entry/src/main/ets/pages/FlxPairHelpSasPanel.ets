@@ -18,6 +18,7 @@ export struct FlxPairHelpView {
   @State serverTab: number = 0;
   onBack: () => void = () => {};
   onCopy: (text: string, label: string) => void = () => {};
+  onOpenSelfSubnetEdit: () => void = () => {};
 
   private items(): FlxPairHelpItem[] {
     return buildFlxPairHelpCategories(this.pairUri, this.shortCode);
@@ -74,6 +75,12 @@ export struct FlxPairHelpView {
             Text(`${idx + 1}. ${step}`).fontSize(12.5).fontColor(this.palette.textSecondary)
           }, (step: string) => step)
 
+          if (this.selectedItem()?.id === 'subnet') {
+            Button(this.isEn ? 'Enable Local Sharing' : '去开启本机共享')
+              .height(34).fontSize(12.5).fontColor(this.palette.accentContrast)
+              .backgroundColor(this.palette.accent).borderRadius(8)
+              .onClick(() => { this.onOpenSelfSubnetEdit(); })
+          }
           if ((this.selectedItem()?.cliCommand ?? '').length > 0) {
             if ((this.selectedItem()?.dockerCommand ?? '').length > 0) {
               Row({ space: 6 }) {
