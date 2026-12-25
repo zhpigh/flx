@@ -59,7 +59,7 @@ final class FlxHomePopovers {
                 if (ref[0] != null) ref[0].dismiss();
                 onScan.run();
             }));
-        content.addView(FlxUiKit.hairline(act, p, 3));
+        content.addView(FlxPopoverBubble.insetHairline(act, p));
         content.addView(plusMenuItem(act, p, FlxIcons.Kind.NODES, p.textSecondary,
             s.t("home.plus_add_sub"), s.t("home.plus_add_sub_sub"), v -> {
                 if (ref[0] != null) ref[0].dismiss();
@@ -102,15 +102,16 @@ final class FlxHomePopovers {
             }));
         }
         if ("rule".equals(cur)) {
-            host.addView(FlxUiKit.hairline(act, p, 3));
+            host.addView(FlxPopoverBubble.insetHairline(act, p));
             TextView sec = FlxUiKit.muted(act, p, s.t("home.rule_group"), 10);
-            sec.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 4));
+            sec.setPadding(FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 4));
             host.addView(sec);
+            String curRg = store.getRuleGroupId();
             List<String[]> rgs = new ArrayList<>();
             rgs.add(new String[]{"default", s.t("rules.group_default")});
+            if ("cn_lite".equals(curRg)) rgs.add(new String[]{"cn_lite", s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split"});
             rgs.add(new String[]{"work_dev", s.isZh() ? "\u529E\u516C\u5F00\u53D1" : "Work & Dev"});
             if (v1 != null) for (String cg : v1.customRuleGroups) rgs.add(new String[]{cg, cg});
-            String curRg = store.getRuleGroupId();
             for (String[] rg : rgs) {
                 final String rgId = rg[0];
                 host.addView(popOptionRow(act, p, rg[1], null, rgId.equals(curRg), v -> {
@@ -146,12 +147,12 @@ final class FlxHomePopovers {
                 String selNodeId = store.getSelectedNodeId();
                 boolean isAll = "auto".equals(curScope) && store.isAutoSelectExit();
 
-                // Top row: All Nodes + Test button
+                // Top row: All Nodes + Test button (6dp rounded inset pill!)
                 LinearLayout topRow = new LinearLayout(act);
                 topRow.setOrientation(LinearLayout.HORIZONTAL);
                 topRow.setGravity(Gravity.CENTER_VERTICAL);
-                topRow.setBackgroundColor(isAll ? p.bgSidebarActive : Color.TRANSPARENT);
-                topRow.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 7));
+                topRow.setBackground(FlxPopoverBubble.itemBackground(act, p, isAll));
+                topRow.setPadding(FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 7));
                 topRow.setOnClickListener(v -> {
                     store.setExitScope("auto");
                     store.setAutoSelectExit(true);
@@ -170,11 +171,11 @@ final class FlxHomePopovers {
                 ping.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
                 topRow.addView(ping);
                 host.addView(topRow);
-                host.addView(FlxUiKit.hairline(act, p, 2));
+                host.addView(FlxPopoverBubble.insetHairline(act, p));
 
                 // 4-way dimension segmented control
                 LinearLayout segWrap = new LinearLayout(act);
-                segWrap.setPadding(FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 3), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 5));
+                segWrap.setPadding(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 5));
                 String[] dKeys = {"node", "sub", "country", "proto"};
                 String[] dLbls = s.isZh()
                     ? new String[]{"\u8282\u70B9", "\u8BA2\u9605", "\u5730\u533A", "\u534F\u8BAE"}
@@ -187,7 +188,7 @@ final class FlxHomePopovers {
                 listBox.setOrientation(LinearLayout.VERTICAL);
                 if ("node".equals(dim[0])) {
                     LinearLayout sw = new LinearLayout(act);
-                    sw.setPadding(FlxUiKit.dp(act, 6), 0, FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 4));
+                    sw.setPadding(FlxUiKit.dp(act, 2), 0, FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 4));
                     EditText et = FlxUiKit.inputField(act, p, s.isZh() ? "\u641C\u7D22\u8282\u70B9..." : "Search nodes...", query[0]);
                     et.setMinHeight(FlxUiKit.dp(act, 30));
                     et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
@@ -256,8 +257,10 @@ final class FlxHomePopovers {
             boolean active = (!store.isAutoSelectExit() && n.id.equals(selNodeId)) || ("node:" + n.id).equals(curScope);
             LinearLayout row = new LinearLayout(act);
             row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackgroundColor(active ? p.bgSidebarActive : Color.TRANSPARENT);
-            row.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 7));
+            row.setBackground(FlxPopoverBubble.itemBackground(act, p, active));
+            row.setPadding(FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 6));
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rLp.bottomMargin = FlxUiKit.dp(act, 1); row.setLayoutParams(rLp);
             row.setOnClickListener(v -> { store.setSelectedNodeId(n.id); store.setExitScope("node:" + n.id); store.setExitStrategy("manual"); if (ref[0] != null) ref[0].dismiss(); refresh.run(); });
             TextView iso = FlxUiKit.monoBadge(act, p, n.iso == null ? "XX" : n.iso, p.bgSubtle, p.textSecondary);
             LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -307,7 +310,10 @@ final class FlxHomePopovers {
 
     private static View plusMenuItem(Activity act, FlxPalette p, FlxIcons.Kind icon, int iconColor, String title, String sub, View.OnClickListener onClick) {
         LinearLayout row = new LinearLayout(act); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8)); row.setOnClickListener(onClick);
+        row.setBackground(FlxPopoverBubble.itemBackground(act, p, false));
+        row.setPadding(FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 7));
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rLp.bottomMargin = FlxUiKit.dp(act, 1); row.setLayoutParams(rLp); row.setOnClickListener(onClick);
         ImageView iv = new ImageView(act); int sz = FlxUiKit.dp(act, 16); iv.setImageDrawable(FlxIcons.create(icon, iconColor, sz));
         LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(sz, sz); iLp.setMarginEnd(FlxUiKit.dp(act, 10)); iv.setLayoutParams(iLp); row.addView(iv);
         LinearLayout col = new LinearLayout(act); col.setOrientation(LinearLayout.VERTICAL); col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -318,8 +324,10 @@ final class FlxHomePopovers {
 
     private static View popOptionRow(Activity act, FlxPalette p, String title, String sub, boolean selected, View.OnClickListener onClick) {
         LinearLayout row = new LinearLayout(act); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(selected ? p.bgSidebarActive : Color.TRANSPARENT);
-        row.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 7)); row.setOnClickListener(onClick);
+        row.setBackground(FlxPopoverBubble.itemBackground(act, p, selected));
+        row.setPadding(FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 6));
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rLp.bottomMargin = FlxUiKit.dp(act, 1); row.setLayoutParams(rLp); row.setOnClickListener(onClick);
         LinearLayout col = new LinearLayout(act); col.setOrientation(LinearLayout.VERTICAL); col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView t = FlxUiKit.label(act, p, title, 12, false); if (selected) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         col.addView(t); if (sub != null && !sub.isEmpty()) col.addView(FlxUiKit.muted(act, p, sub, 10)); row.addView(col);

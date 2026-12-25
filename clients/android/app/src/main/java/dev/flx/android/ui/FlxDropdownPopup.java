@@ -51,7 +51,7 @@ final class FlxDropdownPopup {
             }));
         }
         if (extraLabel != null && onExtra != null) {
-            list.addView(FlxUiKit.hairline(ctx, p, 2));
+            list.addView(FlxPopoverBubble.insetHairline(ctx, p));
             list.addView(optionRow(ctx, p, extraLabel, false, true, false, minW, v -> {
                 if (popRef[0] != null) popRef[0].dismiss();
                 onExtra.run();
@@ -74,7 +74,7 @@ final class FlxDropdownPopup {
         final PopupWindow[] popRef = new PopupWindow[1];
         for (int i = 0; i < labels.length && i < actions.length; i++) {
             boolean danger = dangers != null && i < dangers.length && dangers[i];
-            if (danger && i > 0) list.addView(FlxUiKit.hairline(ctx, p, 2));
+            if (danger && i > 0) list.addView(FlxPopoverBubble.insetHairline(ctx, p));
             final Runnable act = actions[i];
             list.addView(optionRow(ctx, p, labels[i], false, false, danger, minW, v -> {
                 if (popRef[0] != null) popRef[0].dismiss();
@@ -128,7 +128,7 @@ final class FlxDropdownPopup {
             View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
             View.MeasureSpec.makeMeasureSpec(FlxUiKit.dp(ctx, 260), View.MeasureSpec.AT_MOST)
         );
-        return Math.max(minW, Math.min(maxW, list.getMeasuredWidth() + FlxUiKit.dp(ctx, 8)));
+        return Math.max(minW, Math.min(maxW, list.getMeasuredWidth() + FlxUiKit.dp(ctx, 18)));
     }
 
     private static View optionRow(
@@ -137,10 +137,15 @@ final class FlxDropdownPopup {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumWidth(minW);
-        row.setMinimumHeight(FlxUiKit.dp(ctx, 36));
-        row.setBackgroundColor(selected ? p.bgSidebarActive : Color.TRANSPARENT);
-        row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 7));
+        row.setMinimumWidth(Math.max(1, minW - FlxUiKit.dp(ctx, 12)));
+        row.setMinimumHeight(FlxUiKit.dp(ctx, 34));
+        row.setBackground(FlxPopoverBubble.itemBackground(ctx, p, selected));
+        row.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 6));
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        rLp.bottomMargin = FlxUiKit.dp(ctx, 1);
+        row.setLayoutParams(rLp);
         row.setOnClickListener(onClick);
 
         TextView tv = FlxUiKit.label(ctx, p, label, 13, muted);

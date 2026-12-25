@@ -360,7 +360,7 @@ public final class ProxyRulesView {
         return false;
     }
 
-    private static String resolveRuleGroupDisplay(FlxStrings s, String groupId) {
+    static String resolveRuleGroupDisplay(FlxStrings s, String groupId) {
         if (groupId == null || groupId.isEmpty() || "default".equals(groupId)) return s.t("rules.group_default");
         if ("work_dev".equals(groupId)) return s.isZh() ? "\u529E\u516C\u5F00\u53D1" : "Work & Dev";
         if ("cn_lite".equals(groupId)) return s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split";

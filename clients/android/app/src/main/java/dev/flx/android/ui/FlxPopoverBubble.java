@@ -5,6 +5,7 @@ package dev.flx.android.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -15,6 +16,8 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -22,6 +25,7 @@ import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 
@@ -65,7 +69,7 @@ public final class FlxPopoverBubble {
         int arrowH = FlxUiKit.dp(ctx, 7);
         int arrowW = FlxUiKit.dp(ctx, 14);
         int cornerR = FlxUiKit.dp(ctx, 10);
-        int vPad = FlxUiKit.dp(ctx, 4);
+        int innerPad = FlxUiKit.dp(ctx, 5);
 
         final PopupWindow pop = new PopupWindow(widthPx + padH * 2, ViewGroup.LayoutParams.WRAP_CONTENT);
         pop.setFocusable(true);
@@ -105,16 +109,16 @@ public final class FlxPopoverBubble {
             int arrowTipX = computeArrowTipX(anchorLeft, anchorW, bubbleLeft, widthPx, FlxUiKit.dp(ctx, 16));
 
             content.measure(
-                View.MeasureSpec.makeMeasureSpec(widthPx - 2, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(Math.max(1, widthPx - 2 - innerPad * 2), View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(capBodyHeightPx, View.MeasureSpec.AT_MOST)
             );
             int desiredBodyH = Math.min(capBodyHeightPx, Math.max(FlxUiKit.dp(ctx, 40), content.getMeasuredHeight()));
-            int desiredBubbleH = desiredBodyH + arrowH + vPad * 2 + 2;
+            int desiredBubbleH = desiredBodyH + arrowH + innerPad * 2 + 2;
 
             int spaceBelow = safeBottomY - (anchorBot + gap);
             int spaceAbove = (anchorTop - gap) - safeTopY;
             boolean arrowOnTop = (spaceBelow >= Math.min(desiredBubbleH, FlxUiKit.dp(ctx, 148))) || (spaceBelow >= spaceAbove);
-            int availBodyH = Math.max(FlxUiKit.dp(ctx, 88), (arrowOnTop ? spaceBelow : spaceAbove) - arrowH - vPad * 2 - 4);
+            int availBodyH = Math.max(FlxUiKit.dp(ctx, 88), (arrowOnTop ? spaceBelow : spaceAbove) - arrowH - innerPad * 2 - 4);
             int maxBodyH = Math.min(capBodyHeightPx, availBodyH);
 
             FrameLayout host = new FrameLayout(ctx);
@@ -132,7 +136,7 @@ public final class FlxPopoverBubble {
                 }
             });
             clipBox.setClipToOutline(true);
-            clipBox.setPadding(0, vPad, 0, vPad);
+            clipBox.setPadding(innerPad, innerPad, innerPad, innerPad);
 
             CappedScrollView sv = new CappedScrollView(ctx, maxBodyH);
             sv.setVerticalScrollBarEnabled(false);
@@ -155,7 +159,7 @@ public final class FlxPopoverBubble {
                 View.MeasureSpec.makeMeasureSpec(widthPx + padH * 2, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST)
             );
-            int measuredBubbleH = Math.max(arrowH + vPad * 2 + 20, host.getMeasuredHeight() - padTop - padBot);
+            int measuredBubbleH = Math.max(arrowH + innerPad * 2 + 20, host.getMeasuredHeight() - padTop - padBot);
             int bubbleTop = arrowOnTop
                 ? Math.min(anchorBot + gap, safeBottomY - measuredBubbleH)
                 : Math.max(safeTopY, anchorTop - gap - measuredBubbleH);
@@ -200,6 +204,33 @@ public final class FlxPopoverBubble {
             c = ((ContextWrapper) c).getBaseContext();
         }
         return null;
+    }
+
+    /** 6dp rounded item pill background + 6dp rounded ripple mask matching `flx-design.html` `.pop-item`. */
+    static Drawable itemBackground(Context ctx, FlxPalette p, boolean selected) {
+        float rad = FlxUiKit.dp(ctx, 6);
+        GradientDrawable content = new GradientDrawable();
+        content.setColor(selected ? p.bgSidebarActive : Color.TRANSPARENT);
+        content.setCornerRadius(rad);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(rad);
+        int rippleCol = p.isLightSurface ? 0x16000000 : 0x22FFFFFF;
+        return new RippleDrawable(ColorStateList.valueOf(rippleCol), content, mask);
+    }
+
+    /** 1px inset hairline divider inside popover (6dp horizontal margin, never touches bubble border). */
+    static View insetHairline(Context ctx, FlxPalette p) {
+        View v = new View(ctx);
+        v.setBackgroundColor(p.borderHairline);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, FlxUiKit.hairlinePx(ctx)
+        );
+        int h = FlxUiKit.dp(ctx, 6);
+        int m = FlxUiKit.dp(ctx, 4);
+        lp.setMargins(h, m, h, m);
+        v.setLayoutParams(lp);
+        return v;
     }
 
     /** Exact arrow tip X relative to bubble left edge, clamped within `[minInset, bubbleW - minInset]`. */

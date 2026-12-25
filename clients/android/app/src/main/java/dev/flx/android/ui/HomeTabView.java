@@ -102,8 +102,7 @@ public final class HomeTabView {
         proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
         // 4-cell Uniform 3-Line Grid (3 modes: rule | global | direct; 4 strategies)
-        String rgName = "cn_lite".equals(store.getRuleGroupId())
-            ? (s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split") : s.t("rules.group_default");
+        String rgName = ProxyRulesView.resolveRuleGroupDisplay(s, store.getRuleGroupId());
         String modeVal = "global".equals(mode) ? s.t("home.mode_global")
             : ("direct".equals(mode) ? s.t("home.mode_direct") : (s.t("home.mode_rule") + " \u00B7 " + rgName));
         String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc")
