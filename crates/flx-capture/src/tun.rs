@@ -2,6 +2,7 @@ use std::fmt;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
+use flx_core::routing::trie::IpCidr;
 use flx_core::{RouteQuery, VecMap};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -204,6 +205,7 @@ pub enum L3RouteDecision {
 #[derive(Debug, Clone)]
 pub struct L3FastPathRouter {
     l3_endpoints: VecMap<SocketAddr, (String, L3TunnelKind)>,
+    mesh_subnets: Vec<IpCidr>,
     default_l3_outbound: Option<(String, L3TunnelKind)>,
     kill_switch: KillSwitch,
 }
@@ -212,9 +214,64 @@ impl L3FastPathRouter {
     pub fn new(kill_switch: KillSwitch) -> Self {
         Self {
             l3_endpoints: VecMap::new(),
+            mesh_subnets: Vec::new(),
             default_l3_outbound: None,
             kill_switch,
         }
+    }
+
+    /// Register an approved remote peer subnet CIDR for Mesh L3 passthrough (all L3 protocols incl. ICMP).
+    /// Rejects default routes, loopback, link-local, Fake-IP (`198.18.0.0/15`), and invalid CIDRs.
+    pub fn register_mesh_subnet(&mut self, cidr_str: &str) -> Result<(), String> {
+        let parsed = IpCidr::parse(cidr_str.trim())
+            .ok_or_else(|| format!("invalid mesh subnet CIDR '{cidr_str}'"))?;
+        let prefix = match parsed {
+            IpCidr::V4 { prefix, .. } | IpCidr::V6 { prefix, .. } => prefix,
+        };
+        if prefix <= 1 {
+            return Err("default or split-default CIDR forbidden as mesh subnet".to_string());
+        }
+        const FORBIDDEN: &[&str] = &[
+            "127.0.0.0/8",
+            "169.254.0.0/16",
+            "198.18.0.0/15",
+            "224.0.0.0/4",
+            "::1/128",
+            "fe80::/10",
+            "ff00::/8",
+        ];
+        if FORBIDDEN
+            .iter()
+            .filter_map(|s| IpCidr::parse(s))
+            .any(|f| f.subsumes(&parsed) || parsed.subsumes(&f))
+        {
+            return Err(format!(
+                "mesh subnet '{cidr_str}' overlaps forbidden/Fake-IP range"
+            ));
+        }
+        if !self.mesh_subnets.contains(&parsed) {
+            self.mesh_subnets.push(parsed);
+        }
+        Ok(())
+    }
+
+    pub fn clear_mesh_subnets(&mut self) {
+        self.mesh_subnets.clear();
+    }
+
+    pub fn set_mesh_subnets(&mut self, cidrs: &[String]) {
+        self.mesh_subnets.clear();
+        for c in cidrs {
+            let _ = self.register_mesh_subnet(c);
+        }
+    }
+
+    pub fn matches_mesh_subnet(&self, ip: IpAddr) -> bool {
+        self.mesh_subnets.iter().any(|c| c.contains(ip))
+    }
+
+    pub fn mesh_subnets(&self) -> &[IpCidr] {
+        &self.mesh_subnets
     }
 
     /// Register a WireGuard or MASQUE peer endpoint for direct L3 bypass.
@@ -237,6 +294,14 @@ impl L3FastPathRouter {
         let query = RouteQuery::new(None, Some(dst_ip));
         if let KillSwitchDecision::Block { .. } = self.kill_switch.check_query(&query) {
             return L3RouteDecision::DropKillSwitch { dst_ip };
+        }
+
+        if self.matches_mesh_subnet(dst_ip) {
+            return L3RouteDecision::DirectBypassL3 {
+                outbound: "mesh".to_string(),
+                tunnel_kind: L3TunnelKind::Mesh,
+                dst_ip,
+            };
         }
 
         if let Some(port) = dst_port {

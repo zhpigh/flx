@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::handlers_sub_upsert::handle_sub_upsert;
 use crate::handlers_v1_backup::handle_backup_rpc;
 use crate::handlers_v1_mesh::handle_v1_mesh_rpc;
+use crate::handlers_v1_mesh_route::handle_mesh_route_plan;
 use crate::handlers_v1_mesh_subnet::handle_mesh_subnet_rpc;
 use crate::handlers_v1_nodes::handle_nodes_upsert;
 use crate::handlers_v1_open_access::handle_open_access_rpc;
@@ -37,6 +38,7 @@ pub(crate) fn try_route_v1_rpc<'a>(
         "mesh.subnet_list" => Some(Box::pin(handle_mesh_subnet_rpc(0, rt, cat, loc, p))),
         "mesh.subnet_set" => Some(Box::pin(handle_mesh_subnet_rpc(1, rt, cat, loc, p))),
         "mesh.subnet_approve" => Some(Box::pin(handle_mesh_subnet_rpc(2, rt, cat, loc, p))),
+        "mesh.route_plan" => Some(Box::pin(handle_mesh_route_plan(rt, cat, loc, p))),
         "mesh.relay_list" => Some(Box::pin(handle_v1_mesh_rpc(1, rt, cat, loc, p))),
         "mesh.relay_set" => Some(Box::pin(handle_v1_mesh_rpc(2, rt, cat, loc, p))),
         "backup.export" => Some(Box::pin(handle_backup_rpc(false, rt, cat, loc, p))),

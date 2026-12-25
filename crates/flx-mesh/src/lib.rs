@@ -19,6 +19,7 @@ pub mod device_meta;
 pub mod discovery;
 pub mod engine;
 pub mod fec;
+pub mod icmp_tunnel;
 pub mod identity;
 pub mod ipam;
 pub mod link_core;
@@ -103,6 +104,16 @@ pub use flx_proto::{
     HybridServerPending, HybridSessionKeys, HybridStaticIdentity, MLKEM768_CT_LEN, MLKEM768_DK_LEN,
     MLKEM768_EK_LEN, MLKEM768_SS_LEN, MlKem768Ciphertext, MlKem768DecapKey, MlKem768EncapKey,
     MlKem768Provider, MlKem768SharedSecret, PureRustMlKem768,
+};
+pub use icmp_tunnel::{
+    DEFAULT_ICMP_NAT_TTL, DEFAULT_MESH_ICMP_FAILOVER_MS, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST,
+    IcmpEchoForwarder, IcmpNatEntry, IcmpNatKey, IcmpSnatTable, Ipv4IcmpEcho, LanHostIcmpResponder,
+    MAX_ICMP_NAT_ENTRIES, MAX_MESH_ICMP_FAILOVER_MS, MESH_L3_MAGIC, MESH_UDP_PING_MAGIC,
+    MESH_UDP_PONG_MAGIC, MeshIcmpPath, MeshIcmpPeer, MeshIcmpPingResult, MeshIcmpTelemetry,
+    MeshIcmpTransportConfig, OsUnprivilegedIcmpForwarder, TlsDerpReader, TlsDerpWriter,
+    TlsMeshRelayServer, UdpLanIcmpForwarder, build_echo_reply_for_request, build_ipv4_icmp_echo,
+    connect_tls_derp_relay, decode_udp_probe, encode_udp_probe, open_mesh_l3_packet,
+    parse_ipv4_icmp_echo, rewrite_ipv4_icmp_nat, seal_mesh_l3_packet, verify_ipv4_icmp_checksums,
 };
 pub use identity::{
     MeshNetworkConfig, PeerIdentity, PublicPeerIdentity, UniversalMeshProvider,

@@ -2,6 +2,8 @@
 //! system proxy snapshot/guard, TUN + L3 packet unpacking & OS capability probe, Kill Switch, and Scene auto-switcher.
 
 pub mod killswitch;
+pub mod mesh_route;
+mod mesh_route_cmds;
 pub mod mixed;
 mod mixed_handlers;
 mod mixed_relay;
@@ -15,9 +17,11 @@ pub mod tracker;
 pub mod traffic;
 pub mod tun;
 pub mod tun_dispatch;
+pub mod tun_icmp;
 pub mod tun_os;
 pub mod tun_packet;
 pub mod tun_pump;
+mod tun_pump_dns;
 pub mod tun_route;
 pub mod tun_session;
 pub mod tun_tcp;
@@ -25,6 +29,11 @@ pub mod tun_transparent;
 pub mod tun_udp;
 
 pub use killswitch::{KillSwitch, KillSwitchDecision, KillSwitchStatus};
+pub use mesh_route::{
+    DEFAULT_FAKE_IP_CIDR, DEFAULT_MESH_ROUTE_ROLLBACK_SECS, MESH_CGNAT_CIDR, MeshFirewallRuleSpec,
+    MeshRouteOs, MeshRoutePlan, MeshRoutePlanEntry, MeshRoutePlanInput, RejectedMeshSubnet,
+    build_mesh_firewall_spec, build_mesh_route_plan,
+};
 pub use mixed::{MixedInboundHandle, MixedInboundStatus, MixedRoutingState};
 pub use scene::{
     InterfaceKind, NetworkContext, SceneManager, SceneRule, SceneStatus, SceneTransition,
@@ -44,6 +53,12 @@ pub use traffic::{
 pub use tun::{
     L3FastPathRouter, L3RouteDecision, L3TunnelKind, NftablesTproxyConfig, TunBackend, TunConfig,
     TunDevice, VirtualTunDevice, generate_nftables_tproxy_rules,
+};
+pub use tun_icmp::{
+    DEFAULT_ICMP_TTL, ICMP_CODE_ECHO, ICMP_TYPE_ECHO_REPLY, ICMP_TYPE_ECHO_REQUEST, IcmpEchoView,
+    build_icmp_echo_reply_from_request, build_ipv4_icmp_echo, build_ipv4_icmp_echo_reply,
+    build_ipv4_icmp_echo_request, is_cgnat_mesh_v4, parse_ipv4_icmp_echo, rewrite_ipv4_icmp_nat,
+    verify_ipv4_icmp_checksums,
 };
 pub use tun_os::{
     CaptureMode, TunCapabilityReport, TunOpenOutcome, open_tun_or_fallback,

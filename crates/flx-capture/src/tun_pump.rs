@@ -10,8 +10,10 @@ use serde::{Deserialize, Serialize};
 use crate::killswitch::KillSwitch;
 use crate::tun::{L3FastPathRouter, L3TunnelKind, TunConfig};
 use crate::tun_dispatch::{TunPacketProcessor, TunProcessAction};
+use crate::tun_icmp::{DEFAULT_ICMP_TTL, build_icmp_echo_reply_from_request};
 use crate::tun_os::CaptureMode;
 use crate::tun_packet::{IpProtocol, parse_l3_packet};
+use crate::tun_pump_dns::synthesize_fake_ip_dns_reply;
 use crate::tun_transparent::{MAX_TUN_UDP_SESSIONS, TunTransparentEngine, TunUdpSessionTable};
 use crate::tun_udp::{TunLoopGuard, UdpTransportKind, build_udp_reply_packet};
 
@@ -26,6 +28,10 @@ pub struct TunPumpConfig {
     pub udp_forward_target: Option<SocketAddr>,
     pub udp_timeout_ms: u64,
     pub utun_pi_header: Option<bool>,
+    #[serde(default)]
+    pub local_mesh_ipv4: Option<Ipv4Addr>,
+    #[serde(default)]
+    pub mesh_subnets: Vec<String>,
 }
 
 impl Default for TunPumpConfig {
@@ -39,6 +45,8 @@ impl Default for TunPumpConfig {
             udp_forward_target: None,
             udp_timeout_ms: 1500,
             utun_pi_header: None,
+            local_mesh_ipv4: None,
+            mesh_subnets: Vec::new(),
         }
     }
 }
@@ -93,6 +101,20 @@ impl TunPumpConfig {
         if let Some(pi) = obj.get("utun_pi_header").and_then(|v| v.as_bool()) {
             cfg.utun_pi_header = Some(pi);
         }
+        if let Some(ip_str) = str_field("local_mesh_ipv4", "mesh_ipv4") {
+            cfg.local_mesh_ipv4 = Some(
+                ip_str
+                    .parse::<Ipv4Addr>()
+                    .map_err(|e| format!("invalid local_mesh_ipv4: {e}"))?,
+            );
+        }
+        if let Some(arr) = obj.get("mesh_subnets").and_then(|v| v.as_array()) {
+            cfg.mesh_subnets = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
+                .map(String::from)
+                .collect();
+        }
         Ok(cfg)
     }
 
@@ -114,6 +136,7 @@ pub struct TunPumpStats {
     pub dns_packets: u64,
     pub quic_packets: u64,
     pub tcp_packets: u64,
+    pub icmp_packets: u64,
     pub rejected_packets: u64,
     pub loop_bypassed: u64,
     pub dropped_invalid: u64,
@@ -135,6 +158,8 @@ pub enum TunPumpDecision {
         outbound: String,
         tunnel_kind: L3TunnelKind,
         dst_ip: IpAddr,
+        raw_packet: Vec<u8>,
+        utun_pi: Option<[u8; 4]>,
     },
     NoReply,
     Dropped,
@@ -177,8 +202,9 @@ pub struct TunPacketPipeline {
 
 impl TunPacketPipeline {
     pub fn new(config: TunPumpConfig, kill_switch: KillSwitch, routing: RoutingEngine) -> Self {
-        let processor =
-            TunPacketProcessor::new(L3FastPathRouter::new(kill_switch.clone()), kill_switch);
+        let mut l3_router = L3FastPathRouter::new(kill_switch.clone());
+        l3_router.set_mesh_subnets(&config.mesh_subnets);
+        let processor = TunPacketProcessor::new(l3_router, kill_switch);
         let engine = TunTransparentEngine {
             processor,
             loop_guard: TunLoopGuard::default(),
@@ -192,6 +218,32 @@ impl TunPacketPipeline {
             routing,
             stats: TunPumpStats::default(),
         }
+    }
+
+    pub fn set_local_mesh_ipv4(&mut self, ip: Option<Ipv4Addr>) {
+        self.config.local_mesh_ipv4 = ip;
+    }
+
+    pub fn set_mesh_subnets(&mut self, cidrs: &[String]) {
+        self.config.mesh_subnets = cidrs.to_vec();
+        self.engine.processor.l3_router.set_mesh_subnets(cidrs);
+    }
+
+    /// Synthesize an authentic ICMPv4 Echo Reply for an inbound Mesh Echo Request targeting
+    /// this device's own `local_mesh_ipv4` (used when OS TUN echo is absent/sandboxed).
+    pub fn reply_to_local_mesh_icmp(
+        &mut self,
+        ip_packet: &[u8],
+        utun_pi: Option<[u8; 4]>,
+    ) -> Option<Vec<u8>> {
+        let self_ip = self.config.local_mesh_ipv4?;
+        let parsed = parse_l3_packet(ip_packet).ok()?;
+        if parsed.proto != IpProtocol::Icmp || parsed.dst_ip != IpAddr::V4(self_ip) {
+            return None;
+        }
+        let reply = build_icmp_echo_reply_from_request(ip_packet, DEFAULT_ICMP_TTL)?;
+        self.stats.packets_tx = self.stats.packets_tx.saturating_add(1);
+        Some(wrap_utun_pi_header(utun_pi, reply))
     }
 
     /// Process a single raw frame read from a TUN file descriptor or socketpair.
@@ -227,13 +279,23 @@ impl TunPacketPipeline {
                 outbound,
                 tunnel_kind,
                 dst_ip,
-                ..
+                raw_packet,
             } => {
+                if parse_l3_packet(&raw_packet).is_ok_and(|p| p.proto == IpProtocol::Icmp) {
+                    self.stats.icmp_packets = self.stats.icmp_packets.saturating_add(1);
+                    if tunnel_kind == L3TunnelKind::Mesh
+                        && let Some(reply) = self.reply_to_local_mesh_icmp(&raw_packet, detected_pi)
+                    {
+                        return TunPumpDecision::ReplyFrame(reply);
+                    }
+                }
                 self.stats.l3_fast_path = self.stats.l3_fast_path.saturating_add(1);
                 TunPumpDecision::L3FastPath {
                     outbound,
                     tunnel_kind,
                     dst_ip,
+                    raw_packet,
+                    utun_pi: detected_pi,
                 }
             }
             TunProcessAction::RejectWithPacket {
@@ -309,7 +371,8 @@ impl TunPacketPipeline {
                 }
                 if self.config.dns_fake_ip_enabled
                     && dst_port == 53
-                    && let Some(dns_reply) = self.synthesize_fake_ip_dns_reply(parsed.payload)
+                    && let Some(dns_reply) =
+                        synthesize_fake_ip_dns_reply(&mut self.fake_ip_pool, parsed.payload)
                     && let Some(reply_pkt) = build_udp_reply_packet(src, dst, &dns_reply)
                 {
                     self.stats.packets_tx = self.stats.packets_tx.saturating_add(1);
@@ -320,63 +383,4 @@ impl TunPacketPipeline {
             _ => TunPumpDecision::NoReply,
         }
     }
-
-    fn synthesize_fake_ip_dns_reply(&mut self, query: &[u8]) -> Option<Vec<u8>> {
-        if query.len() < 17
-            || (query[2] & 0x80) != 0
-            || u16::from_be_bytes([query[4], query[5]]) == 0
-        {
-            return None;
-        }
-        let (domain, qend) = parse_dns_qname(query, 12)?;
-        if qend + 4 > query.len()
-            || u16::from_be_bytes([query[qend], query[qend + 1]]) != 1
-            || u16::from_be_bytes([query[qend + 2], query[qend + 3]]) != 1
-        {
-            return None;
-        }
-        let fake_ip: Ipv4Addr = self.fake_ip_pool.allocate(&domain);
-        let q = &query[12..qend + 4];
-        let mut resp = Vec::with_capacity(12 + q.len() + 16);
-        resp.extend_from_slice(&[
-            query[0],
-            query[1],
-            0x81 | (query[2] & 0x01),
-            0x80,
-            0,
-            1,
-            0,
-            1,
-            0,
-            0,
-            0,
-            0,
-        ]);
-        resp.extend_from_slice(q);
-        resp.extend_from_slice(&[0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);
-        resp.extend_from_slice(&fake_ip.octets());
-        Some(resp)
-    }
-}
-
-fn parse_dns_qname(msg: &[u8], start: usize) -> Option<(String, usize)> {
-    let mut pos = start;
-    let mut labels = Vec::new();
-    for _ in 0..64 {
-        let len = *msg.get(pos)? as usize;
-        pos += 1;
-        if len == 0 {
-            return (!labels.is_empty()).then(|| (labels.join("."), pos));
-        }
-        if len > 63 || pos + len > msg.len() {
-            return None;
-        }
-        labels.push(
-            std::str::from_utf8(&msg[pos..pos + len])
-                .ok()?
-                .to_ascii_lowercase(),
-        );
-        pos += len;
-    }
-    None
 }
