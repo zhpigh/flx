@@ -94,8 +94,10 @@ pub use config::{
 pub use diagnose::{
     DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_TIMEOUT_MS, DiagnoseOutcome, DiagnoseReport,
     DiagnoseStep, MAX_PROBE_CONCURRENCY, MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS,
-    NodeProbeResult, ProbeLatency, TcpLatencyProber, TcpLatencyProberConfig,
-    apply_probe_results_to_scorer, diagnose_url, diagnose_url_with_registry,
+    NodeProbeResult, ProbeLatency, ResolvedProbeTarget, TcpLatencyProber, TcpLatencyProberConfig,
+    apply_probe_results_to_scorer, classify_resolved_node_addrs, diagnose_url,
+    diagnose_url_with_registry, is_fake_ip, is_public_external_hostname,
+    probe_preflight_skip_reason,
 };
 pub use dns::{
     DEFAULT_DNS_CACHE_CAPACITY, DEFAULT_DNS_FAILURE_THRESHOLD, DEFAULT_DNS_FALLBACK_COOLDOWN,

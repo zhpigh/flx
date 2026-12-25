@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use flx_capture::{OsSysProxyDriver, ProxySnapshotFile, probe_tun_capability};
@@ -76,6 +77,7 @@ pub(crate) async fn handle_status(
                 "selected_outbound_latency",
                 json!(selected_outbound_latency),
             ),
+            ("probe_epoch", json!(rt.probe_epoch.load(Ordering::Relaxed))),
             ("quarantined_count", json!(sub_health.quarantined_count)),
             ("healthy_count", json!(sub_health.healthy_count)),
             ("dns_health", json!(dns_health)),

@@ -15,37 +15,39 @@ func v1RuleRowView(
     expanded: Bool,
     testing: Bool,
     viewModel: AppViewModel,
-    palette p: FlxCraftPalette
+    palette p: FlxCraftPalette,
+    localeStore: GlobalLocaleStore
 ) -> AnyView {
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let action = v1RuleAction(for: rule)
     let hitCol = v1RuleActionColor(action, palette: p)
     let exitTxt: String? = action == "proxy" ? viewModel.humanizedRuleOutboundLabel(for: rule.outbound) : nil
-    let title = v1RuleDisplayTitle(rule)
+    let title = v1RuleDisplayTitle(rule, localeStore: localeStore)
 
     let chev = p.ic(expanded ? "chevron.down" : "chevron.right", _fs(19, 2, 22)).flxFrame(width: 24, height: 24)
     var leftParts: [AnyView] = [chev, p.t(title, _fs(25, 1, 21, 1))]
     if isHit {
         leftParts.append(
-            flxText("命中", 10, .medium, hitCol)
+            flxText(L("命中"), 10, .medium, hitCol)
                 .flxPadH(5).flxFrame(height: 17)
                 .craftBg(hitCol.opacity(p.isDark ? 0.14 : 0.10), radius: 4)
         )
     }
     leftParts.append(
-        V1SharedUI.rulePill(action: action, exitLabel: exitTxt, palette: p, disabled: testing) {
+        V1SharedUI.rulePill(action: action, exitLabel: exitTxt, palette: p, localeStore: localeStore, disabled: testing) {
             viewModel.openEditRuleSheet(rule)
         }
     )
 
-    var moreItems: [FlxMenuItem] = [.item("编辑", icon: "pencil") { viewModel.openEditRuleSheet(rule) }]
+    var moreItems: [FlxMenuItem] = [.item(L("编辑"), icon: "pencil") { viewModel.openEditRuleSheet(rule) }]
     if index > 0 {
-        moreItems.append(.item("上移", icon: "arrow.up") { flxTask { _ = await viewModel.moveRule(id: rule.id, by: -1) } })
+        moreItems.append(.item(L("上移"), icon: "arrow.up") { flxTask { _ = await viewModel.moveRule(id: rule.id, by: -1) } })
     }
     if index < total - 1 {
-        moreItems.append(.item("下移", icon: "arrow.down") { flxTask { _ = await viewModel.moveRule(id: rule.id, by: 1) } })
+        moreItems.append(.item(L("下移"), icon: "arrow.down") { flxTask { _ = await viewModel.moveRule(id: rule.id, by: 1) } })
     }
     moreItems.append(.divider)
-    moreItems.append(.item("删除", icon: "trash", destructive: true) {
+    moreItems.append(.item(L("删除"), icon: "trash", destructive: true) {
         flxTask { _ = await viewModel.deleteRule(id: rule.id) }
     })
 
@@ -59,7 +61,7 @@ func v1RuleRowView(
         CraftToggleSwitch(isOn: rule.enabled, activeColor: p.accent, palette: p, compact: true, disabled: testing, accessibilityLabel: title) { next in
             flxTask { _ = await viewModel.toggleRule(id: rule.id, enabled: next) }
         },
-        V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 26, boxH: 24)
+        V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 26, boxH: 24, help: L("更多操作"))
     )
     .flxPad(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10))
     .flxFillBg(isHit ? hitCol.opacity(p.isDark ? 0.12 : 0.08) : .clear)
@@ -67,7 +69,7 @@ func v1RuleRowView(
 
     var stack: [AnyView] = [mainRow]
     if expanded {
-        let tagLabel = v1IsAppRule(rule) ? "应用" : "地址"
+        let tagLabel = L(v1IsAppRule(rule) ? "应用" : "地址")
         let items = v1RuleExpandedItems(rule)
         var chips: [AnyView] = []
         for item in items {
@@ -96,30 +98,32 @@ func v1FallbackRuleRowView(
     testing: Bool,
     testMatch: InstantRuleMatchPreview?,
     viewModel: AppViewModel,
-    palette p: FlxCraftPalette
+    palette p: FlxCraftPalette,
+    localeStore: GlobalLocaleStore
 ) -> AnyView {
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let fbAction = viewModel.v1State.fallbackRuleAction
     let fbHit = testing && (testMatch?.isFallback ?? false)
     let fbDimmed = testing && testMatch != nil && !fbHit
     let fbHitCol = v1RuleActionColor(fbAction, palette: p)
     let fbMenuItems: [FlxMenuItem] = [
-        .item("代理（默认出口）", icon: fbAction == "proxy" ? "checkmark" : nil) {
+        .item(L("代理（默认出口）"), icon: fbAction == "proxy" ? "checkmark" : nil) {
             viewModel.v1State.fallbackRuleAction = "proxy"; viewModel.v1State.notifyChange()
         },
-        .item("直连", icon: fbAction == "direct" ? "checkmark" : nil) {
+        .item(L("直连"), icon: fbAction == "direct" ? "checkmark" : nil) {
             viewModel.v1State.fallbackRuleAction = "direct"; viewModel.v1State.notifyChange()
         },
-        .item("拦截", icon: fbAction == "block" ? "checkmark" : nil) {
+        .item(L("拦截"), icon: fbAction == "block" ? "checkmark" : nil) {
             viewModel.v1State.fallbackRuleAction = "block"; viewModel.v1State.notifyChange()
         }
     ]
     var fbLeft: [AnyView] = [
         p.ic("pin", _fs(21, 0, 23)).flxFrame(width: 24, height: 24),
-        p.t("兜底规则", _fs(25, 1, 21, 1))
+        p.t(L("兜底规则"), _fs(25, 1, 21, 1))
     ]
     if fbHit {
         fbLeft.append(
-            flxText("命中", 10, .medium, fbHitCol)
+            flxText(L("命中"), 10, .medium, fbHitCol)
                 .flxPadH(5).flxFrame(height: 17)
                 .craftBg(fbHitCol.opacity(p.isDark ? 0.14 : 0.10), radius: 4)
         )
@@ -127,15 +131,15 @@ func v1FallbackRuleRowView(
     fbLeft.append(
         flxMenu(
             fbMenuItems,
-            label: V1SharedUI.rulePill(action: fbAction, exitLabel: nil, palette: p, disabled: testing) {},
+            label: V1SharedUI.rulePill(action: fbAction, exitLabel: nil, palette: p, localeStore: localeStore, disabled: testing) {},
             fixed: true
         )
     )
     return flxH4(8,
         flxHL(6, fbLeft).flxFillWLead(),
         flxSpacer(4),
-        CraftToggleSwitch(isOn: true, activeColor: p.accent, palette: p, compact: true, disabled: true, accessibilityLabel: "兜底规则") { _ in },
-        V1SharedUI.moreMenuButton(items: fbMenuItems, palette: p, boxW: 26, boxH: 24)
+        CraftToggleSwitch(isOn: true, activeColor: p.accent, palette: p, compact: true, disabled: true, accessibilityLabel: L("兜底规则")) { _ in },
+        V1SharedUI.moreMenuButton(items: fbMenuItems, palette: p, boxW: 26, boxH: 24, help: L("更多操作"))
     )
     .flxPad(EdgeInsets(top: 9, leading: 8, bottom: 9, trailing: 10))
     .flxFillBg(fbHit ? fbHitCol.opacity(p.isDark ? 0.12 : 0.08) : p.cardSecondary)
@@ -149,8 +153,9 @@ func v1RuleAction(for rule: UserRuleView) -> String {
     return "proxy"
 }
 
-func v1RuleActionLabel(_ action: String) -> String {
-    action == "direct" ? "直连" : (action == "block" ? "拦截" : "代理")
+@MainActor
+func v1RuleActionLabel(_ action: String, localeStore: GlobalLocaleStore) -> String {
+    V1Copy.t(localeStore, action == "direct" ? "直连" : (action == "block" ? "拦截" : "代理"))
 }
 
 func v1RuleActionColor(_ action: String, palette p: FlxCraftPalette) -> Color {
@@ -162,15 +167,16 @@ func v1IsAppRule(_ rule: UserRuleView) -> Bool {
     return k == "app_process" || k == "process_and_target"
 }
 
-func v1RuleDisplayTitle(_ rule: UserRuleView) -> String {
+@MainActor
+func v1RuleDisplayTitle(_ rule: UserRuleView, localeStore: GlobalLocaleStore) -> String {
     if let note = rule.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { return note }
     let k = rule.conditionType.lowercased()
     if k == "service_pack" {
-        return _localizedRulePackName(rule.conditionValue)
+        return V1Copy.t(localeStore, _localizedRulePackName(rule.conditionValue))
     }
     if k == "api_endpoint", let host = rule.host, !host.isEmpty { return host }
     if k == "process_and_target", let proc = rule.process, let target = rule.targetHost { return "\(proc) · \(target)" }
-    return _localizedRulePackName(rule.conditionValue)
+    return V1Copy.t(localeStore, _localizedRulePackName(rule.conditionValue))
 }
 
 private func _localizedRulePackName(_ raw: String) -> String {
@@ -222,8 +228,9 @@ func v1RuleExpandedItems(_ rule: UserRuleView) -> [String] {
 }
 
 @MainActor
-func v1MatchRuleForTest(query: String, kind: String, viewModel: AppViewModel) -> InstantRuleMatchPreview {
+func v1MatchRuleForTest(query: String, kind: String, viewModel: AppViewModel, localeStore: GlobalLocaleStore) -> InstantRuleMatchPreview {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let fallbackName = V1Copy.t(localeStore, "兜底规则")
     if kind == "app" {
         for rule in viewModel.userRules where rule.enabled && v1IsAppRule(rule) {
             let val = (rule.process ?? rule.conditionValue).lowercased()
@@ -231,7 +238,7 @@ func v1MatchRuleForTest(query: String, kind: String, viewModel: AppViewModel) ->
                 let act = v1RuleAction(for: rule)
                 return InstantRuleMatchPreview(
                     query: query,
-                    matchedRuleName: v1RuleDisplayTitle(rule),
+                    matchedRuleName: v1RuleDisplayTitle(rule, localeStore: localeStore),
                     matchedRuleId: rule.id,
                     action: act,
                     outboundLabel: act == "proxy" ? viewModel.humanizedRuleOutboundLabel(for: rule.outbound) : nil,
@@ -240,11 +247,11 @@ func v1MatchRuleForTest(query: String, kind: String, viewModel: AppViewModel) ->
             }
         }
         let fb = viewModel.v1State.fallbackRuleAction
-        return InstantRuleMatchPreview(query: query, matchedRuleName: "兜底规则", matchedRuleId: nil, action: fb, outboundLabel: nil, isFallback: true)
+        return InstantRuleMatchPreview(query: query, matchedRuleName: fallbackName, matchedRuleId: nil, action: fb, outboundLabel: nil, isFallback: true)
     }
     return viewModel.instantRuleMatchPreview(for: q) ?? InstantRuleMatchPreview(
         query: query,
-        matchedRuleName: "兜底规则",
+        matchedRuleName: fallbackName,
         matchedRuleId: nil,
         action: viewModel.v1State.fallbackRuleAction,
         outboundLabel: nil,

@@ -245,6 +245,8 @@ public extension AppViewModel {
                     let rtt = max(UInt64(1), item.rttMs ?? 1)
                     latencyByNode[item.name] = rtt; latencyFailedNodes.remove(item.name)
                     minRtt = minRtt.map { min($0, rtt) } ?? rtt
+                } else if item.isSkippedOrConfigError {
+                    latencyByNode.removeValue(forKey: item.name); latencyFailedNodes.remove(item.name)
                 } else {
                     latencyByNode.removeValue(forKey: item.name); latencyFailedNodes.insert(item.name)
                 }
@@ -309,11 +311,32 @@ public extension AppViewModel {
     }
 
     @inline(never)
-    private func applyDecodedNodes(_ decoded: [OutboundNode]) {
+    private func applyDecodedNodes(_ decoded: [OutboundNode], syncProbeStatus: Bool = false) {
         nodes = decoded
         reconcileSubscriptionGroupOrder()
         for node in decoded {
-            if let rtt = node.lastRttMs, rtt > 0, !latencyFailedNodes.contains(node.name) { latencyByNode[node.name] = rtt }
+            if let rtt = node.lastRttMs, rtt > 0 {
+                if syncProbeStatus || node.probeLatencyStatus == "reachable_ms" || !latencyFailedNodes.contains(node.name) {
+                    latencyByNode[node.name] = rtt
+                    if syncProbeStatus || node.probeLatencyStatus == "reachable_ms" {
+                        latencyFailedNodes.remove(node.name)
+                    }
+                }
+            } else if syncProbeStatus {
+                if node.probeLatencyStatus == "timeout" || node.probeLatencyStatus == "unreachable" {
+                    latencyByNode.removeValue(forKey: node.name); latencyFailedNodes.insert(node.name)
+                } else if node.probeLatencyStatus == "untested" {
+                    latencyByNode.removeValue(forKey: node.name); latencyFailedNodes.remove(node.name)
+                }
+            }
+        }
+    }
+
+    internal func refreshNodesLatencySnapshot() async {
+        let nEnv = await transport.listNodes(locale: localeStore.requestedLocale)
+        if nEnv.ok, let rawNodes = nEnv.facts["nodes"] {
+            let decoded: [OutboundNode]? = await Task.detached(priority: .userInitiated) { rawNodes.decode([OutboundNode].self) }.value
+            if let decoded { applyDecodedNodes(decoded, syncProbeStatus: true) }
         }
     }
 

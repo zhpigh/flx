@@ -40,7 +40,9 @@ func v1SubscriptionCardView(
     let pct = Int((ratio * 100.0).rounded())
     let tierColor: Color = pct >= 90 ? p.statusRed : (pct >= 70 ? p.statusAmber : p.statusGreen)
     let isSubExit = isProxyOn && viewModel.v1State.exitScopeKey == sub.group
-    let countText = isFilteredSubset ? "\(nodes.count) / \(totalCount) 节点" : "\(totalCount) 节点"
+    let countText = isFilteredSubset
+        ? V1Copy.f(localeStore, "{0} / {1} 节点", "\(nodes.count)", "\(totalCount)")
+        : V1Copy.f(localeStore, "{0} 节点", "\(totalCount)")
 
     var titleRowLeft: [AnyView] = [
         p.t(sub.group, _fs(26, 2, 21, 1)),
@@ -48,7 +50,7 @@ func v1SubscriptionCardView(
     ]
     if isSubExit {
         titleRowLeft.append(
-            flxText("出口", 10.5, .medium, p.statusGreen)
+            flxText(V1Copy.t(localeStore, "出口"), 10.5, .medium, p.statusGreen)
                 .flxPadH(6).flxFrame(height: 19)
                 .craftBg(p.statusGreen.opacity(p.isDark ? 0.14 : 0.10), radius: 5)
         )
@@ -58,35 +60,35 @@ func v1SubscriptionCardView(
     }
 
     let subMoreItems: [FlxMenuItem] = [
-        .item("设为出口", icon: "paperplane") {
+        .item(V1Copy.t(localeStore, "设为出口"), icon: "paperplane") {
             viewModel.v1State.exitScopeKey = sub.group
             viewModel.v1State.notifyChange()
             if let first = nodes.first { flxTask { await viewModel.selectNode(first.name) } }
         },
-        .item("全部测速", icon: "bolt") { flxTask { await viewModel.testLatency(names: nodes.map(\.name)) } },
-        .item("立即刷新", icon: "arrow.clockwise") { flxTask { await viewModel.refreshSingleSubscription(group: sub.group) } },
-        .item("编辑", icon: "pencil") { viewModel.openSubEditModal(editing: sub) },
-        .item("复制域名", icon: "doc.on.doc") {
+        .item(V1Copy.t(localeStore, "全部测速"), icon: "bolt") { flxTask { await viewModel.testLatency(names: nodes.map(\.name)) } },
+        .item(V1Copy.t(localeStore, "立即刷新"), icon: "arrow.clockwise") { flxTask { await viewModel.refreshSingleSubscription(group: sub.group) } },
+        .item(V1Copy.t(localeStore, "编辑"), icon: "pencil") { viewModel.openSubEditModal(editing: sub) },
+        .item(V1Copy.t(localeStore, "复制域名"), icon: "doc.on.doc") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(sub.urlHost, forType: .string)
-            viewModel.showToast("已复制链接域名", tone: .info, logToRuntime: false)
+            viewModel.showToast(V1Copy.t(localeStore, "已复制链接域名"), tone: .info, logToRuntime: false)
         },
         .divider,
-        .item("删除", icon: "trash", destructive: true) {
+        .item(V1Copy.t(localeStore, "删除"), icon: "trash", destructive: true) {
             flxTask { _ = await viewModel.removeSubscription(group: sub.group, removeNodes: true) }
         }
     ]
 
     let inlineActions = flxH4(2,
-        V1SharedUI.iconAction("paperplane", help: "设为出口", palette: p, size: 11.5, boxW: 26, boxH: 24) {
+        V1SharedUI.iconAction("paperplane", help: V1Copy.t(localeStore, "设为出口"), palette: p, size: 11.5, boxW: 26, boxH: 24) {
             viewModel.v1State.exitScopeKey = sub.group
             viewModel.v1State.notifyChange()
             if let first = nodes.first { flxTask { await viewModel.selectNode(first.name) } }
         },
-        V1SharedUI.iconAction("bolt", help: "测速该订阅全部节点", palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
+        V1SharedUI.iconAction("bolt", help: V1Copy.t(localeStore, "测速该订阅全部节点"), palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
             flxTask { await viewModel.testLatency(names: nodes.map(\.name)) }
         },
-        V1SharedUI.iconAction("arrow.clockwise", help: "立即刷新订阅", palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isRefreshingSubscriptions) {
+        V1SharedUI.iconAction("arrow.clockwise", help: V1Copy.t(localeStore, "立即刷新订阅"), palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isRefreshingSubscriptions) {
             flxTask { await viewModel.refreshSingleSubscription(group: sub.group) }
         },
         V1SharedUI.moreMenuButton(items: subMoreItems, palette: p, boxW: 26, boxH: 24)
@@ -96,20 +98,20 @@ func v1SubscriptionCardView(
     if let used = sub.usedBytes, let total = sub.totalBytes, total > 0 {
         let usedGb = String(format: "%.1f", Double(used) / 1_073_741_824.0)
         let totalGb = String(format: "%.0f", Double(total) / 1_073_741_824.0)
-        metaLeft.append(flxNumericText("已用 \(usedGb)/\(totalGb) GB", 11.5, .regular, tierColor).flxNoWrap())
+        metaLeft.append(flxNumericText(V1Copy.f(localeStore, "已用 {0}/{1} GB", usedGb, totalGb), 11.5, .regular, tierColor).flxNoWrap())
     }
-    metaLeft.append(p.n("到期 \(sub.formattedExpiryDate ?? "长期有效")", _fs(23, 0, 22, 9)))
+    metaLeft.append(p.n(V1Copy.f(localeStore, "到期 {0}", sub.formattedExpiryDate ?? V1Copy.t(localeStore, "长期有效")), _fs(23, 0, 22, 9)))
 
     let metaRight: AnyView
     if let errText = viewModel.v1State.subSyncErrorByGroup[sub.group], !errText.isEmpty {
         metaRight = flxH2(6,
             flxText(errText, 11, .regular, p.statusAmber).flxLineLimit(1),
-            _flxPlainTask(p.t("重试", _fs(21, 1, 21)).flxPadH(5).flxFrame(height: 18)) {
+            _flxPlainTask(p.t(V1Copy.t(localeStore, "重试"), _fs(21, 1, 21)).flxPadH(5).flxFrame(height: 18)) {
                 await viewModel.refreshSingleSubscription(group: sub.group)
             }
         )
     } else {
-        metaRight = p.t("刷新 \(_subUpdatedLabel(sub.lastUpdatedUnixSecs))", _fs(22, 0, 23, 9))
+        metaRight = p.t(V1Copy.f(localeStore, "刷新 {0}", _subUpdatedLabel(sub.lastUpdatedUnixSecs, localeStore: localeStore)), _fs(22, 0, 23, 9))
     }
 
     let toggleExpand: () -> Void = {
@@ -136,7 +138,7 @@ func v1SubscriptionCardView(
     if expanded {
         let childrenView: AnyView
         if nodes.isEmpty {
-            childrenView = p.t("该订阅下暂无节点", _fs(23, 0, 22)).flxPad(16, 10).flxFillWLead()
+            childrenView = p.t(V1Copy.t(localeStore, "该订阅下暂无节点"), _fs(23, 0, 22)).flxPad(16, 10).flxFillWLead()
         } else {
             childrenView = v1LazyIndexedList(count: nodes.count, spacing: 0) { idx in
                 let row = v1NodeRowView(
@@ -174,11 +176,11 @@ func v1ManualNodesCardView(
     let headerRow = flxH4(6,
         p.ic(expanded ? "chevron.down" : "chevron.right", _fs(20, 2, 22)).flxFrame(width: 24, height: 24),
         flxH2(7,
-            p.t("手动节点", _fs(26, 2, 21, 1)),
-            p.n("\(totalCount) 节点", _fs(21, 0, 22)).flxPadH(6).flxFrame(height: 19).flxBg(p, 10, 5)
+            p.t(V1Copy.t(localeStore, "手动节点"), _fs(26, 2, 21, 1)),
+            p.n(V1Copy.f(localeStore, "{0} 节点", "\(totalCount)"), _fs(21, 0, 22)).flxPadH(6).flxFrame(height: 19).flxBg(p, 10, 5)
         ),
         flxSpacer(4),
-        V1SharedUI.iconAction("bolt", help: "测速全部手动节点", palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
+        V1SharedUI.iconAction("bolt", help: V1Copy.t(localeStore, "测速全部手动节点"), palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
             flxTask { await viewModel.testLatency(names: nodes.map(\.name)) }
         }
     )
@@ -218,7 +220,7 @@ func v1NodeRowView(
     let latStr: String = {
         switch latDisplay {
         case .measured(let ms): return ms > 0 ? "\(ms)ms" : "—"
-        case .timeout: return "超时"
+        case .timeout: return V1Copy.t(localeStore, "超时")
         case .untested: return "—"
         }
     }()
@@ -236,24 +238,24 @@ func v1NodeRowView(
     }
     if isSel && isProxyOn {
         leftItems.append(
-            flxText("出口", 10, .medium, p.statusGreen)
+            flxText(V1Copy.t(localeStore, "出口"), 10, .medium, p.statusGreen)
                 .flxPadH(5).flxFrame(height: 17)
                 .craftBg(p.statusGreen.opacity(p.isDark ? 0.14 : 0.10), radius: 4)
         )
     }
 
     let nodeMenu: [FlxMenuItem] = [
-        .item("测速", icon: "bolt") { flxTask { await viewModel.testLatency(names: [node.name]) } },
-        .item("设为出口", icon: "paperplane") { flxTask { await viewModel.selectNode(node.name) } },
-        .item("编辑", icon: "pencil") { viewModel.openNodeEditModal(editing: node) },
-        .item("复制链接", icon: "doc.on.doc") {
+        .item(V1Copy.t(localeStore, "测速"), icon: "bolt") { flxTask { await viewModel.testLatency(names: [node.name]) } },
+        .item(V1Copy.t(localeStore, "设为出口"), icon: "paperplane") { flxTask { await viewModel.selectNode(node.name) } },
+        .item(V1Copy.t(localeStore, "编辑"), icon: "pencil") { viewModel.openNodeEditModal(editing: node) },
+        .item(V1Copy.t(localeStore, "复制链接"), icon: "doc.on.doc") {
             let link = "\(node.protocolName)://\(node.server):\(node.port)#\(node.name)"
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(link, forType: .string)
-            viewModel.showToast("已复制节点链接", tone: .info, logToRuntime: false)
+            viewModel.showToast(V1Copy.t(localeStore, "已复制节点链接"), tone: .info, logToRuntime: false)
         },
         .divider,
-        .item("删除", icon: "trash", destructive: true) { flxTask { await viewModel.removeNode(name: node.name) } }
+        .item(V1Copy.t(localeStore, "删除"), icon: "trash", destructive: true) { flxTask { await viewModel.removeNode(name: node.name) } }
     ]
 
     return _flxHoverState { hovered in
@@ -308,11 +310,12 @@ private func _formatProtocolTag(_ raw: String) -> String {
     }
 }
 
-private func _subUpdatedLabel(_ unixSecs: UInt64) -> String {
-    guard unixSecs > 0 else { return "5 分钟前" }
+@MainActor
+private func _subUpdatedLabel(_ unixSecs: UInt64, localeStore: GlobalLocaleStore) -> String {
+    guard unixSecs > 0 else { return V1Copy.f(localeStore, "{0} 分钟前", "5") }
     let delta = Int(Date().timeIntervalSince1970) - Int(unixSecs)
-    if delta < 90 { return "刚刚" }
-    if delta < 3600 { return "\(max(1, delta / 60)) 分钟前" }
-    if delta < 86400 { return "\(max(1, delta / 3600)) 小时前" }
-    return "\(max(1, delta / 86400)) 天前"
+    if delta < 90 { return V1Copy.t(localeStore, "刚刚") }
+    if delta < 3600 { return V1Copy.f(localeStore, "{0} 分钟前", "\(max(1, delta / 60))") }
+    if delta < 86400 { return V1Copy.f(localeStore, "{0} 小时前", "\(max(1, delta / 3600))") }
+    return V1Copy.f(localeStore, "{0} 天前", "\(max(1, delta / 86400))")
 }

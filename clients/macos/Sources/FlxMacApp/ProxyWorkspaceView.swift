@@ -19,6 +19,7 @@ func ProxyWorkspaceView(
     forceSubTab: ProxySubTab? = nil
 ) -> AnyView {
     let _ = (middleColumnWidth, isRailCollapsed, initialDetailStripExpanded, initialInspectorPresented)
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let p = FlxCraftPalette.resolve(themeController.resolvedTheme)
     let activeTab = forceSubTab ?? viewModel.v1State.proxySubTab
     let tabs = ProxySubTab.allCases
@@ -26,7 +27,7 @@ func ProxyWorkspaceView(
 
     let pageHead = flxZList(alignment: .center, [
         flxH3(8,
-            p.t("代理", _fs(34, 2, 21)).flxTrack(-0.3),
+            p.t(L("代理"), _fs(34, 2, 21)).flxTrack(-0.3),
             flxSpacer(4),
             Color.clear.flxFrame(width: 48, height: 1)
         ),
@@ -35,7 +36,7 @@ func ProxyWorkspaceView(
     .flxFrame(height: 32)
 
     let subSeg = flxSegmented(
-        labels: ["节点", "规则"],
+        labels: [L("节点"), L("规则")],
         selected: selectedIdx,
         palette: p,
         compact: false
@@ -49,25 +50,25 @@ func ProxyWorkspaceView(
         let allCollapsed = !allSubKeys.isEmpty && allSubKeys.isSubset(of: viewModel.v1State.collapsedSubGroups)
         let plusMenu = V1SharedUI.primaryPlusMenu(
             items: [
-                .item("新增订阅", icon: "link") { viewModel.openSubEditModal(editing: nil) },
-                .item("新增节点", icon: "plus.circle") { viewModel.openNodeEditModal(editing: nil) },
-                .item("粘贴链接 / 扫码导入", icon: "qrcode.viewfinder") {
+                .item(L("新增订阅"), icon: "link") { viewModel.openSubEditModal(editing: nil) },
+                .item(L("新增节点"), icon: "plus.circle") { viewModel.openNodeEditModal(editing: nil) },
+                .item(L("粘贴链接 / 扫码导入"), icon: "qrcode.viewfinder") {
                     viewModel.lastAddError = nil
                     viewModel.isAddSheetPresented = true
                 },
                 .divider,
-                .item("订阅管理与清理", icon: "slider.horizontal.3") {
+                .item(L("订阅管理与清理"), icon: "slider.horizontal.3") {
                     viewModel.isSubManagerSheetPresented = true
                 }
             ],
-            help: "新增订阅或节点",
+            help: L("新增订阅或节点"),
             palette: p
         )
         let moreItems: [FlxMenuItem] = [
-            .item("全部测速", icon: "bolt") { flxTask { await viewModel.testLatency() } },
-            .item("全部刷新", icon: "arrow.clockwise") { flxTask { await viewModel.refreshAllSubscriptions() } },
+            .item(L("全部测速"), icon: "bolt") { flxTask { await viewModel.testLatency() } },
+            .item(L("全部刷新"), icon: "arrow.clockwise") { flxTask { await viewModel.refreshAllSubscriptions() } },
             .divider,
-            .item(allCollapsed ? "全部展开" : "全部收起", icon: allCollapsed ? "chevron.down" : "chevron.up") {
+            .item(L(allCollapsed ? "全部展开" : "全部收起"), icon: allCollapsed ? "chevron.down" : "chevron.up") {
                 if allCollapsed {
                     viewModel.v1State.collapsedSubGroups.removeAll()
                 } else {
@@ -76,33 +77,33 @@ func ProxyWorkspaceView(
                 viewModel.v1State.notifyChange()
             },
             .divider,
-            .item("订阅管理与清理", icon: "slider.horizontal.3") {
+            .item(L("订阅管理与清理"), icon: "slider.horizontal.3") {
                 viewModel.isSubManagerSheetPresented = true
             }
         ]
         let iconGroup = V1SharedUI.compactIconGroup([
-            V1SharedUI.iconAction("bolt", help: "全部测速", palette: p, disabled: viewModel.isTestingLatency) {
+            V1SharedUI.iconAction("bolt", help: L("全部测速"), palette: p, disabled: viewModel.isTestingLatency) {
                 flxTask { await viewModel.testLatency() }
             },
-            V1SharedUI.iconAction("arrow.clockwise", help: "全部刷新", palette: p, disabled: viewModel.isRefreshingSubscriptions) {
+            V1SharedUI.iconAction("arrow.clockwise", help: L("全部刷新"), palette: p, disabled: viewModel.isRefreshingSubscriptions) {
                 flxTask { await viewModel.refreshAllSubscriptions() }
             },
-            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28)
+            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28, help: L("更多操作"))
         ], palette: p)
         rightActions = flxH2(8, plusMenu, iconGroup)
     } else {
         let isTest = viewModel.v1State.rulesTestMode
         let allRuleIds = Set(viewModel.userRules.map(\.id))
         let allExpanded = !allRuleIds.isEmpty && allRuleIds.isSubset(of: viewModel.v1State.expandedRuleIds)
-        let plusBtn = V1SharedUI.primaryPlusButton(help: "新增规则", palette: p, disabled: isTest) {
+        let plusBtn = V1SharedUI.primaryPlusButton(help: L("新增规则"), palette: p, disabled: isTest) {
             viewModel.openAddRuleSheet()
         }
         let moreItems: [FlxMenuItem] = [
-            .item(isTest ? "退出命中测试" : "命中测试", icon: "scope") {
+            .item(L(isTest ? "退出命中测试" : "命中测试"), icon: "scope") {
                 viewModel.v1State.rulesTestMode.toggle()
                 viewModel.v1State.notifyChange()
             },
-            .item(allExpanded ? "全部收起" : "全部展开", icon: allExpanded ? "chevron.up" : "chevron.down") {
+            .item(L(allExpanded ? "全部收起" : "全部展开"), icon: allExpanded ? "chevron.up" : "chevron.down") {
                 if allExpanded {
                     viewModel.v1State.expandedRuleIds.removeAll()
                 } else {
@@ -111,7 +112,7 @@ func ProxyWorkspaceView(
                 viewModel.v1State.notifyChange()
             },
             .divider,
-            .item("分流规则库管理", icon: "tray.full") {
+            .item(L("分流规则库管理"), icon: "tray.full") {
                 viewModel.v1State.isRuleDbSheetPresented = true
                 viewModel.v1State.notifyChange()
                 flxTask { await viewModel.refreshRemoteRuleSets() }
@@ -120,7 +121,7 @@ func ProxyWorkspaceView(
         let iconGroup = V1SharedUI.compactIconGroup([
             V1SharedUI.iconAction(
                 "scope",
-                help: isTest ? "退出命中测试" : "命中测试",
+                help: L(isTest ? "退出命中测试" : "命中测试"),
                 palette: p,
                 activeTint: isTest ? p.statusBlue : nil
             ) {
@@ -129,7 +130,7 @@ func ProxyWorkspaceView(
             },
             V1SharedUI.iconAction(
                 allExpanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
-                help: allExpanded ? "全部收起" : "全部展开",
+                help: L(allExpanded ? "全部收起" : "全部展开"),
                 palette: p,
                 disabled: viewModel.userRules.isEmpty
             ) {
@@ -140,7 +141,7 @@ func ProxyWorkspaceView(
                 }
                 viewModel.v1State.notifyChange()
             },
-            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28)
+            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28, help: L("更多操作"))
         ], palette: p)
         rightActions = flxH2(8, plusBtn, iconGroup)
     }

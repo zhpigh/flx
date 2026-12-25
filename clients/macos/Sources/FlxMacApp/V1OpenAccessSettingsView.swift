@@ -17,25 +17,26 @@ enum V1OpenAccessSettingsView {
         palette p: FlxCraftPalette,
         onSaved: @escaping () -> Void
     ) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(localeStore, $0) }
         let tabs = OpenAccessTab.allCases
         let curTab = viewModel.v1State.openAccessTab
         let tabBar = flxH3(8,
-            flxSegmented(labels: ["接入", "能力", "权限"], selected: tabs.firstIndex(of: curTab) ?? 0, palette: p, compact: true) { idx in
+            flxSegmented(labels: [L("接入"), L("能力"), L("权限")], selected: tabs.firstIndex(of: curTab) ?? 0, palette: p, compact: true) { idx in
                 viewModel.v1State.openAccessTab = tabs[idx]; viewModel.v1State.notifyChange()
             },
             flxSpacer(4),
-            p.b("调用记录", nil, _bf(26, 10, 22, false, false)) {
+            p.b(L("调用记录"), nil, _bf(26, 10, 22, false, false)) {
                 viewModel.selectSettingsSection(.activityLog)
             }
         )
         let body: AnyView
         switch curTab {
-        case .connect: body = connectTab(vm: viewModel, p: p, onSaved: onSaved)
-        case .capabilities: body = capabilitiesTab(vm: viewModel, p: p, onSaved: onSaved)
-        case .permissions: body = permissionsTab(vm: viewModel, p: p, onSaved: onSaved)
+        case .connect: body = connectTab(vm: viewModel, loc: localeStore, p: p, onSaved: onSaved)
+        case .capabilities: body = capabilitiesTab(vm: viewModel, loc: localeStore, p: p, onSaved: onSaved)
+        case .permissions: body = permissionsTab(vm: viewModel, loc: localeStore, p: p, onSaved: onSaved)
         }
         return flxV3(12,
-            p.t("通过 MCP 与命令行向外部 AI 客户端及终端安全开放 flx 能力，开箱即用。", _fs(23, 0, 22, 2)),
+            p.t(L("通过 MCP 与命令行向外部 AI 客户端及终端安全开放 flx 能力，开箱即用。"), _fs(23, 0, 22, 2)),
             tabBar,
             body
         )
@@ -55,10 +56,12 @@ enum V1OpenAccessSettingsView {
     }
 
     @inline(never)
-    private static func connectTab(vm: AppViewModel, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
+    private static func connectTab(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(loc, $0) }
         let st = vm.v1State
         let cliProbe = detectedCliPath()
         let cliBin = cliProbe.displayPath
+        let cliOn = st.cliInstalled || cliProbe.installed
         let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF4F4F4)
         let portBind = Binding<String>(
             get: { vm.v1State.httpPort },
@@ -70,14 +73,14 @@ enum V1OpenAccessSettingsView {
         )
 
         let circles: [(id: String, label: String)] = vm.wave3031.circles.isEmpty
-            ? [("personal", "默认局域网")]
-            : vm.wave3031.circles.map { ($0.circleId, $0.isPersonal ? "默认局域网" : $0.displayName) }
+            ? [("personal", L("默认局域网"))]
+            : vm.wave3031.circles.map { ($0.circleId, $0.isPersonal ? L("默认局域网") : $0.displayName) }
 
         var mcpRows: [AnyView] = [
             flxH3(10,
-                flxV2(2, p.t("本地直连（stdio）", _fs(25, 1, 21)), p.t("本机 AI 直接拉起进程通信，不开放网络端口，最安全（推荐）", _fs(22, 0, 23, 2))).flxFillWLead(),
+                flxV2(2, p.t(L("本地直连（stdio）"), _fs(25, 1, 21)), p.t(L("本机 AI 直接拉起进程通信，不开放网络端口，最安全（推荐）"), _fs(22, 0, 23, 2))).flxFillWLead(),
                 flxSpacer(4),
-                CraftToggleSwitch(isOn: st.stdioEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "本地直连 stdio") { next in
+                CraftToggleSwitch(isOn: st.stdioEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("本地直连（stdio）")) { next in
                     vm.v1State.stdioEnabled = next; vm.v1State.notifyChange()
                     flxTask { await vm.syncOpenAccessConfig(); onSaved() }
                 }
@@ -87,12 +90,14 @@ enum V1OpenAccessSettingsView {
 
         var httpBlock: [AnyView] = [
             flxH4(8,
-                flxV2(2, p.t("HTTP 接口", _fs(25, 1, 21)), p.t(st.httpEnabled ? "本机 127.0.0.1:\(st.httpPort) 与已勾选虚拟局域网可访问" : "开启后默认允许本机访问，可按虚拟局域网白名单开放", _fs(22, 0, 23, 2))).flxFillWLead(),
+                flxV2(2, p.t(L("HTTP 接口"), _fs(25, 1, 21)), p.t(st.httpEnabled ? V1Copy.f(loc, "本机 127.0.0.1:{0} 与已勾选虚拟局域网可访问", st.httpPort) : L("开启后默认允许本机访问，可按虚拟局域网白名单开放"), _fs(22, 0, 23, 2))).flxFillWLead(),
                 flxSpacer(4),
                 st.httpEnabled
-                    ? flxTextField("7891", text: portBind, size: 12, color: p.textPrimary).flxPadH(9).flxFrame(width: 72, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField()
+                    ? flxTextField("7891", text: portBind, size: 12, color: p.textPrimary) {
+                        flxTask { await vm.syncOpenAccessConfig(); onSaved() }
+                    }.flxPadH(9).flxFrame(width: 72, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField()
                     : AnyView(EmptyView()),
-                CraftToggleSwitch(isOn: st.httpEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "HTTP 接口") { next in
+                CraftToggleSwitch(isOn: st.httpEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("HTTP 接口")) { next in
                     vm.v1State.httpEnabled = next; vm.v1State.notifyChange()
                     flxTask { await vm.syncOpenAccessConfig(); onSaved() }
                 }
@@ -117,7 +122,7 @@ enum V1OpenAccessSettingsView {
             }
             httpBlock.append(
                 flxV2(7,
-                    p.t("按虚拟局域网白名单控制", _fs(21, 1, 22)),
+                    p.t(L("按虚拟局域网白名单控制"), _fs(21, 1, 22)),
                     flxHL(6, chips)
                 ).flxPad(11, 9).flxFillWLead().flxBg(p, 4, 8)
             )
@@ -126,9 +131,11 @@ enum V1OpenAccessSettingsView {
         mcpRows.append(p.div())
         mcpRows.append(
             flxH3(10,
-                flxV2(2, p.t("单次调用超时（秒）", _fs(25, 1, 21)), p.t("防止外部 AI 测速或抓包长时间占用连接，0 表示不限时", _fs(22, 0, 23, 1))).flxFillWLead(),
+                flxV2(2, p.t(L("单次调用超时（秒）"), _fs(25, 1, 21)), p.t(L("防止外部 AI 测速或抓包长时间占用连接，0 表示不限时"), _fs(22, 0, 23, 1))).flxFillWLead(),
                 flxSpacer(4),
-                flxTextField("30", text: timeoutBind, size: 12, color: p.textPrimary).flxPadH(9).flxFrame(width: 72, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField()
+                flxTextField("30", text: timeoutBind, size: 12, color: p.textPrimary) {
+                    flxTask { await vm.syncOpenAccessConfig(); onSaved() }
+                }.flxPadH(9).flxFrame(width: 72, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField()
             ).flxPad(14, 11)
         )
 
@@ -150,34 +157,34 @@ enum V1OpenAccessSettingsView {
         }()
 
         let snippetCard = flxVL(0, [
-            flxH3(8, p.t("客户端接入配置", _fs(24, 1, 21)), flxSpacer(4), clientMenu).flxPad(14, 9),
+            flxH3(8, p.t(L("客户端接入配置"), _fs(24, 1, 21)), flxSpacer(4), clientMenu).flxPad(14, 9),
             p.div(),
             flxH3(8,
                 p.m(snippet, _fs(21, 0, 21, 6)).flxFillWLead(),
                 flxSpacer(4),
-                p.b("复制", "doc.on.doc", _bf(26, 9, 22, false, false)) {
+                p.b(L("复制"), "doc.on.doc", _bf(26, 9, 22, false, false)) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(snippet, forType: .string)
-                    vm.showToast("已复制 MCP 接入配置", tone: .info, logToRuntime: false)
+                    vm.showToast(L("已复制 MCP 接入配置"), tone: .info, logToRuntime: false)
                 }
             ).flxPad(14, 10).flxFillBg(p.cardSecondary)
         ]).craftElevatedCard(palette: p, cornerRadius: 10)
 
         let cliExamples: [(String, String)] = [
-            ("flx status", "查看代理与组网实时状态"),
-            ("flx nodes test", "并发测试全部节点延迟"),
-            ("flx mode set rule", "切换分流模式（rule / global / direct）")
+            ("flx status", L("查看代理与组网实时状态")),
+            ("flx nodes test", L("并发测试全部节点延迟")),
+            ("flx mode set rule", L("切换分流模式（rule / global / direct）"))
         ]
         var cliRows: [AnyView] = [
             flxH3(10,
                 flxV2(2,
-                    flxH2(6, p.t("终端命令 flx", _fs(25, 1, 21)), p.t(st.cliInstalled ? "已安装" : "未安装", _fs(20, 1, st.cliInstalled ? 28 : 23)).flxPadH(6).flxFrame(height: 18).flxBg(p, 10, 5)),
-                    p.t("安装后打开终端即可直接输入 flx 控制代理、测速与组网", _fs(22, 0, 23, 1))
+                    flxH2(6, p.t(L("终端命令 flx"), _fs(25, 1, 21)), p.t(L(cliOn ? "已安装" : "未安装"), _fs(20, 1, cliOn ? 28 : 23)).flxPadH(6).flxFrame(height: 18).flxBg(p, 10, 5)),
+                    p.t(L("安装后打开终端即可直接输入 flx 控制代理、测速与组网"), _fs(22, 0, 23, 1))
                 ).flxFillWLead(),
                 flxSpacer(4),
-                p.b(st.cliInstalled ? "卸载命令" : "安装到终端", nil, _bf(26, 10, 22, false, false)) {
-                    vm.v1State.cliInstalled.toggle(); vm.v1State.notifyChange()
-                    vm.showToast(vm.v1State.cliInstalled ? "已启用 \(cliBin)" : "已停用终端命令 flx", tone: .info, logToRuntime: false)
+                p.b(L(cliOn ? "卸载命令" : "安装到终端"), nil, _bf(26, 10, 22, false, false)) {
+                    vm.v1State.cliInstalled = !cliOn; vm.v1State.notifyChange()
+                    vm.showToast(vm.v1State.cliInstalled ? V1Copy.f(loc, "已启用 {0}", cliBin) : L("已停用终端命令 flx"), tone: .info, logToRuntime: false)
                 }
             ).flxPad(14, 11)
         ]
@@ -191,23 +198,24 @@ enum V1OpenAccessSettingsView {
                     _flxPlainBtn(p.ic("doc.on.doc", _fs(20, 0, 22)).flxFrame(width: 24, height: 24)) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(cmd, forType: .string)
-                        vm.showToast("已复制：\(cmd)", tone: .info, logToRuntime: false)
-                    }.flxHelp("复制命令")
+                        vm.showToast(V1Copy.f(loc, "已复制：{0}", cmd), tone: .info, logToRuntime: false)
+                    }.flxHelp(L("复制命令"))
                 ).flxPad(14, 8)
             )
         }
 
         return flxVL(12, [
-            flxV2(6, p.t("MCP 接入", _fs(22, 1, 22)).flxPad(.leading, 2), flxVL(0, mcpRows).craftElevatedCard(palette: p, cornerRadius: 10)),
+            flxV2(6, p.t(L("MCP 接入"), _fs(22, 1, 22)).flxPad(.leading, 2), flxVL(0, mcpRows).craftElevatedCard(palette: p, cornerRadius: 10)),
             snippetCard,
-            flxV2(6, p.t("命令行接入（CLI）", _fs(22, 1, 22)).flxPad(.leading, 2), flxVL(0, cliRows).craftElevatedCard(palette: p, cornerRadius: 10))
+            flxV2(6, p.t(L("命令行接入（CLI）"), _fs(22, 1, 22)).flxPad(.leading, 2), flxVL(0, cliRows).craftElevatedCard(palette: p, cornerRadius: 10))
         ])
     }
 
     @inline(never)
-    private static func capabilitiesTab(vm: AppViewModel, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
+    private static func capabilitiesTab(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(loc, $0) }
         let allCaps = OpenAccessCatalog.capabilities
-        let levels = [("all", "全部"), ("read", "读"), ("write", "写"), ("high", "危")]
+        let levels = [("all", L("全部")), ("read", L("读")), ("write", L("写")), ("high", L("危"))]
 
         return _flxBagState(_FlxBag(i: 0, s0: "", s1: "all", set: ["proxy"])) { bag in
             let searchBind = Binding<String>(get: { bag.wrappedValue.s0 }, set: { bag.wrappedValue.s0 = $0 })
@@ -218,12 +226,12 @@ enum V1OpenAccessSettingsView {
             let topBar = flxH3(8,
                 flxH2(6,
                     p.ic("magnifyingglass", _fs(22, 0, 23)),
-                    flxTextField("搜索 62 项能力、命令或接口名…", text: searchBind, size: 12, color: p.textPrimary)
+                    flxTextField(L("搜索 62 项能力、命令或接口名…"), text: searchBind, size: 12, color: p.textPrimary)
                 ).flxPad(10, 6).flxBox(p, 9, 5, 8),
                 flxSegmented(labels: levels.map(\.1), selected: levels.firstIndex(where: { $0.0 == lvFilter }) ?? 0, palette: p, compact: true) { idx in
                     bag.wrappedValue.s1 = levels[idx].0
                 },
-                p.b(enabledCount == allCaps.count ? "全部关闭" : "全部开启", nil, _bf(26, 9, 22, false, false)) {
+                p.b(L(enabledCount == allCaps.count ? "全部关闭" : "全部开启"), nil, _bf(26, 9, 22, false, false)) {
                     let target = enabledCount != allCaps.count
                     for cap in allCaps { vm.v1State.capabilityEnabled[cap.id] = target }
                     vm.v1State.notifyChange()
@@ -245,7 +253,7 @@ enum V1OpenAccessSettingsView {
                 var rows: [AnyView] = [
                     _flxPlainBtn(
                         flxH4(8,
-                            p.t(grp.name, _fs(25, 2, 21)),
+                            p.t(L(grp.name), _fs(25, 2, 21)),
                             p.n("\(onInGrp)/\(items.count)", _fs(21, 0, 23)),
                             flxSpacer(4),
                             p.ic(expanded ? "chevron.down" : "chevron.right", _fs(19, 2, 23))
@@ -260,16 +268,17 @@ enum V1OpenAccessSettingsView {
                         rows.append(p.div())
                         let isOn = vm.v1State.capabilityEnabled[cap.id] ?? true
                         let lvColor: Color = cap.level == "high" ? p.statusRed : (cap.level == "write" ? p.statusAmber : p.textSecondary)
-                        let lvText = cap.level == "high" ? "危" : (cap.level == "write" ? "写" : "读")
+                        let lvText = L(cap.level == "high" ? "危" : (cap.level == "write" ? "写" : "读"))
+                        let capDisplayTitle = loc.activeCanonicalLanguageCode.hasPrefix("zh") ? cap.title : cap.id
                         rows.append(
                             flxH4(8,
                                 flxV2(2,
-                                    p.t(cap.title, _fs(24, 1, 21, 1)),
+                                    p.t(capDisplayTitle, _fs(24, 1, 21, 1)),
                                     p.m("\(cap.cli) · \(cap.id)", _fs(20, 0, 23, 5))
                                 ).flxFillWLead(),
                                 flxSpacer(4),
                                 flxText(lvText, 10.5, .medium, lvColor).flxPadH(6).flxFrame(height: 18).craftBg(lvColor.opacity(0.12), radius: 4),
-                                CraftToggleSwitch(isOn: isOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: cap.title) { next in
+                                CraftToggleSwitch(isOn: isOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: capDisplayTitle) { next in
                                     flxTask { await vm.toggleOpenAccessCapability(id: cap.id, enabled: next); onSaved() }
                                 }
                             ).flxPad(14, 8).flxFillBg(p.cardSecondary)
@@ -281,19 +290,20 @@ enum V1OpenAccessSettingsView {
 
             return flxVL(10, [
                 topBar,
-                p.n("共 \(OpenAccessCatalog.groupMeta.count) 组能力 · 已开启 \(enabledCount) / \(allCaps.count) 项", _fs(22, 0, 23)).flxPad(.leading, 2),
+                p.n(V1Copy.f(loc, "共 {0} 组能力 · 已开启 {1} / {2} 项", "\(OpenAccessCatalog.groupMeta.count)", "\(enabledCount)", "\(allCaps.count)"), _fs(22, 0, 23)).flxPad(.leading, 2),
                 flxVL(8, groupCards)
             ])
         }
     }
 
     @inline(never)
-    private static func permissionsTab(vm: AppViewModel, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
+    private static func permissionsTab(vm: AppViewModel, loc: GlobalLocaleStore, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(loc, $0) }
         let levels: [(OpenAccessPermLevel, String, String)] = [
-            (.denyAll, "禁止", "拒绝所有外部 AI/CLI 调用"),
-            (.readOnly, "只读", "仅允许查询状态、测速与日志"),
-            (.askApproval, "需批准", "写入与高危操作需经本机弹窗批准（推荐）"),
-            (.fullAuto, "自动放行", "信任的外部客户端可直接执行已开启能力")
+            (.denyAll, L("禁止"), L("拒绝所有外部 AI/CLI 调用")),
+            (.readOnly, L("只读"), L("仅允许查询状态、测速与日志")),
+            (.askApproval, L("需批准"), L("写入与高危操作需经本机弹窗批准（推荐）")),
+            (.fullAuto, L("自动放行"), L("信任的外部客户端可直接执行已开启能力"))
         ]
         let cur = vm.v1State.globalPerm
         let curDesc = levels.first(where: { $0.0 == cur })?.2 ?? ""
@@ -309,13 +319,13 @@ enum V1OpenAccessSettingsView {
             }
         })
 
-        let resources = [("subs", "订阅与节点配置"), ("rules", "分流规则与规则库"), ("mesh", "虚拟局域网与配对设备"), ("sys", "系统代理与虚拟网卡")]
-        let opts = [("inherit", "跟随全局"), ("deny_all", "禁止"), ("read_only", "只读"), ("ask_approval", "需批准"), ("full_auto", "自动放行")]
+        let resources = [("subs", L("订阅与节点配置")), ("rules", L("分流规则与规则库")), ("mesh", L("虚拟局域网与配对设备")), ("sys", L("系统代理与虚拟网卡"))]
+        let opts = [("inherit", L("跟随全局")), ("deny_all", L("禁止")), ("read_only", L("只读")), ("ask_approval", L("需批准")), ("full_auto", L("自动放行"))]
         var resRows: [AnyView] = []
         for (idx, res) in resources.enumerated() {
             if idx > 0 { resRows.append(p.div()) }
             let val = vm.v1State.resourcePermOverrides[res.0] ?? "inherit"
-            let label = opts.first(where: { $0.0 == val })?.1 ?? "跟随全局"
+            let label = opts.first(where: { $0.0 == val })?.1 ?? L("跟随全局")
             let menu = flxMenu(opts.map { o in
                 .item(o.1, icon: val == o.0 ? "checkmark" : nil) {
                     vm.v1State.resourcePermOverrides[res.0] = o.0; vm.v1State.notifyChange(); onSaved()
@@ -326,11 +336,11 @@ enum V1OpenAccessSettingsView {
 
         return flxVL(12, [
             flxV2(6,
-                p.t("全局默认权限", _fs(22, 1, 22)).flxPad(.leading, 2),
+                p.t(L("全局默认权限"), _fs(22, 1, 22)).flxPad(.leading, 2),
                 flxV2(9, permButtons, p.t(curDesc, _fs(22, 0, 23, 2))).flxPad(14, 12).craftElevatedCard(palette: p, cornerRadius: 10)
             ),
             flxV2(6,
-                p.t("按资源访问控制", _fs(22, 1, 22)).flxPad(.leading, 2),
+                p.t(L("按资源访问控制"), _fs(22, 1, 22)).flxPad(.leading, 2),
                 flxVL(0, resRows).craftElevatedCard(palette: p, cornerRadius: 10)
             )
         ])

@@ -116,7 +116,7 @@ func flxLazyVList(
 @inline(never) func _flxFillBg(_ v: AnyView, _ color: Color) -> AnyView { AnyView(v.background(color)) }
 @inline(never) func _flxTextAlign(_ v: AnyView, _ align: TextAlignment) -> AnyView { AnyView(v.multilineTextAlignment(align)) }
 @inline(never) func _flxTrack(_ v: AnyView, _ tracking: CGFloat) -> AnyView { AnyView(v.tracking(tracking)) }
-@inline(never) func _flxPlainBtn(_ label: AnyView, action: @escaping () -> Void) -> AnyView { AnyView(Button(action: action) { label }.buttonStyle(.plain)) }
+@inline(never) func _flxPlainBtn(_ label: AnyView, action: @escaping () -> Void) -> AnyView { AnyView(Button(action: action) { label }.buttonStyle(.plain)).flxCursor(.pointingHand) }
 @inline(never) func _flxPlainStyle(_ v: AnyView) -> AnyView { AnyView(v.buttonStyle(.plain)) }
 
 @inline(never)
@@ -158,13 +158,13 @@ func _flxShadow(_ v: AnyView, color: Color, radius: CGFloat, y: CGFloat) -> AnyV
 
 @inline(never)
 func _flxTap(_ v: AnyView, _ perform: @escaping () -> Void) -> AnyView {
-    AnyView(v.onTapGesture(perform: perform))
+    AnyView(v.onTapGesture(perform: perform)).flxCursor(.pointingHand)
 }
 
 @inline(never)
 func flxModalBackdrop(_ card: AnyView, isDark: Bool, onDismiss: @escaping () -> Void) -> AnyView {
     flxZList(alignment: .center, [
-        _flxTap(Color.black.opacity(isDark ? 0.38 : 0.12).flxFill(), onDismiss),
+        AnyView(Color.black.opacity(isDark ? 0.38 : 0.12).flxFill().onTapGesture(perform: onDismiss)),
         card
     ])
 }

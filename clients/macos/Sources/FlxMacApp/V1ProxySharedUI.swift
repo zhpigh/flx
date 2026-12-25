@@ -108,18 +108,19 @@ enum V1SharedUI {
         palette p: FlxCraftPalette,
         boxW: CGFloat = 30,
         boxH: CGFloat = 28,
-        help: String = "更多操作"
+        help: String = ""
     ) -> AnyView {
         _flxHoverState { hovered in
-            flxMenu(
+            let btn = flxMenu(
                 items,
                 label: flxIcon("ellipsis", 12.5, .medium, hovered ? p.textPrimary : p.textSecondary)
                     .flxFrame(width: boxW, height: boxH)
                     .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6)
                     .flxShapeRR(6),
                 fixed: true,
-                accessibilityLabel: help
-            ).flxHelp(help)
+                accessibilityLabel: help.isEmpty ? "More" : help
+            )
+            return help.isEmpty ? btn : btn.flxHelp(help)
         }
     }
 
@@ -168,11 +169,13 @@ enum V1SharedUI {
         action: String,
         exitLabel: String?,
         palette p: FlxCraftPalette,
+        localeStore: GlobalLocaleStore,
         disabled: Bool = false,
         onTap: @escaping () -> Void
     ) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(localeStore, $0) }
         let dotColor: Color = action == "direct" ? p.statusGreen : (action == "block" ? p.statusRed : p.statusBlue)
-        let actionText: String = action == "direct" ? "直连" : (action == "block" ? "拦截" : "代理")
+        let actionText: String = L(action == "direct" ? "直连" : (action == "block" ? "拦截" : "代理"))
         var parts: [AnyView] = [CraftStatusDot(color: dotColor, size: 5.5), p.t(actionText, _fs(23, 0, 22, 1))]
         if let ex = exitLabel, !ex.isEmpty {
             parts.append(p.t("·", _fs(22, 0, 23)).flxOpacity(0.5))
@@ -183,7 +186,7 @@ enum V1SharedUI {
                 flxHL(5, parts).flxPadH(7).flxFrame(height: 22)
                     .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6).flxShapeRR(6),
                 action: onTap
-            ).flxDisabled(disabled).flxHelp("点击修改连接方式与使用节点")
+            ).flxDisabled(disabled).flxHelp(L("点击修改连接方式与使用节点"))
         }
     }
 
@@ -194,6 +197,7 @@ enum V1SharedUI {
         palette p: FlxCraftPalette,
         localeStore: GlobalLocaleStore
     ) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(localeStore, $0) }
         let hasNodes = !viewModel.routableUserNodes.isEmpty
         let barBg: Color = p.isDark ? Color(hex: 0x121212) : p.cardSurface
         let vDiv = flxVDivider(p.hairline, height: 16)
@@ -201,7 +205,7 @@ enum V1SharedUI {
             return flxH3(0,
                 CraftToggleSwitch(isOn: false, activeColor: p.accent, palette: p, compact: true, disabled: true, modeTint: p.statusGreen) { _ in }.flxPadH(9),
                 vDiv,
-                p.t("未配置节点", _fs(23, 0, 22, 1)).flxPadH(10)
+                p.t(L("未配置节点"), _fs(23, 0, 22, 1)).flxPadH(10)
             )
             .flxFrame(height: 32)
             .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
@@ -210,7 +214,7 @@ enum V1SharedUI {
         let isOn = viewModel.isProtectedActive
         let curMode = viewModel.status?.mode ?? .rule
         let tint = proxyModeTint(curMode, palette: p)
-        let modeText: String = isOn ? localeStore.ui("home.mode.\(curMode.rawValue)") : "已关闭"
+        let modeText: String = isOn ? localeStore.ui("home.mode.\(curMode.rawValue)") : L("已关闭")
         let modeItems: [FlxMenuItem] = RoutingMode.allCases.map { m in
             .item(localeStore.ui("home.mode.\(m.rawValue)"), icon: (isOn && m == curMode) ? "checkmark" : nil) {
                 flxTask { await viewModel.setMode(m) }
@@ -218,7 +222,7 @@ enum V1SharedUI {
         }
         let exitLabel = viewModel.homeExitDisplayName()
         var exitItems: [FlxMenuItem] = [
-            .item("自动最优", icon: (viewModel.status?.selectedOutbound ?? "auto:fastest").hasPrefix("auto:") ? "checkmark" : nil) {
+            .item(L("自动最优"), icon: (viewModel.status?.selectedOutbound ?? "auto:fastest").hasPrefix("auto:") ? "checkmark" : nil) {
                 flxTask { await viewModel.selectNode("auto:fastest") }
             }
         ]

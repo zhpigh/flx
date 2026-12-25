@@ -56,7 +56,7 @@ enum FlxPermissionsUI {
     @inline(never)
     static func settingsSection(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         if viewModel.releaseScope == .v1 {
-            return v1SettingsSection(viewModel: viewModel, palette: palette)
+            return v1SettingsSection(viewModel: viewModel, localeStore: localeStore, palette: palette)
         }
         let center = viewModel.permissionCenter
         let orderedKinds = center.orderedSystemPermissionKinds()
@@ -85,19 +85,21 @@ enum FlxPermissionsUI {
     }
 
     @inline(never)
-    private static func v1SettingsSection(viewModel: AppViewModel, palette p: FlxCraftPalette) -> AnyView {
+    private static func v1SettingsSection(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette p: FlxCraftPalette) -> AnyView {
+        let L: (String) -> String = { V1Copy.t(localeStore, $0) }
         let center = viewModel.permissionCenter
         var rows: [AnyView] = []
         for (idx, item) in v1Items.enumerated() {
             if idx > 0 { rows.append(p.div()) }
             let ok = center.status(for: item.kind) == .enabled
+            let name = L(item.name); let desc = L(item.desc); let path = L(item.path)
             let iconTile = p.ic(item.icon, _fs(28, 0, 21))
                 .flxFrame(width: 32, height: 32)
                 .craftBoxSurface(fill: p.cardSecondary, border: p.cardBorder, radius: 8, lineWidth: 0.5)
             let textCol = flxV3(3,
-                p.t(item.name, _fs(26, 1, 21, 1)),
-                p.t(item.desc, _fs(24, 0, 22, 2)),
-                p.t(item.path, _fs(22, 0, 23, 1))
+                p.t(name, _fs(26, 1, 21, 1)),
+                p.t(desc, _fs(24, 0, 22, 2)),
+                p.t(path, _fs(22, 0, 23, 1))
             ).flxFillWLead()
 
             let trailing: AnyView
@@ -106,22 +108,22 @@ enum FlxPermissionsUI {
                     _flxPlainBtn(
                         flxH2(5,
                             CraftStatusDot(color: p.statusGreen, size: 5.5),
-                            flxText("已授权", 12, .medium, p.statusGreen)
+                            flxText(L("已授权"), 12, .medium, p.statusGreen)
                         )
                         .flxFrame(width: 82, height: 28)
                         .craftBoxSurface(fill: hovered ? p.rowHoverFill : p.btnBg, border: p.statusGreen.opacity(p.isDark ? 0.45 : 0.35), radius: 7, lineWidth: 0.5)
                         .flxShapeRR(7)
                     ) {
                         viewModel.refreshPermissions()
-                        viewModel.showToast("已验证「\(item.name)」权限生效中", tone: .success, logToRuntime: false)
+                        viewModel.showToast(V1Copy.f(localeStore, "已验证「{0}」权限生效中", name), tone: .success, logToRuntime: false)
                     }
-                    .flxHelp("点击实测该权限是否真实生效")
+                    .flxHelp(L("点击实测该权限是否真实生效"))
                 }
             } else {
                 trailing = _flxHoverState { hovered in
                     _flxPlainBtn(
                         flxH2(4,
-                            flxText("去授权", 12, .medium, p.chipActiveText),
+                            flxText(L("去授权"), 12, .medium, p.chipActiveText),
                             flxIcon("arrow.up.right", 10, .semibold, p.chipActiveText.opacity(0.85))
                         )
                         .flxFrame(width: 82, height: 28)
@@ -129,9 +131,9 @@ enum FlxPermissionsUI {
                         .flxShapeRR(7)
                     ) {
                         _ = center.openSystemSettings(for: item.kind)
-                        viewModel.showToast("已打开「\(item.path)」", tone: .info, logToRuntime: false)
+                        viewModel.showToast(V1Copy.f(localeStore, "已打开「{0}」", path), tone: .info, logToRuntime: false)
                     }
-                    .flxHelp("前往：\(item.path)")
+                    .flxHelp(V1Copy.f(localeStore, "前往：{0}", path))
                 }
             }
 
@@ -146,14 +148,14 @@ enum FlxPermissionsUI {
         }
 
         let headerRow = flxSp2(8,
-            p.t("仅在使用对应功能时引导开启，启动时不打扰。", _fs(23, 0, 22, 2)),
-            p.b("刷新状态", "arrow.clockwise", _bf(28, 10, 22, false, false)) {
+            p.t(L("仅在使用对应功能时引导开启，启动时不打扰。"), _fs(23, 0, 22, 2)),
+            p.b(L("刷新状态"), "arrow.clockwise", _bf(28, 10, 22, false, false)) {
                 viewModel.refreshPermissions()
-                viewModel.showToast("已重新检测全部系统权限状态", tone: .info, logToRuntime: false)
+                viewModel.showToast(L("已重新检测全部系统权限状态"), tone: .info, logToRuntime: false)
             }
         )
         let card = flxVL(0, rows).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
-        let footNote = p.t("从系统设置切回 flx 后，权限状态会自动刷新并立即生效。", _fs(22, 0, 23, 2))
+        let footNote = p.t(L("从系统设置切回 flx 后，权限状态会自动刷新并立即生效。"), _fs(22, 0, 23, 2))
             .flxPad(.leading, 2)
         return flxV3(12, headerRow, card, footNote)
     }

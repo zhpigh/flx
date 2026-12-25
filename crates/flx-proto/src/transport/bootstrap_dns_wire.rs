@@ -230,6 +230,18 @@ pub async fn query_udp_dns(
     qtype: u16,
     timeout: Duration,
 ) -> Vec<IpAddr> {
+    query_udp_dns_with_bind(server, domain, qtype, timeout, None).await
+}
+
+/// Send one RFC-1035 UDP query to `server` within `timeout`, optionally binding to `bind_v4`
+/// for non-loopback IPv4 resolvers so queries bypass transparent Fake-IP TUN `:53` hijacking.
+pub async fn query_udp_dns_with_bind(
+    server: SocketAddr,
+    domain: &str,
+    qtype: u16,
+    timeout: Duration,
+    bind_v4: Option<Ipv4Addr>,
+) -> Vec<IpAddr> {
     let mut rand_id = [0u8; 2];
     if fill_random(&mut rand_id).is_err() {
         return Vec::new();
@@ -240,6 +252,10 @@ pub async fn query_udp_dns(
     };
     let bind_addr: SocketAddr = if server.is_ipv6() {
         ([0u16; 8], 0).into()
+    } else if !server.ip().is_loopback()
+        && let Some(local_v4) = bind_v4
+    {
+        SocketAddr::new(IpAddr::V4(local_v4), 0)
     } else {
         ([0, 0, 0, 0], 0).into()
     };

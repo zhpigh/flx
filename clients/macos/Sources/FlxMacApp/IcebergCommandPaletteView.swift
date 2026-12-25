@@ -90,7 +90,7 @@ func IcebergCommandPaletteView(
             .flxShadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, y: 12)
 
         return flxZList(alignment: .top, [
-            _flxPlainBtn(AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12)).flxFill()) { viewModel.closeCommandPalette() },
+            AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12).flxFill().onTapGesture { viewModel.closeCommandPalette() }),
             panel.flxPad(.top, 92).flxPadH(16)
         ])
     }
