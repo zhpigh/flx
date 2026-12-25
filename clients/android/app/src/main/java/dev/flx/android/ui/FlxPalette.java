@@ -135,6 +135,9 @@ public final class FlxPalette {
     }
 
     public static void syncSystemBars(Activity activity, FlxPalette palette) {
+        if (activity == null || palette == null) {
+            return;
+        }
         Window window = activity.getWindow();
         if (window == null) {
             return;
@@ -142,22 +145,46 @@ public final class FlxPalette {
         window.setBackgroundDrawable(new ColorDrawable(palette.bgCanvas));
         window.setStatusBarColor(palette.bgCanvas);
         window.setNavigationBarColor(palette.bgCanvas);
+        View decor = window.getDecorView();
+        if (decor == null) {
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController ctrl = window.getInsetsController();
-            if (ctrl != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                ctrl.setSystemBarsAppearance(palette.isLightSurface ? mask : 0, mask);
+            final boolean light = palette.isLightSurface;
+            Runnable apply = () -> {
+                try {
+                    WindowInsetsController ctrl = decor.getWindowInsetsController();
+                    if (ctrl != null) {
+                        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                        ctrl.setSystemBarsAppearance(light ? mask : 0, mask);
+                    }
+                } catch (Throwable ignored) {
+                    // Guard OEM ROM WindowInsetsController quirks on API 30-31.
+                }
+            };
+            WindowInsetsController immediate = null;
+            try {
+                immediate = decor.getWindowInsetsController();
+            } catch (Throwable ignored) {
+                // Defer until decor is attached.
+            }
+            if (immediate != null) {
+                apply.run();
+            } else {
+                decor.post(apply);
             }
         } else {
-            View decor = window.getDecorView();
+            @SuppressWarnings("deprecation")
             int flags = decor.getSystemUiVisibility();
             if (palette.isLightSurface) {
                 flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             } else {
                 flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             }
-            decor.setSystemUiVisibility(flags);
+            @SuppressWarnings("deprecation")
+            final int updated = flags;
+            decor.setSystemUiVisibility(updated);
         }
     }
 

@@ -74,10 +74,9 @@ public final class FlxMainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         store = new FlxStateStore(this);
         rulesStore = new FlxRulesAuditStore(this);
-        FlxPalette.syncSystemBars(this, resolvePalette());
-        super.onCreate(savedInstanceState);
 
         FlxFfiBridge.ProbeResult ffi = FlxFfiBridge.probe();
         Log.i(TAG, "flx-ffi probe: nativeLoaded=" + ffi.nativeLoaded
@@ -105,7 +104,7 @@ public final class FlxMainActivity extends Activity {
         renderUi();
     }
 
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handleIncomingIntent(intent); renderUi(); }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); FlxSheets.dismissActive(); setIntent(intent); handleIncomingIntent(intent); renderUi(); }
 
     @Override
     protected void onStart() {
@@ -160,7 +159,6 @@ public final class FlxMainActivity extends Activity {
     private void renderUi() {
         FlxPalette p = resolvePalette();
         FlxStrings s = FlxStrings.resolve(store.getLocaleId());
-        FlxPalette.syncSystemBars(this, p);
 
         if (isTabletLayout()) {
             LinearLayout row = new LinearLayout(this);
@@ -170,6 +168,7 @@ public final class FlxMainActivity extends Activity {
             row.addView(FlxUiKit.vHairline(this, p));
             row.addView(buildMainPane(p, s, true));
             setContentView(row);
+            FlxPalette.syncSystemBars(this, p);
             return;
         }
 
@@ -180,6 +179,7 @@ public final class FlxMainActivity extends Activity {
         shell.addView(FlxUiKit.hairline(this, p, 0));
         shell.addView(FlxV1Panels.buildPhoneBottomNav(this, p, s, currentTab, this::onSelectNavTab));
         setContentView(shell);
+        FlxPalette.syncSystemBars(this, p);
     }
 
     private View buildMainPane(FlxPalette p, FlxStrings s, boolean tablet) {
@@ -321,11 +321,15 @@ public final class FlxMainActivity extends Activity {
     }
 
     private void launchSaf(String action, String mime, String title, int reqCode) {
-        Intent intent = new Intent(action);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(mime);
-        if (title != null) intent.putExtra(Intent.EXTRA_TITLE, title);
-        startActivityForResult(intent, reqCode);
+        try {
+            Intent intent = new Intent(action);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(mime);
+            if (title != null) intent.putExtra(Intent.EXTRA_TITLE, title);
+            startActivityForResult(intent, reqCode);
+        } catch (Exception e) {
+            Toast.makeText(this, "File picker unavailable", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void importNodesOrSubscription(String raw) {

@@ -13,8 +13,6 @@ import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxRulesAuditStore.AuditEntry;
 import dev.flx.android.model.FlxStateStore;
-import dev.flx.android.model.FlxV1Models;
-import dev.flx.android.model.FlxV1Models.PermissionItem;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
 import java.util.List;
 
@@ -44,10 +42,10 @@ public final class SettingsDetailView {
         SettingsTabView.Callbacks cb
     ) {
         if ("general".equals(subId)) return buildGeneral(ctx, p, s, store, cb);
-        if ("open_access".equals(subId)) return buildOpenAccess(ctx, p, st, v1Cb);
-        if ("permissions".equals(subId)) return buildPermissions(ctx, p);
+        if ("open_access".equals(subId)) return buildOpenAccess(ctx, p, s, st, v1Cb);
+        if ("permissions".equals(subId)) return buildPermissions(ctx, p, s);
         if ("logs".equals(subId)) return buildLogs(ctx, p, s, rulesStore, cb);
-        if ("advanced".equals(subId)) return buildAdvanced(ctx, p, st, v1Cb);
+        if ("advanced".equals(subId)) return buildAdvanced(ctx, p, s, st, v1Cb);
         return buildAbout(ctx, p, s);
     }
 
@@ -79,33 +77,37 @@ public final class SettingsDetailView {
         return root;
     }
 
-    private static View buildOpenAccess(Context ctx, FlxPalette p, V1RuntimeState st, FlxV1Panels.V1Callbacks v1Cb) {
+    private static View buildOpenAccess(Context ctx, FlxPalette p, FlxStrings s, V1RuntimeState st, FlxV1Panels.V1Callbacks v1Cb) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         LinearLayout card = FlxUiKit.mobCard(ctx, p);
-        card.addView(toggleRow(ctx, p, "HTTP MCP (127.0.0.1:" + st.openAccessHttpPort + ")",
-            "Android sandbox hides desktop CLI/stdio; HTTP-only local access",
+        card.addView(toggleRow(ctx, p, s.t("set.oa_title") + " (:" + st.openAccessHttpPort + ")",
+            s.t("set.oa_desc"),
             st.openAccessHttpEnabled, v -> { st.openAccessHttpEnabled = !st.openAccessHttpEnabled; v1Cb.onStateChanged(); }));
         root.addView(card);
         return root;
     }
 
-    private static View buildPermissions(Context ctx, FlxPalette p) {
+    private static View buildPermissions(Context ctx, FlxPalette p, FlxStrings s) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         LinearLayout card = FlxUiKit.mobCard(ctx, p);
-        List<PermissionItem> items = FlxV1Models.ANDROID_PERMISSIONS;
-        for (int i = 0; i < items.size(); i++) {
-            PermissionItem it = items.get(i);
+        String[][] locPerms = {
+            {s.t("set.perm_vpn_t"), "android.net.VpnService", s.t("set.perm_vpn_d")},
+            {s.t("set.perm_bat_t"), "Unrestricted Background", s.t("set.perm_bat_d")},
+            {s.t("set.perm_not_t"), "POST_NOTIFICATIONS", s.t("set.perm_not_d")},
+            {s.t("set.perm_lan_t"), "Private LAN Socket", s.t("set.perm_lan_d")}
+        };
+        for (int i = 0; i < locPerms.length; i++) {
             if (i > 0) card.addView(FlxUiKit.hairline(ctx, p, 0));
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11));
-            row.addView(FlxUiKit.heading(ctx, p, it.title, 13));
-            TextView tk = FlxUiKit.muted(ctx, p, it.technicalKey, 10);
+            row.addView(FlxUiKit.heading(ctx, p, locPerms[i][0], 13));
+            TextView tk = FlxUiKit.muted(ctx, p, locPerms[i][1], 10);
             tk.setTypeface(Typeface.MONOSPACE);
             row.addView(tk);
-            row.addView(FlxUiKit.muted(ctx, p, it.detail, 11));
+            row.addView(FlxUiKit.muted(ctx, p, locPerms[i][2], 11));
             card.addView(row);
         }
         root.addView(card);
@@ -118,7 +120,7 @@ public final class SettingsDetailView {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
         LinearLayout hdr = HomeTabView.sectionHeader(ctx, p, s.t("settings.logs"));
-        hdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("common.delete"), v -> cb.onClearLogs()));
+        hdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("set.logs_clear"), v -> cb.onClearLogs()));
         root.addView(hdr);
 
         LinearLayout card = FlxUiKit.mobCard(ctx, p);
@@ -126,7 +128,7 @@ public final class SettingsDetailView {
         if (logs.isEmpty()) {
             LinearLayout empty = new LinearLayout(ctx);
             empty.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 16), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 16));
-            empty.addView(FlxUiKit.muted(ctx, p, "No audit events yet", 12));
+            empty.addView(FlxUiKit.muted(ctx, p, s.t("set.logs_empty"), 12));
             card.addView(empty);
         } else {
             for (int i = 0; i < logs.size(); i++) {
@@ -148,24 +150,24 @@ public final class SettingsDetailView {
         return root;
     }
 
-    private static View buildAdvanced(Context ctx, FlxPalette p, V1RuntimeState st, FlxV1Panels.V1Callbacks v1Cb) {
+    private static View buildAdvanced(Context ctx, FlxPalette p, FlxStrings s, V1RuntimeState st, FlxV1Panels.V1Callbacks v1Cb) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout meshCard = FlxUiKit.mobCard(ctx, p);
-        meshCard.addView(toggleRow(ctx, p, "Stealth Mode (shields_up)", "Block unsolicited inbound mesh probes",
+        meshCard.addView(toggleRow(ctx, p, s.t("set.adv_stealth_t"), s.t("set.adv_stealth_d"),
             st.shieldsUp, v -> { st.shieldsUp = !st.shieldsUp; v1Cb.onStateChanged(); }));
         meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        meshCard.addView(toggleRow(ctx, p, "Allow Exit Node", "Share outbound proxy to trusted LAN circle",
+        meshCard.addView(toggleRow(ctx, p, s.t("set.adv_exit_t"), s.t("set.adv_exit_d"),
             st.allowExitNode, v -> { st.allowExitNode = !st.allowExitNode; v1Cb.onStateChanged(); }));
         meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        meshCard.addView(toggleRow(ctx, p, "Share Local Subnet", st.subnetRoutes,
+        meshCard.addView(toggleRow(ctx, p, s.t("set.adv_sub_t"), st.subnetRoutes,
             st.subnetSharingEnabled, v -> { st.subnetSharingEnabled = !st.subnetSharingEnabled; v1Cb.onStateChanged(); }));
         root.addView(meshCard);
 
         LinearLayout bakCard = FlxUiKit.card(ctx, p, 14);
-        bakCard.addView(FlxUiKit.heading(ctx, p, "Backup (.flxbackup) & Reset", 14));
-        TextView geo = FlxUiKit.muted(ctx, p, "Rule DB: " + st.geoSourceUrl, 10);
+        bakCard.addView(FlxUiKit.heading(ctx, p, s.t("set.adv_bak_t"), 14));
+        TextView geo = FlxUiKit.muted(ctx, p, st.geoSourceUrl, 10);
         geo.setTypeface(Typeface.MONOSPACE);
         bakCard.addView(geo);
 
@@ -178,18 +180,18 @@ public final class SettingsDetailView {
         rLp.bottomMargin = FlxUiKit.dp(ctx, 8);
         row.setLayoutParams(rLp);
 
-        TextView exp = FlxUiKit.primaryButton(ctx, p, "Export", v -> v1Cb.onExportBackupSaf());
+        TextView exp = FlxUiKit.primaryButton(ctx, p, s.t("set.adv_export"), v -> v1Cb.onExportBackupSaf());
         LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         b1.setMarginEnd(FlxUiKit.dp(ctx, 8));
         exp.setLayoutParams(b1);
         row.addView(exp);
 
-        TextView imp = FlxUiKit.secondaryButton(ctx, p, "Import", v -> v1Cb.onImportBackupSaf());
+        TextView imp = FlxUiKit.secondaryButton(ctx, p, s.t("set.adv_import"), v -> v1Cb.onImportBackupSaf());
         imp.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(imp);
         bakCard.addView(row);
 
-        bakCard.addView(FlxUiKit.secondaryButton(ctx, p, "Reset Preferences", v -> v1Cb.onResetPreferences()));
+        bakCard.addView(FlxUiKit.secondaryButton(ctx, p, s.t("set.adv_reset"), v -> v1Cb.onResetPreferences()));
         if (!st.lastBackupStatus.isEmpty()) {
             bakCard.addView(FlxUiKit.muted(ctx, p, st.lastBackupStatus, 10));
         }
@@ -211,11 +213,11 @@ public final class SettingsDetailView {
         String coreStr = pr.nativeLoaded
             ? (pr.backend + " (ABI " + maj + "." + min + "." + pat + ")")
             : (pr.backend + " (fallback)");
-        card.addView(kvRow(ctx, p, "Native Core", coreStr, pr.nativeLoaded));
+        card.addView(kvRow(ctx, p, s.t("set.about_core"), coreStr, pr.nativeLoaded));
         card.addView(FlxUiKit.hairline(ctx, p, 0));
-        card.addView(kvRow(ctx, p, "Library", pr.nativeLoaded ? pr.loadedLibrary : pr.fallbackReason, false));
+        card.addView(kvRow(ctx, p, s.t("set.about_lib"), pr.nativeLoaded ? pr.loadedLibrary : pr.fallbackReason, false));
         card.addView(FlxUiKit.hairline(ctx, p, 0));
-        card.addView(kvRow(ctx, p, "License", "Apache-2.0 · zhpigh/flx", false));
+        card.addView(kvRow(ctx, p, s.t("set.about_lic"), "Apache-2.0 \u00B7 zhpigh/flx", false));
         root.addView(card);
 
         LinearLayout note = FlxUiKit.card(ctx, p, 14);

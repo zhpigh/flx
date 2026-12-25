@@ -70,6 +70,8 @@ public final class FlxUiKit {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(roundedRect(ctx, p.bgCard, p.borderHairline, 13));
+        int inset = hairlinePx(ctx);
+        box.setPadding(inset, inset, inset, inset);
         box.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
