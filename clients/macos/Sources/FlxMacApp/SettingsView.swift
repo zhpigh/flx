@@ -101,11 +101,14 @@ struct SettingsView: View {
     // MARK: - Right Independent Scrollable Content Stage
 
     private func sectionTitle(_ section: SettingsSection) -> String {
+        if viewModel.releaseScope == .v1 {
+            return V1Copy.t(localeStore, section.fallbackLabel)
+        }
         let key = section.titleKey
         if UiCopyCatalog.hasDirectTranslation(key: key, locale: "en") {
             return localeStore.ui(key)
         }
-        return section.fallbackLabel
+        return V1Copy.t(localeStore, section.fallbackLabel)
     }
 
     private func rightContentStage(_ p: FlxCraftPalette) -> AnyView {
@@ -130,7 +133,7 @@ struct SettingsView: View {
         case .general:
             if viewModel.releaseScope == .v1 {
                 return V1AdvancedAndAboutViews.generalSection(
-                    viewModel: viewModel, themeController: themeController,
+                    viewModel: viewModel, themeController: themeController, localeStore: localeStore,
                     palette: p, languagePicker: languagePickerControl, onSaved: flashSavedBadge
                 )
             }
@@ -155,7 +158,7 @@ struct SettingsView: View {
             }
             return advancedCard
         case .about:
-            return V1AdvancedAndAboutViews.aboutSection(viewModel: viewModel, palette: p)
+            return V1AdvancedAndAboutViews.aboutSection(viewModel: viewModel, localeStore: localeStore, palette: p)
         }
     }
 
@@ -167,7 +170,7 @@ struct SettingsView: View {
         let headerView: AnyView
         if let onBack {
             headerView = _flxPlainBtn(
-                flxH2(6, flxIcon("chevron.left", 13, .medium, p.textPrimary), flxText("返回", 13, .medium, p.textPrimary))
+                flxH2(6, flxIcon("chevron.left", 13, .medium, p.textPrimary), flxText(V1Copy.t(localeStore, "返回"), 13, .medium, p.textPrimary))
                     .flxPadH(10).flxFrame(height: 30)
                     .craftBg(hoveredSidebarId == "__back" ? p.rowHoverFill : .clear, radius: 7)
                     .flxShapeRR(7),
@@ -331,6 +334,7 @@ final class SilentPopUpButton: NSPopUpButton {
     var customAccessibilityLabel: String = ""
     override var focusRingType: NSFocusRingType { get { .none } set {} }
     override func draw(_ dirtyRect: NSRect) {}
+    override func resetCursorRects() { discardCursorRects(); addCursorRect(bounds, cursor: .pointingHand) }
     override func accessibilityLabel() -> String? { customAccessibilityLabel }
     override func accessibilityValue() -> Any? { selectedItem?.title }
 }

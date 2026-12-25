@@ -60,7 +60,7 @@ func flxMenu(
         label
             .overlay(ind.frame(maxWidth: .infinity, maxHeight: .infinity))
             .contentShape(Rectangle())
-    )
+    ).flxCursor(.pointingHand)
     let sized = fixed ? _flxFixed(combined, true, true) : combined
     if let a = accessibilityLabel, !a.isEmpty {
         return _flxA11yLabel(sized, a)

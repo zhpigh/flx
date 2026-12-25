@@ -16,10 +16,111 @@ use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use crate::config::{OutboundNode, OutboundProtocol, is_info_placeholder_name};
+use crate::host::is_loopback_hostname;
 use crate::routing::AdaptiveNodeScorer;
 use crate::subscription::guard::{
     is_globally_routable_node_ip, is_strict_loopback_ip, validate_imported_node_host_with_loopback,
 };
+
+/// Outcome of SSRF-validated DNS resolution for a node latency probe target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResolvedProbeTarget {
+    /// Globally routable (or explicitly allowed test loopback) address.
+    Direct(SocketAddr),
+    /// Valid external public hostname resolved solely to RFC2544 Fake-IP (`198.18.0.0/15`),
+    /// indicating an active transparent local Fake-IP TUN proxy (e.g. Clash Verge / Mihomo).
+    FakeIpTransparent(SocketAddr),
+}
+
+impl ResolvedProbeTarget {
+    pub const fn socket_addr(self) -> SocketAddr {
+        match self {
+            Self::Direct(sa) | Self::FakeIpTransparent(sa) => sa,
+        }
+    }
+}
+
+/// Returns `true` if `ip` belongs to the RFC2544 Fake-IP / benchmark range (`198.18.0.0/15`,
+/// including IPv4-mapped IPv6 `::ffff:198.18.0.0/111`).
+pub fn is_fake_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let oct = v4.octets();
+            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
+        }
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().is_some_and(|v4| {
+            let oct = v4.octets();
+            oct[0] == 198 && (oct[1] == 18 || oct[1] == 19)
+        }),
+    }
+}
+
+/// Returns `true` ONLY for non-IP external public hostnames (rejects IP literals, single-label
+/// hosts, loopback hostnames, and local/private suffixes `.local`/`.localhost`/`.internal`/
+/// `.lan`/`.home.arpa`/`.flx`/`.invalid`).
+pub fn is_public_external_hostname(host: &str) -> bool {
+    let canonical = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    if canonical.is_empty()
+        || !canonical.contains('.')
+        || canonical.parse::<IpAddr>().is_ok()
+        || is_loopback_hostname(&canonical)
+    {
+        return false;
+    }
+    const FORBIDDEN_SUFFIXES: &[&str] = &[
+        ".local",
+        ".localhost",
+        ".internal",
+        ".lan",
+        ".home.arpa",
+        ".flx",
+        ".invalid",
+    ];
+    !FORBIDDEN_SUFFIXES
+        .iter()
+        .any(|suf| canonical.ends_with(suf))
+}
+
+/// Classify DNS-resolved addresses for `host` under strict SSRF guards + transparent Fake-IP
+/// recognition for valid public external hostnames.
+///
+/// Any non-global, non-Fake-IP address (private RFC1918, link-local/metadata, loopback when
+/// `!allow_loopback`, ULA, NAT64, etc.) ALWAYS fails closed with `ssrf_dns_resolved_non_global`.
+pub fn classify_resolved_node_addrs(
+    host: &str,
+    addrs: &[SocketAddr],
+    allow_loopback: bool,
+) -> Result<ResolvedProbeTarget, Option<&'static str>> {
+    let mut first_valid: Option<SocketAddr> = None;
+    let mut first_fake: Option<SocketAddr> = None;
+    let mut saw_non_fakeip_blocked = false;
+    for &addr in addrs {
+        if is_allowed_resolved_ip(addr.ip(), allow_loopback) {
+            if first_valid.is_none() {
+                first_valid = Some(addr);
+            }
+        } else if is_fake_ip(addr.ip()) {
+            if first_fake.is_none() {
+                first_fake = Some(addr);
+            }
+        } else {
+            saw_non_fakeip_blocked = true;
+        }
+    }
+    if saw_non_fakeip_blocked {
+        return Err(Some("ssrf_dns_resolved_non_global"));
+    }
+    if let Some(sa) = first_valid {
+        return Ok(ResolvedProbeTarget::Direct(sa));
+    }
+    if let Some(fake_sa) = first_fake {
+        if is_public_external_hostname(host) {
+            return Ok(ResolvedProbeTarget::FakeIpTransparent(fake_sa));
+        }
+        return Err(Some("ssrf_dns_resolved_non_global"));
+    }
+    Err(None)
+}
 
 pub const DEFAULT_PROBE_CONCURRENCY: usize = 16;
 pub const MAX_PROBE_CONCURRENCY: usize = 64;
@@ -142,7 +243,7 @@ impl TcpLatencyProber {
 
         for (idx, node) in nodes.iter().enumerate() {
             let name = node.name.clone();
-            if let Some(reason) = preflight_skip_reason(node, cfg.allow_loopback_for_test) {
+            if let Some(reason) = probe_preflight_skip_reason(node, cfg.allow_loopback_for_test) {
                 results[idx] = Some(NodeProbeResult {
                     node_name: name,
                     latency: ProbeLatency::Untested,
@@ -229,7 +330,11 @@ pub fn apply_probe_results_to_scorer(results: &[NodeProbeResult], scorer: &Adapt
     }
 }
 
-fn preflight_skip_reason(node: &OutboundNode, allow_loopback: bool) -> Option<&'static str> {
+/// Preflight SSRF/protocol/port check shared by core TCP and protocol-aware handshake probers.
+pub fn probe_preflight_skip_reason(
+    node: &OutboundNode,
+    allow_loopback: bool,
+) -> Option<&'static str> {
     if matches!(
         node.protocol,
         OutboundProtocol::Direct | OutboundProtocol::Reject
@@ -273,19 +378,12 @@ async fn probe_single_tcp(
         let Ok(Ok(addrs)) = timeout(probe_timeout, lookup_host((unbracketed, port))).await else {
             return (ProbeLatency::Unreachable, None);
         };
-        let mut chosen = None;
-        for addr in addrs {
-            if !is_allowed_resolved_ip(addr.ip(), allow_loopback) {
-                return (ProbeLatency::Untested, Some("ssrf_dns_resolved_non_global"));
-            }
-            if chosen.is_none() {
-                chosen = Some(addr);
-            }
+        let resolved: Vec<SocketAddr> = addrs.collect();
+        match classify_resolved_node_addrs(unbracketed, &resolved, allow_loopback) {
+            Ok(target) => target.socket_addr(),
+            Err(Some(reason)) => return (ProbeLatency::Untested, Some(reason)),
+            Err(None) => return (ProbeLatency::Unreachable, None),
         }
-        let Some(sa) = chosen else {
-            return (ProbeLatency::Unreachable, None);
-        };
-        sa
     };
 
     let started = Instant::now();

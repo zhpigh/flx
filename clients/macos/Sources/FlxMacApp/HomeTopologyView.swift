@@ -16,9 +16,10 @@ func HomeTopologyView(
     localeStore: GlobalLocaleStore,
     headerOverlay: AnyView
 ) -> AnyView {
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let isProxyOn = viewModel.isProtectedActive
     let curMode = viewModel.status?.mode ?? .rule
-    let exitName = isProxyOn ? viewModel.homeExitDisplayName() : "系统原生直连"
+    let exitName = isProxyOn ? viewModel.homeExitDisplayName() : L("系统原生直连")
     let exitNode = viewModel.effectiveDefaultExitNode
     let exitLat: String = {
         guard isProxyOn, let node = exitNode, !node.isBuiltin else { return "—" }
@@ -125,7 +126,7 @@ func HomeTopologyView(
         }
 
         let peerCards: [AnyView] = peers.isEmpty
-            ? [nodeCard(icon: "plus", title: "设备组网", sub: "点击配对新设备", dot: p.textTertiary) {
+            ? [nodeCard(icon: "plus", title: L("设备组网"), sub: L("点击配对新设备"), dot: p.textTertiary) {
                 viewModel.openQuickPairSheet(joinMode: false)
             }]
             : Array(peers.prefix(3).map { dev in
@@ -164,7 +165,7 @@ func HomeTopologyView(
         let centerSelf = nodeCard(
             icon: "laptopcomputer",
             title: selfName,
-            sub: "\(selfIp) · 本机",
+            sub: V1Copy.f(localeStore, "{0} · 本机", selfIp),
             dot: p.statusGreen,
             accentBorder: p.statusGreen
         ) {
@@ -185,8 +186,8 @@ func HomeTopologyView(
         let rightCol = flxVL(rowGap, [
             nodeCard(
                 icon: "paperplane",
-                title: isProxyOn ? exitName : "代理已关闭",
-                sub: isProxyOn ? "代理出口 · \(exitLat)" : "启用后自动分流",
+                title: isProxyOn ? exitName : L("代理已关闭"),
+                sub: isProxyOn ? V1Copy.f(localeStore, "代理出口 · {0}", exitLat) : L("启用后自动分流"),
                 dot: isProxyOn ? proxyCol : p.textTertiary,
                 dimmed: !isProxyOn
             ) {
@@ -194,15 +195,15 @@ func HomeTopologyView(
             },
             nodeCard(
                 icon: "network",
-                title: "互联网直连",
-                sub: isProxyOn ? (curMode == .global ? "全局代理模式" : "规则直连分流") : "当前全部流量直连",
+                title: L("互联网直连"),
+                sub: isProxyOn ? L(curMode == .global ? "全局代理模式" : "规则直连分流") : L("当前全部流量直连"),
                 dot: directCol
             ) {
                 viewModel.openProxySubTab(.rules)
             }
         ])
 
-        let lanTag = p.n("默认局域网 · 100.64.1.0/24", _fs(20, 0, 23, 13))
+        let lanTag = p.n(L("默认局域网 · 100.64.1.0/24"), _fs(20, 0, 23, 13))
             .flxPad(.leading, 4)
         let leftGroupBg: Color = p.isDark ? Color(hex: 0x141414) : Color(hex: 0xF3F3F3)
         let leftGroup = flxV2(8, lanTag, flxVL(rowGap, peerCards))
@@ -216,9 +217,9 @@ func HomeTopologyView(
 
         let legend = flxH4(10,
             flxSpacer(4),
-            flxH2(4, CraftStatusDot(color: p.statusGreen, size: 5.5), p.t("畅通", _fs(21, 0, 23))),
-            flxH2(4, CraftStatusDot(color: p.statusAmber, size: 5.5), p.t("偏弱", _fs(21, 0, 23))),
-            flxH2(4, CraftStatusDot(color: p.textTertiary, size: 5.5), p.t("无流量", _fs(21, 0, 23)))
+            flxH2(4, CraftStatusDot(color: p.statusGreen, size: 5.5), p.t(L("畅通"), _fs(21, 0, 23))),
+            flxH2(4, CraftStatusDot(color: p.statusAmber, size: 5.5), p.t(L("偏弱"), _fs(21, 0, 23))),
+            flxH2(4, CraftStatusDot(color: p.textTertiary, size: 5.5), p.t(L("无流量"), _fs(21, 0, 23)))
         )
 
         let topFloating = flxV2(7, headerOverlay, legend)
@@ -230,19 +231,19 @@ func HomeTopologyView(
         let zoomFloating = flxHL(0, [
             _flxPlainBtn(p.t("−", _fs(24, 1, 22)).flxFrame(width: 26, height: 26)) {
                 zoomState.wrappedValue = max(70, zoomPct - 10)
-            }.flxHelp("缩小"),
+            }.flxHelp(L("缩小")),
             vDiv,
             _flxPlainBtn(p.n("\(zoomPct)%", _fs(21, 1, 21)).flxPadH(8).flxFrame(height: 26)) {
                 zoomState.wrappedValue = 100
-            }.flxHelp("点击复位缩放"),
+            }.flxHelp(L("点击复位缩放")),
             vDiv,
             _flxPlainBtn(p.t("+", _fs(24, 1, 22)).flxFrame(width: 26, height: 26)) {
                 zoomState.wrappedValue = min(140, zoomPct + 10)
-            }.flxHelp("放大"),
+            }.flxHelp(L("放大")),
             vDiv,
-            _flxPlainBtn(p.t("复位", _fs(21, 0, 22)).flxPadH(8).flxFrame(height: 26)) {
+            _flxPlainBtn(p.t(L("复位"), _fs(21, 0, 22)).flxPadH(8).flxFrame(height: 26)) {
                 zoomState.wrappedValue = 100
-            }.flxHelp("复位视角")
+            }.flxHelp(L("复位视角"))
         ])
         .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 8, lineWidth: 0.5)
         .flxPad(16)

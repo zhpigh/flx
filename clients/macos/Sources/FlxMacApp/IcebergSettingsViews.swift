@@ -17,7 +17,7 @@ enum IcebergSettingsUI {
         let p = palette
         let isolatedShortcut = "\u{2066}⌘K\u{2069}"
         let label = viewModel.releaseScope == .v1
-            ? "快速搜索设置项"
+            ? V1Copy.t(localeStore, "快速搜索设置项")
             : localeStore.ui(_Uk.iceberg_nav_cmdk_hint, "shortcut", isolatedShortcut)
         return _flxPlainBtn(
             flxH2(6, p.t(label, _fs(21, 0, 22))
@@ -88,7 +88,7 @@ enum IcebergSettingsUI {
                 flxTask { await viewModel.refreshIcebergAudit() }
             }
         )
-        let searchPlaceholder = viewModel.releaseScope == .v1 ? "搜索操作记录…" : localeStore.ui(_Uk.iceberg_log_search_placeholder)
+        let searchPlaceholder = viewModel.releaseScope == .v1 ? V1Copy.t(localeStore, "搜索操作记录…") : localeStore.ui(_Uk.iceberg_log_search_placeholder)
         let topBar = flxV2(10,
             flxSp2(8,
                 p.u(localeStore, _Uk.iceberg_log_subtitle, _fs(23, 0, 22, 2)),
@@ -135,36 +135,35 @@ enum IcebergSettingsUI {
 
     /// Strips raw daemon risk codes (`R0`/`R2`), `ops_hash=...`, and internal English error strings
     /// into clean, jargon-free human summaries; full raw details remain inside the expandable drawer.
-    private static func humanizeAuditSummary(_ raw: String) -> String {
+    private static func humanizeAuditSummary(_ raw: String, loc: GlobalLocaleStore) -> String {
         let low = raw.lowercased()
+        let L: (String) -> String = { V1Copy.t(loc, $0) }
         if low.contains("human local confirmation required") || low.contains("拒绝配置变更") {
-            return "高危变更已拦截 · 需本机确认"
+            return L("高危变更已拦截 · 需本机确认")
         }
         if low.contains("instant theme auto-save") || low.contains("prefs.theme") {
-            return "更新外观主题偏好"
+            return L("更新外观主题偏好")
         }
         if low.contains("instant language") || low.contains("prefs.locale") || low.contains("language") {
-            return "更新界面语言偏好"
+            return L("更新界面语言偏好")
         }
         if low.contains("inbound.mixed_port") || low.contains("mixed port") {
-            return "修改本机代理端口"
+            return L("修改本机代理端口")
         }
         if low.contains("inbound.allow_lan") || low.contains("allow lan") {
-            return "修改局域网共享代理"
+            return L("修改局域网共享代理")
         }
         if low.contains("safety.kill_switch") || low.contains("kill switch") {
-            return "修改断网保护开关"
+            return L("修改断网保护开关")
         }
         if low.contains("rollback") || low.contains("回滚") || low.contains("restore") {
-            return "恢复配置到历史快照"
+            return L("恢复配置到历史快照")
         }
         if low.contains("reset") || low.contains("重置") {
-            return "恢复默认偏好设置"
+            return L("重置偏好设置")
         }
         if raw.hasPrefix("共 ") && raw.contains("项变更") {
-            let digits = raw.dropFirst(2).prefix(while: \.isNumber)
-            if !digits.isEmpty { return "已应用 \(digits) 项配置变更" }
-            return "已应用配置变更"
+            return loc.activeCanonicalLanguageCode.hasPrefix("zh") ? raw : "Applied configuration changes"
         }
         if let hashRange = raw.range(of: " (ops_hash=") {
             return String(raw[..<hashRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -172,16 +171,17 @@ enum IcebergSettingsUI {
         return raw
     }
 
-    private static func humanizeAuditSource(_ entry: IcebergAuditEntry) -> String {
+    private static func humanizeAuditSource(_ entry: IcebergAuditEntry, loc: GlobalLocaleStore) -> String {
+        let isZh = loc.activeCanonicalLanguageCode.hasPrefix("zh")
         let det = entry.actorDetail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if det == "macos" || det == "desktop" || det == "app" { return "macOS 客户端" }
-        if det == "cli" || det == "flxctl" { return "终端命令行" }
-        if det == "mcp" { return "外部 AI (MCP)" }
+        if det == "macos" || det == "desktop" || det == "app" { return isZh ? "macOS 客户端" : "macOS App" }
+        if det == "cli" || det == "flxctl" { return isZh ? "终端命令行" : "CLI" }
+        if det == "mcp" { return isZh ? "外部 AI (MCP)" : "AI (MCP)" }
         if !entry.actorDetail.isEmpty { return entry.actorDetail }
         switch entry.actorKind {
-        case .ai: return "外部 AI (MCP)"
-        case .system: return "系统守护"
-        case .human: return "本机操作"
+        case .ai: return isZh ? "外部 AI (MCP)" : "AI (MCP)"
+        case .system: return isZh ? "系统守护" : "Daemon"
+        case .human: return isZh ? "本机操作" : "Local"
         }
     }
 
@@ -194,8 +194,8 @@ enum IcebergSettingsUI {
             ? "exclamationmark.triangle"
             : (entry.actorKind == .ai ? "terminal" : (entry.actorKind == .system ? "gearshape" : "person"))
         let iconColor: Color = entry.status == .failed ? p.statusRed : (isAlert ? p.statusAmber : p.textSecondary)
-        let sourceLabel = humanizeAuditSource(entry)
-        let cleanTitle = humanizeAuditSummary(entry.summary)
+        let sourceLabel = humanizeAuditSource(entry, loc: loc)
+        let cleanTitle = humanizeAuditSummary(entry.summary, loc: loc)
 
         let tsDate = Date(timeIntervalSince1970: TimeInterval(entry.ts) / 1000.0)
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"

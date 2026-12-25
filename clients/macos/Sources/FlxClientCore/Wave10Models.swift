@@ -36,7 +36,7 @@ public struct SubFetchResult: FlxJsonDecodable, FlxTestEquatable {
     }
 }
 
-/// Single node TCP latency probe result returned by `nodes.test_latency`.
+/// Single node latency probe result returned by `nodes.test_latency`.
 public struct NodeLatencyResult: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let name: String
     public let host: String
@@ -44,14 +44,26 @@ public struct NodeLatencyResult: FlxJsonDecodable, FlxTestEquatable, Identifiabl
     public let reachable: Bool
     public let rttMs: UInt64?
     public let error: String?
+    public let latencyStatus: String?
 
     public var id: String { name }
+
+    /// True when the daemon explicitly skipped or blocked probing (SSRF/config/non-dialable),
+    /// which must NOT be mislabeled as a network timeout ("超时") in the UI.
+    public var isSkippedOrConfigError: Bool {
+        if latencyStatus == "untested" { return true }
+        guard let err = error else { return false }
+        return err.hasPrefix("ssrf_") || err.hasPrefix("non-dialable")
+            || err == "non_dialable_protocol" || err == "invalid_port"
+            || err == "info_placeholder_node" || err == "untested"
+    }
 
     public init?(json: JSONValue) {
         guard var d = FlxJsonBox(json) else { return nil }
         name = d.reqStr("name"); host = d.reqStr("host")
         port = d.reqU16("port"); reachable = d.reqBool("reachable")
         rttMs = d.optU64("rtt_ms"); error = d.optStr("error")
+        latencyStatus = json["latency"]?["status"]?.stringValue
         guard d.ok else { return nil }
     }
 
@@ -61,7 +73,8 @@ public struct NodeLatencyResult: FlxJsonDecodable, FlxTestEquatable, Identifiabl
         port: UInt16 = 0,
         reachable: Bool,
         rttMs: UInt64? = nil,
-        error: String? = nil
+        error: String? = nil,
+        latencyStatus: String? = nil
     ) {
         self.name = name
         self.host = host
@@ -69,6 +82,7 @@ public struct NodeLatencyResult: FlxJsonDecodable, FlxTestEquatable, Identifiabl
         self.reachable = reachable
         self.rttMs = rttMs
         self.error = error
+        self.latencyStatus = latencyStatus
     }
 }
 

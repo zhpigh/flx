@@ -3,6 +3,7 @@ mod bootstrap_dns_tcp;
 mod bootstrap_dns_wire;
 pub mod cert_pin;
 pub mod ech;
+pub mod egress;
 pub mod grpc;
 pub mod http_upgrade;
 pub mod reality;
@@ -31,6 +32,10 @@ pub use bootstrap_dns::{
     encode_dns_query, is_public_domain, is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
 };
 pub use cert_pin::{PinnedCertVerifier, parse_sha256_fingerprint, sha256_cert_fingerprint_hex};
+pub use egress::{
+    connect_tcp_direct, detect_physical_egress_v4, invalidate_physical_egress_cache,
+    is_fake_ip_tun_default_route, query_doh_dns,
+};
 pub use grpc::{
     GrpcStream, GrpcTransport, MAX_GRPC_MESSAGE_BYTES, accept_grpc_server, decode_grpc_hunk,
     encode_grpc_hunk,

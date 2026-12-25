@@ -5,6 +5,7 @@
 //! - `traffic.stats` & `connections.list` (real-time throughput & bounded connection ring buffer)
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use flx_core::cjson as json;
@@ -203,6 +204,7 @@ pub(crate) async fn handle_nodes_test_latency(
         }
     }
     let _ = rt.reconcile_mixed_routing().await;
+    let probe_epoch = rt.probe_epoch.fetch_add(1, Ordering::Relaxed) + 1;
 
     let recommended_outbound = results
         .iter()
@@ -250,6 +252,7 @@ pub(crate) async fn handle_nodes_test_latency(
             "skipped_info_count": skipped_info_count,
             "recommended_outbound": recommended_outbound,
             "selected_outbound_latency": selected_outbound_latency,
+            "probe_epoch": probe_epoch,
         }),
     )
 }

@@ -15,11 +15,12 @@ use rustls::pki_types::ServerName;
 use tokio::net::lookup_host;
 use tokio_rustls::TlsConnector;
 
-use super::bootstrap_dns_wire::push_unique_ip;
 pub use super::bootstrap_dns_wire::{
     DNS_TYPE_A, DNS_TYPE_AAAA, DNS_TYPE_CNAME, encode_dns_query, is_public_domain,
     is_safe_bootstrap_ip, parse_dns_response, query_udp_dns,
 };
+use super::bootstrap_dns_wire::{push_unique_ip, query_udp_dns_with_bind};
+use super::egress::{detect_physical_egress_v4, query_doh_dns};
 
 pub const DEFAULT_BOOTSTRAP_TIMEOUT: Duration = Duration::from_millis(800);
 pub const DEFAULT_BOOTSTRAP_CACHE_TTL: Duration = Duration::from_secs(120);
@@ -30,11 +31,13 @@ const MAX_INITIAL_CANDIDATES: usize = 4;
 const SYSTEM_LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_CACHE_ENTRIES: usize = 256;
 
-/// Default clean Bootstrap DNS resolvers (Alibaba DNS & DNSPod).
+/// Default clean Bootstrap DNS resolvers (Alibaba DNS, DNSPod, Cloudflare, Google).
 pub fn default_bootstrap_servers() -> Vec<SocketAddr> {
     vec![
         SocketAddr::new(IpAddr::V4(Ipv4Addr::new(223, 5, 5, 5)), 53),
         SocketAddr::new(IpAddr::V4(Ipv4Addr::new(119, 29, 29, 29)), 53),
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53),
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)), 53),
     ]
 }
 
@@ -152,7 +155,7 @@ impl BootstrapResolver {
         preferred + resolved
     }
 
-    pub(super) fn cached_candidates(&self, host: &str) -> Option<Vec<IpAddr>> {
+    pub(crate) fn cached_candidates(&self, host: &str) -> Option<Vec<IpAddr>> {
         let key = normalize_host_key(host);
         let now = Instant::now();
         let mut guard = self.resolved_cache.lock().ok()?;
@@ -165,7 +168,7 @@ impl BootstrapResolver {
         None
     }
 
-    pub(super) fn record_candidates(&self, host: &str, ips: Vec<IpAddr>) {
+    pub(crate) fn record_candidates(&self, host: &str, ips: Vec<IpAddr>) {
         if ips.is_empty() {
             return;
         }
@@ -208,13 +211,24 @@ impl BootstrapResolver {
         if self.servers.is_empty() {
             return Vec::new();
         }
+        let has_public_server = self.servers.iter().any(|s| !s.ip().is_loopback());
+        let phys_v4 = if has_public_server {
+            detect_physical_egress_v4()
+        } else {
+            None
+        };
         let mut receivers = Vec::with_capacity(self.servers.len());
         for &srv in &self.servers {
             let dom = domain.to_string();
             let timeout = self.query_timeout;
+            let bind_v4 = if srv.ip().is_loopback() {
+                None
+            } else {
+                phys_v4
+            };
             let (tx, rx) = tokio::sync::oneshot::channel();
             flx_core::spawn_boxed(async move {
-                let _ = tx.send(query_udp_dns(srv, &dom, qtype, timeout).await);
+                let _ = tx.send(query_udp_dns_with_bind(srv, &dom, qtype, timeout, bind_v4).await);
             });
             receivers.push(rx);
         }
@@ -227,6 +241,15 @@ impl BootstrapResolver {
                     }
                     push_unique_ip(&mut merged, ip);
                 }
+            }
+        }
+        if merged.is_empty() && has_public_server {
+            let doh_timeout = self.query_timeout.max(Duration::from_millis(1500));
+            for ip in query_doh_dns(domain, qtype, doh_timeout, phys_v4).await {
+                if merged.len() >= MAX_BOOTSTRAP_CANDIDATES {
+                    break;
+                }
+                push_unique_ip(&mut merged, ip);
             }
         }
         merged

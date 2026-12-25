@@ -41,7 +41,7 @@ extension V1SharedUI {
     }
 
     /// Unified 2-line device row shared by Home Overview Mesh Card and `组网` (`V1MeshView`).
-    @inline(never)
+    @MainActor @inline(never)
     static func unifiedDeviceRow(
         icon: String,
         name: String,
@@ -55,6 +55,7 @@ extension V1SharedUI {
         isRelay: Bool,
         throughput: String?,
         palette p: FlxCraftPalette,
+        localeStore: GlobalLocaleStore,
         onCopyIp: @escaping () -> Void,
         onTogglePeer: ((Bool) -> Void)?,
         moreMenu: [FlxMenuItem]? = nil
@@ -67,7 +68,7 @@ extension V1SharedUI {
             p.n(osVersion, _fs(20, 0, 23, 1))
         ]
         if isSelf {
-            line1.append(p.t("本机", _fs(19, 0, 22)).flxPadH(5).flxFrame(height: 16).flxBg(p, 10, 4))
+            line1.append(p.t(V1Copy.t(localeStore, "本机"), _fs(19, 0, 22)).flxPadH(5).flxFrame(height: 16).flxBg(p, 10, 4))
         }
         for (txt, isAccent) in badges {
             let fg: Color = isAccent ? p.statusGreen : p.textSecondary
@@ -82,7 +83,7 @@ extension V1SharedUI {
         }
         line2.append(
             _flxPlainBtn(p.n(ip, _fs(21, 0, 23, 5)), action: onCopyIp)
-                .flxHelp("点击复制 IP：\(ip)")
+                .flxHelp(V1Copy.f(localeStore, "点击复制 IP：{0}", ip))
         )
         if let linkLabel, !linkLabel.isEmpty {
             line2.append(p.t("·", _fs(20, 0, 23)))
@@ -95,7 +96,7 @@ extension V1SharedUI {
 
         var rightItems: [AnyView] = []
         if isSelf {
-            rightItems.append(flxText(isOnline ? "在线" : "已停用", 11, .medium, isOnline ? p.statusGreen : p.textTertiary))
+            rightItems.append(flxText(V1Copy.t(localeStore, isOnline ? "在线" : "已停用"), 11, .medium, isOnline ? p.statusGreen : p.textTertiary))
         } else {
             if let tp = throughput, isOnline, !tp.isEmpty {
                 rightItems.append(flxNumericText(tp, 10.5, .regular, isRelay ? p.statusAmber : p.statusGreen).flxNoWrap().ltrTechnicalField())

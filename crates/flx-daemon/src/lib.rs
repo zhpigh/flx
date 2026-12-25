@@ -126,7 +126,8 @@ pub use http_fetch::{FetchedHttpBytes, fetch_bytes_hardened};
 pub use iceberg_state::{IcebergRuntimeState, TunWorkerState, sync_iceberg_to_runtime};
 pub use latency::{
     MAX_LATENCY_CONCURRENCY, NodeLatencyResult, probe_nodes_latency, probe_nodes_latency_core,
-    probe_nodes_latency_with_resolver, probe_nodes_latency_with_transport,
+    probe_nodes_latency_handshake_with_resolver, probe_nodes_latency_with_resolver,
+    probe_nodes_latency_with_transport,
 };
 pub use protocol::{CapabilityToken, RpcRequest, RpcResponse};
 pub use provider_fetch::{

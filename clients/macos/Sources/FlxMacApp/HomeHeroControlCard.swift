@@ -16,13 +16,14 @@ func HomeHeroControlCard(
     palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let isConnected = viewModel.isProtectedActive
     let currentMode = viewModel.status?.mode ?? .rule
     let activeNode = viewModel.effectiveDefaultExitNode
 
     // Row 1: status headline + live speed <-> medium master switch
     var row1Left: [AnyView] = [
-        p.t(isConnected ? "代理已开启" : "代理已关闭", _fs(29, 2, 21)).flxTrack(-0.2).flxLineLimit(1)
+        p.t(L(isConnected ? "代理已开启" : "代理已关闭"), _fs(29, 2, 21)).flxTrack(-0.2).flxLineLimit(1)
     ]
     if isConnected {
         let down = TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps)
@@ -40,23 +41,23 @@ func HomeHeroControlCard(
         modeTint: V1SharedUI.proxyModeTint(currentMode, palette: p),
         accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
     ) { viewModel.requestHeroMasterSwitchFromUI($0) }
-    .flxHelp(isConnected ? "关闭代理" : "开启代理")
+    .flxHelp(L(isConnected ? "关闭代理" : "开启代理"))
 
     // Row 2: subtitle <-> mutually exclusive [系统代理 | 虚拟网卡] segmented pill
     let modeSub: String = {
-        guard isConnected else { return "当前不经过代理，全部流量走系统原生直连" }
+        guard isConnected else { return L("当前不经过代理，全部流量走系统原生直连") }
         switch currentMode {
-        case .rule: return "按分流规则自动决定代理或直连"
-        case .global: return "全部流量经代理转发"
-        case .direct: return "全部流量直连，不经过代理"
+        case .rule: return L("按分流规则自动决定代理或直连")
+        case .global: return L("全部流量经代理转发")
+        case .direct: return L("全部流量直连，不经过代理")
         }
     }()
     let takeoverModes = TrafficTakeoverMode.allCases
     let takeoverIdx = takeoverModes.firstIndex(of: viewModel.v1State.trafficTakeover) ?? 1
     let takeoverSeg = flxSegmented(
-        labels: ["系统代理", "虚拟网卡"],
+        labels: [L("系统代理"), L("虚拟网卡")],
         selected: takeoverIdx,
-        helps: ["接管经过系统代理的应用流量", "接管全部包括不遵循系统代理的应用流量"],
+        helps: [L("接管经过系统代理的应用流量"), L("接管全部包括不遵循系统代理的应用流量")],
         palette: p,
         compact: true
     ) { idx in
@@ -76,12 +77,12 @@ func HomeHeroControlCard(
         cardRows.append(
             flxH5(8,
                 p.dot(29, 6),
-                p.t("首次启用虚拟网卡需授予系统网络扩展权限", _fs(23, 0, 22, 1)).flxFillWLead(),
+                p.t(L("首次启用虚拟网卡需授予系统网络扩展权限"), _fs(23, 0, 22, 1)).flxFillWLead(),
                 flxSpacer(4),
-                p.b("暂用系统代理", nil, _bf(24, 8, 22, false, false)) {
+                p.b(L("暂用系统代理"), nil, _bf(24, 8, 22, false, false)) {
                     flxTask { await viewModel.setTrafficTakeoverMode(.systemProxy) }
                 },
-                p.pb("一键授权", nil, _bf(24, 10, 22, false, false)) {
+                p.pb(L("一键授权"), nil, _bf(24, 10, 22, false, false)) {
                     viewModel.grantVirtualNicPermissionFromBanner()
                 }
             )
@@ -98,8 +99,8 @@ func HomeHeroControlCard(
 
     // 4-Column 3-line summary strip (代理模式 | 出口范围 | 节点策略 | 当前出口节点)
     let enabledRules = viewModel.userRules.filter(\.enabled).count
-    let modeTitle = currentMode == .rule ? "规则 · 默认" : localeStore.ui("home.mode.\(currentMode.rawValue)")
-    let modeMetaSub = currentMode == .rule ? "\(enabledRules) 条分流规则" : (currentMode == .global ? "全部流量走代理" : "全部流量直连")
+    let modeTitle = currentMode == .rule ? L("规则 · 默认") : localeStore.ui("home.mode.\(currentMode.rawValue)")
+    let modeMetaSub = currentMode == .rule ? V1Copy.f(localeStore, "{0} 条分流规则", "\(enabledRules)") : L(currentMode == .global ? "全部流量走代理" : "全部流量直连")
     let modeMenuItems: [FlxMenuItem] = RoutingMode.allCases.map { m in
         .item(localeStore.ui("home.mode.\(m.rawValue)"), icon: m == currentMode ? "checkmark" : nil) {
             flxTask { await viewModel.setMode(m) }
@@ -108,10 +109,10 @@ func HomeHeroControlCard(
 
     let routableCount = viewModel.routableUserNodes.count
     let isSingleNode = !(viewModel.status?.selectedOutbound ?? "auto:fastest").hasPrefix("auto:") && viewModel.status?.selectedOutbound != nil
-    let scopeTitle: String = isSingleNode ? "单个指定节点" : (viewModel.v1State.exitScopeKey == "all" ? "全部节点" : viewModel.v1State.exitScopeKey)
-    let scopeSub: String = isSingleNode ? "已固定单节点" : "共 \(routableCount) 个可用节点"
+    let scopeTitle: String = isSingleNode ? L("单个指定节点") : (viewModel.v1State.exitScopeKey == "all" ? L("全部节点") : viewModel.v1State.exitScopeKey)
+    let scopeSub: String = isSingleNode ? L("已固定单节点") : V1Copy.f(localeStore, "共 {0} 个可用节点", "\(routableCount)")
     var scopeItems: [FlxMenuItem] = [
-        .item("全部节点（\(routableCount)）", icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
+        .item(V1Copy.f(localeStore, "全部节点（{0}）", "\(routableCount)"), icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
             viewModel.v1State.exitScopeKey = "all"; viewModel.v1State.notifyChange()
             flxTask { await viewModel.selectNode("auto:fastest") }
         }
@@ -131,20 +132,20 @@ func HomeHeroControlCard(
         }
     }
 
-    let stratTitle: String = isSingleNode ? "手动固定" : (viewModel.v1State.exitStrategy == "failover" ? "故障转移" : "速度优先")
-    let stratSub: String = isSingleNode ? "固定走已指定的单节点" : (viewModel.v1State.exitStrategy == "failover" ? "主节点异常时自动切换" : "自动选择延迟最低节点")
+    let stratTitle: String = isSingleNode ? L("手动固定") : L(viewModel.v1State.exitStrategy == "failover" ? "故障转移" : "速度优先")
+    let stratSub: String = isSingleNode ? L("固定走已指定的单节点") : L(viewModel.v1State.exitStrategy == "failover" ? "主节点异常时自动切换" : "自动选择延迟最低节点")
     let stratItems: [FlxMenuItem] = [
-        .item("速度优先", icon: viewModel.v1State.exitStrategy == "fastest" ? "checkmark" : nil) {
+        .item(L("速度优先"), icon: viewModel.v1State.exitStrategy == "fastest" ? "checkmark" : nil) {
             viewModel.v1State.exitStrategy = "fastest"; viewModel.v1State.notifyChange()
             flxTask { await viewModel.selectNode("auto:fastest") }
         },
-        .item("故障转移", icon: viewModel.v1State.exitStrategy == "failover" ? "checkmark" : nil) {
+        .item(L("故障转移"), icon: viewModel.v1State.exitStrategy == "failover" ? "checkmark" : nil) {
             viewModel.v1State.exitStrategy = "failover"; viewModel.v1State.notifyChange()
             flxTask { await viewModel.selectNode("auto:failover") }
         }
     ]
 
-    let exitLine2: String = isConnected ? (activeNode != nil ? viewModel.humanizedNodeLabel(activeNode ?? OutboundNode(name: "—", protocolName: "", server: "", port: 0)) : "—") : "已关闭"
+    let exitLine2: String = isConnected ? (activeNode != nil ? viewModel.humanizedNodeLabel(activeNode ?? OutboundNode(name: "—", protocolName: "", server: "", port: 0)) : "—") : L("已关闭")
     let exitLatDisplay: NodeLatencyDisplay = {
         guard isConnected, let node = activeNode, !node.isBuiltin else { return .untested }
         let base = viewModel.latencyDisplay(for: node)
@@ -152,7 +153,7 @@ func HomeHeroControlCard(
         return base
     }()
     let exitLine3Text: String = {
-        guard isConnected else { return "开启代理后生效" }
+        guard isConnected else { return L("开启代理后生效") }
         guard let node = activeNode, !node.isBuiltin else { return "—" }
         let lat = latencyText(for: exitLatDisplay, localeStore: localeStore)
         let proto = node.protocolName.isEmpty ? "" : " · \(node.protocolName.uppercased())"
@@ -178,7 +179,7 @@ func HomeHeroControlCard(
 
     let exitCell = _flxPlainBtn(
         flxV3(3,
-            p.t("当前出口节点", _fs(21, 0, 23, 1)),
+            p.t(L("当前出口节点"), _fs(21, 0, 23, 1)),
             p.t(exitLine2, _fs(25, 2, isConnected ? 21 : 22, 1)).flxFrame(height: 22, alignment: .leading),
             flxNumericText(exitLine3Text, 10.5, .regular, exitLine3Color).flxLineLimit(1).ltrTechnicalField()
         )
@@ -189,13 +190,13 @@ func HomeHeroControlCard(
 
     let vSep = flxVDivider(p.hairline)
     let strip = flxHL(0, [
-        menuCell(label: "代理模式", value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected),
+        menuCell(label: L("代理模式"), value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected),
         vSep,
-        menuCell(label: "出口范围", value: scopeTitle, sub: scopeSub, items: scopeItems, dimmed: !isConnected),
+        menuCell(label: L("出口范围"), value: scopeTitle, sub: scopeSub, items: scopeItems, dimmed: !isConnected),
         vSep,
         isSingleNode
-            ? flxV3(3, p.t("节点策略", _fs(21, 0, 23, 1)), p.t(stratTitle, _fs(25, 2, 21, 1)).flxFrame(height: 22, alignment: .leading), p.t(stratSub, _fs(21, 0, 23, 1))).flxFillWLead().flxPad(14, 11).flxOpacity(isConnected ? 1.0 : 0.78)
-            : menuCell(label: "节点策略", value: stratTitle, sub: stratSub, items: stratItems, dimmed: !isConnected),
+            ? flxV3(3, p.t(L("节点策略"), _fs(21, 0, 23, 1)), p.t(stratTitle, _fs(25, 2, 21, 1)).flxFrame(height: 22, alignment: .leading), p.t(stratSub, _fs(21, 0, 23, 1))).flxFillWLead().flxPad(14, 11).flxOpacity(isConnected ? 1.0 : 0.78)
+            : menuCell(label: L("节点策略"), value: stratTitle, sub: stratSub, items: stratItems, dimmed: !isConnected),
         vSep,
         exitCell
     ]).flxFrame(height: 74)

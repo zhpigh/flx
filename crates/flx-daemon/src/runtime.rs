@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use flx_capture::{
@@ -70,6 +70,7 @@ pub struct DaemonRuntime {
     pub sysproxy_snapshot_path: Arc<Mutex<PathBuf>>,
     pub latency_cache: Arc<RwLock<HashMap<String, u64>>>,
     pub probe_status_cache: Arc<RwLock<HashMap<String, ProbeLatency>>>,
+    pub probe_epoch: Arc<AtomicU64>,
     pub failed_nodes: Arc<RwLock<HashSet<String>>>,
     pub active_ruleset: AtomicRuleSet,
     pub adaptive_scorer: Arc<AdaptiveNodeScorer>,
@@ -139,6 +140,7 @@ impl DaemonRuntime {
             )),
             latency_cache: Arc::new(RwLock::new(HashMap::new())),
             probe_status_cache: Arc::new(RwLock::new(HashMap::new())),
+            probe_epoch: Arc::new(AtomicU64::new(0)),
             failed_nodes: Arc::new(RwLock::new(HashSet::new())),
             active_ruleset: AtomicRuleSet::new(RuleSet::from_rules(
                 &[],

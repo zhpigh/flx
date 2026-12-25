@@ -157,16 +157,11 @@ public struct OutboundNode: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public let port: UInt16
     public let credentialRef: String?
     public let transportOptions: [String: String]?
-    public let group: String?
-    public let lastRttMs: UInt64?
-    public let isInfoNode: Bool
+    public let group: String?; public let lastRttMs: UInt64?
+    public let isInfoNode: Bool; public let probeLatencyStatus: String?
 
     public var id: String { name }
-
-    public var isBuiltin: Bool {
-        let lower = _flxTrimLow(name)
-        return lower == "direct" || lower == "reject"
-    }
+    public var isBuiltin: Bool { let l = _flxTrimLow(name); return l == "direct" || l == "reject" }
 
     public init?(json: JSONValue) {
         guard var d = FlxJsonBox(json) else { return nil }
@@ -174,7 +169,7 @@ public struct OutboundNode: FlxJsonDecodable, FlxTestEquatable, Identifiable {
         server = d.str("server"); port = d.optU16("port") ?? 0
         credentialRef = d.optStr("credential_ref"); transportOptions = d.strMap("transport_options")
         group = d.optStr("group"); lastRttMs = d.optU64("last_rtt_ms")
-        isInfoNode = d.flag("is_info_node")
+        isInfoNode = d.flag("is_info_node"); probeLatencyStatus = json["probe_latency"]?["status"]?.stringValue
         guard d.ok else { return nil }
     }
 
@@ -188,11 +183,11 @@ public struct OutboundNode: FlxJsonDecodable, FlxTestEquatable, Identifiable {
     public init(
         name: String, protocolName: String, server: String, port: UInt16,
         credentialRef: String? = nil, transportOptions: [String: String]? = nil,
-        group: String? = nil, lastRttMs: UInt64? = nil, isInfoNode: Bool = false
+        group: String? = nil, lastRttMs: UInt64? = nil, isInfoNode: Bool = false, probeLatencyStatus: String? = nil
     ) {
         self.name = name; self.protocolName = protocolName; self.server = server; self.port = port
         self.credentialRef = credentialRef; self.transportOptions = transportOptions
-        self.group = group; self.lastRttMs = lastRttMs; self.isInfoNode = isInfoNode
+        self.group = group; self.lastRttMs = lastRttMs; self.isInfoNode = isInfoNode; self.probeLatencyStatus = probeLatencyStatus
     }
 }
 

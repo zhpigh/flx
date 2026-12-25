@@ -16,10 +16,11 @@ func HomeOverviewView(
     themeController: ThemeController,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let p = FlxCraftPalette.resolve(themeController.resolvedTheme)
     let isTopo = viewModel.v1State.homeDisplayMode == .topology
     let viewToggle = flxSegmented(
-        labels: ["总览", "拓扑"],
+        labels: [L("总览"), L("拓扑")],
         selected: isTopo ? 1 : 0,
         palette: p,
         compact: true
@@ -28,7 +29,7 @@ func HomeOverviewView(
         viewModel.v1State.notifyChange()
     }
     let pageHeader = flxH3(10,
-        p.u(localeStore, _Uk.nav_home, _fs(34, 2, 21)).flxTrack(-0.3),
+        p.t(L("首页"), _fs(34, 2, 21)).flxTrack(-0.3),
         flxSpacer(8),
         viewToggle
     )
@@ -49,12 +50,12 @@ func HomeOverviewView(
     // Proxy section
     let hasNodes = !viewModel.routableUserNodes.isEmpty
     let proxyHeader = flxH4(8,
-        p.t("代理", _fs(24, 2, 22)),
+        p.t(L("代理"), _fs(24, 2, 22)),
         flxSpacer(8),
-        hasNodes ? _flxPlainTask(p.t(viewModel.isTestingLatency ? "测速中…" : "全部测速", _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
+        hasNodes ? _flxPlainTask(p.t(L(viewModel.isTestingLatency ? "测速中…" : "全部测速"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
             await viewModel.testLatency()
         }.flxDisabled(viewModel.isTestingLatency) : AnyView(EmptyView()),
-        _flxPlainBtn(p.t("节点与规则 ›", _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
+        _flxPlainBtn(p.t(L("节点与规则 ›"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
             viewModel.openProxySubTab(.subs)
         }
     ).flxPadH(2)
@@ -63,11 +64,11 @@ func HomeOverviewView(
         ? HomeHeroControlCard(viewModel: viewModel, palette: p, localeStore: localeStore)
         : flxH3(12,
             flxV2(2,
-                p.t("尚未添加订阅或节点", _fs(26, 1, 21)),
-                p.t("当前互联网走系统原生直连", _fs(23, 0, 23))
+                p.t(L("尚未添加订阅或节点"), _fs(26, 1, 21)),
+                p.t(L("当前互联网走系统原生直连"), _fs(23, 0, 23))
             ),
             flxSpacer(8),
-            p.b("+ 添加订阅或节点", nil, _bf(26, 10, 22, false, false)) {
+            p.b(L("+ 添加订阅或节点"), nil, _bf(26, 10, 22, false, false)) {
                 viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
             }
         ).flxPad(16, 13).craftElevatedCard(palette: p, cornerRadius: 10)
@@ -81,14 +82,14 @@ func HomeOverviewView(
     let circleCount = max(1, viewModel.wave3031.circles.count)
     let meshHeader = flxH4(8,
         flxH2(8,
-            p.t("组网", _fs(24, 2, 22)),
-            p.n("\(circleCount) 个局域网 · \(onlineCount)/\(totalCount) 台设备在线", _fs(22, 0, 23))
+            p.t(L("组网"), _fs(24, 2, 22)),
+            p.n(V1Copy.f(localeStore, "{0} 个局域网 · {1}/{2} 台设备在线", "\(circleCount)", "\(onlineCount)", "\(totalCount)"), _fs(22, 0, 23))
         ),
         flxSpacer(8),
-        _flxPlainBtn(p.t("+ 配对设备", _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
+        _flxPlainBtn(p.t(L("+ 配对设备"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
             viewModel.openQuickPairSheet(joinMode: false)
         },
-        _flxPlainBtn(p.t("管理组网 ›", _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
+        _flxPlainBtn(p.t(L("管理组网 ›"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
             viewModel.selectPage(.devices)
         }
     ).flxPadH(2)
@@ -97,23 +98,23 @@ func HomeOverviewView(
     if peers.isEmpty {
         meshCard = flxH3(12,
             flxV2(2,
-                p.t("尚未配对其他设备", _fs(26, 1, 21)),
-                p.t("把手机、家里电脑连进同一私密虚拟局域网，随时直连互通", _fs(23, 0, 23, 1))
+                p.t(L("尚未配对其他设备"), _fs(26, 1, 21)),
+                p.t(L("把手机、家里电脑连进同一私密虚拟局域网，随时直连互通"), _fs(23, 0, 23, 1))
             ),
             flxSpacer(8),
-            p.b("+ 配对设备", nil, _bf(26, 10, 22, false, false)) {
+            p.b(L("+ 配对设备"), nil, _bf(26, 10, 22, false, false)) {
                 viewModel.openQuickPairSheet(joinMode: false)
             }
         ).flxPad(16, 13).craftElevatedCard(palette: p, cornerRadius: 10)
     } else {
         let lanHeader = flxH4(8,
             flxH2(7,
-                p.t("默认局域网", _fs(25, 2, 21, 1)),
+                p.t(L("默认局域网"), _fs(25, 2, 21, 1)),
                 p.n("100.64.1.0/24", _fs(21, 0, 23, 5))
             ).flxOpacity(lanOn ? 1.0 : 0.58),
             flxSpacer(4),
-            p.n(lanOn ? "\(onlineCount)/\(totalCount) 在线" : "已停用", _fs(22, 0, lanOn ? 22 : 23)),
-            CraftToggleSwitch(isOn: lanOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "默认局域网") { next in
+            p.n(lanOn ? V1Copy.f(localeStore, "{0}/{1} 在线", "\(onlineCount)", "\(totalCount)") : L("已停用"), _fs(22, 0, lanOn ? 22 : 23)),
+            CraftToggleSwitch(isOn: lanOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("默认局域网")) { next in
                 if next { viewModel.v1State.lanDisabledIds.remove(lanId) }
                 else { viewModel.v1State.lanDisabledIds.insert(lanId) }
                 viewModel.v1State.notifyChange()
@@ -133,15 +134,16 @@ func HomeOverviewView(
                 badges: [],
                 lanName: nil,
                 ip: selfIp,
-                linkLabel: lanOn ? nil : "已停用",
+                linkLabel: lanOn ? nil : L("已停用"),
                 isOnline: lanOn,
                 isRelay: false,
                 throughput: nil,
                 palette: p,
+                localeStore: localeStore,
                 onCopyIp: {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(selfIp, forType: .string)
-                    viewModel.showToast("已复制 IP：\(selfIp)", tone: .info, logToRuntime: false)
+                    viewModel.showToast(V1Copy.f(localeStore, "已复制 IP：{0}", selfIp), tone: .info, logToRuntime: false)
                 },
                 onTogglePeer: nil
             )
@@ -152,7 +154,7 @@ func HomeOverviewView(
             let isOn = dev.isConnected && lanOn
             let isRelay = isOn && dev.linkTruth == .relayedVerified
             let rttText = dev.lastRttMs.map { "\($0)ms" } ?? (isRelay ? "28ms" : "12ms")
-            let linkText = isOn ? (isRelay ? "中继转发 \(rttText)" : "P2P直连 \(rttText)") : "已停用"
+            let linkText = isOn ? V1Copy.f(localeStore, isRelay ? "中继转发 {0}" : "P2P直连 {0}", rttText) : L("已停用")
             let tp: String? = isOn ? (isRelay ? "↓0.4M ↑0.1M" : "↓1.8M ↑0.4M") : nil
             devRows.append(V1SharedUI.unifiedDeviceRow(
                 icon: DevicesDisplayHelper.symbol(for: dev.name),
@@ -167,10 +169,11 @@ func HomeOverviewView(
                 isRelay: isRelay,
                 throughput: tp,
                 palette: p,
+                localeStore: localeStore,
                 onCopyIp: {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(ipStr, forType: .string)
-                    viewModel.showToast("已复制 IP：\(ipStr)", tone: .info, logToRuntime: false)
+                    viewModel.showToast(V1Copy.f(localeStore, "已复制 IP：{0}", ipStr), tone: .info, logToRuntime: false)
                 },
                 onTogglePeer: { next in
                     flxTask {

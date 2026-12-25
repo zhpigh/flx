@@ -89,20 +89,37 @@ struct MainControlWindow: View {
         #endif
 
         let vm = viewModel, tc = themeController, loc = localeStore
-        let mainSplit: AnyView = viewModel.v1State.isSettingsPushed
-            ? AnyView(
-                flxZList(alignment: .center, [
-                    AnyView(SettingsView(
-                        viewModel: vm,
-                        themeController: tc,
-                        localeStore: loc,
-                        onBack: { vm.closePushedSettings() }
-                    )),
-                    AnyView(Button("") { vm.closePushedSettings() }
-                        .keyboardShortcut(.escape, modifiers: [])
-                        .opacity(0).frame(width: 0, height: 0))
-                ])
+        var rootLayers: [AnyView] = []
+        if viewModel.v1State.isSettingsPushed {
+            rootLayers.append(
+                AnyView(SettingsView(
+                    viewModel: vm,
+                    themeController: tc,
+                    localeStore: loc,
+                    onBack: { vm.closePushedSettings() }
+                ))
+                .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: vm, localeStore: loc, palette: palette), toastBanner))
+                .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: vm, localeStore: loc, palette: palette))
+                .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
             )
+            if viewModel.icebergState.isCommandPalettePresented {
+                rootLayers.append(AnyView(IcebergCommandPaletteView(viewModel: vm, localeStore: loc, palette: palette)))
+            }
+            if viewModel.icebergState.activeConfirmPrompt != nil {
+                rootLayers.append(IcebergSettingsUI.confirmModalOverlay(viewModel: vm, localeStore: loc, palette: palette))
+            }
+            if viewModel.permissionCenter.activePrePrompt != nil {
+                rootLayers.append(FlxPermissionsUI.prePromptSheet(viewModel: vm, palette: palette, localeStore: loc))
+            }
+            rootLayers.append(AnyView(Button("") {
+                if vm.icebergState.isCommandPalettePresented { vm.closeCommandPalette() }
+                else if vm.icebergState.activeConfirmPrompt != nil { vm.cancelIcebergModal() }
+                else if vm.permissionCenter.activePrePrompt != nil { vm.permissionCenter.dismissPrePrompt() }
+                else { vm.closePushedSettings() }
+            }.keyboardShortcut(.escape, modifiers: []).opacity(0).frame(width: 0, height: 0)))
+        }
+        let mainSplit: AnyView = viewModel.v1State.isSettingsPushed
+            ? flxZList(alignment: .center, rootLayers)
             : flxH3(0, leftSlimRail.flxFrame(width: isRailCollapsed ? 72 : 156).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), flxVDivider(palette.hairline), flxZList(alignment: .center, stageZ).flxFill())
 
         return mainSplit
@@ -155,7 +172,7 @@ struct MainControlWindow: View {
         let bottomItems: [AnyView] = [
             railNavButton(
                 id: "feedback",
-                title: "反馈",
+                title: V1Copy.t(localeStore, "反馈"),
                 symbol: "bubble.left",
                 isSelected: viewModel.wave3031.isFeedbackSheetPresented,
                 badgeDot: nil
@@ -164,7 +181,7 @@ struct MainControlWindow: View {
             },
             railNavButton(
                 id: AppPage.settings.rawValue,
-                title: localeStore.ui(_Uk.nav_settings),
+                title: V1Copy.t(localeStore, "设置"),
                 symbol: "gearshape",
                 isSelected: viewModel.v1State.isSettingsPushed || viewModel.icebergState.isSettingsWindowPresented,
                 badgeDot: (viewModel.releaseScope.showsBuiltinAi && viewModel.totalActiveAiGovernanceCount > 0) ? palette.statusAmber : nil
@@ -310,8 +327,9 @@ struct MainControlWindow: View {
 
     private func pageTitle(for page: AppPage) -> String {
         if viewModel.releaseScope == .v1 {
-            if page == .connect { return "代理" }
-            if page == .devices { return "组网" }
+            if page == .home { return V1Copy.t(localeStore, "首页") }
+            if page == .connect { return V1Copy.t(localeStore, "代理") }
+            if page == .devices { return V1Copy.t(localeStore, "组网") }
         }
         return localeStore.ui(titleKey(for: page))
     }

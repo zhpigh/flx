@@ -170,7 +170,7 @@ public final class AppViewModel: ObservableObject {
     internal let nowProvider: () -> Date
     internal var offlineSince: Date?
     private struct _Priv {
-        var pollTask: Task<Void, Never>?; var appNapActivityToken: NSObjectProtocol?
+        var pollTask: Task<Void, Never>?; var appNapActivityToken: NSObjectProtocol?; var lastProbeEpoch: UInt64 = 0
         var hydratedDevicesVersion: UInt64 = 0; var hydratedAdvancedVersion: UInt64 = 0
         var hydratedRulesVersion: UInt64 = 0; var hydratedLogsVersion: UInt64 = 0; var hydratedSubsVersion: UInt64 = 0
     }
@@ -272,8 +272,9 @@ public final class AppViewModel: ObservableObject {
            status != nil,
            let wireVersion = env.facts["state_version"]?.uint64Value,
            wireVersion == lastRenderedStateVersion {
-            if let enabled = env.facts["sysproxy_enabled"]?.boolValue, isSysProxyEnabled != enabled {
-                isSysProxyEnabled = enabled
+            if let enabled = env.facts["sysproxy_enabled"]?.boolValue, isSysProxyEnabled != enabled { isSysProxyEnabled = enabled }
+            if let ep = env.facts["probe_epoch"]?.uint64Value, ep != _p.lastProbeEpoch {
+                _p.lastProbeEpoch = ep; await refreshNodesLatencySnapshot()
             }
             return false
         }
@@ -293,6 +294,7 @@ public final class AppViewModel: ObservableObject {
 
         status = snapshot
         lastRenderedStateVersion = snapshot.stateVersion
+        if let ep = env.facts["probe_epoch"]?.uint64Value { _p.lastProbeEpoch = ep }
         uiRefreshCount += 1
 
         await fetchPrimaryCollections(snapshot: snapshot)

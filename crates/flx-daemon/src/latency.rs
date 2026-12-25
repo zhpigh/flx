@@ -6,10 +6,11 @@ use std::time::Duration;
 
 use flx_core::vec_map::VecMap;
 use flx_core::{
-    NodeProbeResult, OutboundError, OutboundNode, OutboundProtocol, ProbeLatency, TcpLatencyProber,
-    TcpLatencyProberConfig, Transport,
+    NodeProbeResult, OutboundError, OutboundNode, OutboundProtocol, ProbeLatency, Transport,
 };
-use flx_proto::{BootstrapResolver, is_public_domain};
+use flx_proto::{
+    BootstrapResolver, HandshakeProbeConfig, is_public_domain, probe_nodes_handshake_with_resolver,
+};
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
@@ -254,8 +255,9 @@ fn core_probe_to_result(node: &OutboundNode, res: &NodeProbeResult) -> NodeLaten
     }
 }
 
-/// Probe `targets` concurrently via Wave 79A's `flx_core::TcpLatencyProber` (`NonZeroU32` >= 1 ms
-/// ceiling, single bounded Semaphore concurrency `<= MAX_LATENCY_CONCURRENCY`, strict SSRF guards).
+/// Probe `targets` concurrently via real end-to-end TLS/QUIC/TCP handshakes (`NonZeroU32` >= 1 ms
+/// ceiling, single bounded Semaphore concurrency `<= MAX_LATENCY_CONCURRENCY`, strict SSRF guards,
+/// and Fake-IP `198.18.0.0/15` transparent bypass via clean Bootstrap UDP/DoH DNS).
 ///
 /// Production entry point: loopback targets are ALWAYS rejected (`allow_loopback_for_test = false`).
 pub async fn probe_nodes_latency_core(
@@ -267,11 +269,28 @@ pub async fn probe_nodes_latency_core(
 
 /// Internal latency probe entry point permitting literal loopback targets ONLY when explicitly
 /// enabled by the daemon runtime's test-only flag (`DaemonRuntime::allow_loopback_sub_fetch`),
-/// using a single `TcpLatencyProber` so total concurrency never exceeds `MAX_LATENCY_CONCURRENCY`.
+/// using a single bounded semaphore so total concurrency never exceeds `MAX_LATENCY_CONCURRENCY`.
 pub(crate) async fn probe_nodes_latency_core_with_loopback(
     targets: Vec<OutboundNode>,
     timeout_ms: u64,
     allow_loopback_for_test: bool,
+) -> (Vec<NodeLatencyResult>, Vec<NodeProbeResult>) {
+    probe_nodes_latency_handshake_with_resolver(
+        targets,
+        timeout_ms,
+        allow_loopback_for_test,
+        BootstrapResolver::global(),
+    )
+    .await
+}
+
+/// Real handshake latency prober accepting a caller-supplied `BootstrapResolver` for deterministic
+/// end-to-end tests of Fake-IP DNS bypass and TLS/AnyTLS handshake timing.
+pub async fn probe_nodes_latency_handshake_with_resolver(
+    targets: Vec<OutboundNode>,
+    timeout_ms: u64,
+    allow_loopback_for_test: bool,
+    resolver: Arc<BootstrapResolver>,
 ) -> (Vec<NodeLatencyResult>, Vec<NodeProbeResult>) {
     let mut slots: Vec<Option<NodeLatencyResult>> = vec![None; targets.len()];
     let mut probe_idx = Vec::new();
@@ -286,20 +305,16 @@ pub(crate) async fn probe_nodes_latency_core_with_loopback(
         }
     }
 
-    let mut cfg = TcpLatencyProberConfig {
+    let cfg = HandshakeProbeConfig {
         max_concurrency: MAX_LATENCY_CONCURRENCY,
         timeout: Duration::from_millis(timeout_ms),
-        ..TcpLatencyProberConfig::default()
+        allow_loopback_for_test,
     };
-    if allow_loopback_for_test {
-        cfg = cfg.with_loopback_allowed_for_test();
-    }
-    let prober = TcpLatencyProber::new(cfg);
 
     let probed = if probe_nodes.is_empty() {
         Vec::new()
     } else {
-        prober.probe_nodes(&probe_nodes).await
+        probe_nodes_handshake_with_resolver(&probe_nodes, cfg, resolver).await
     };
 
     let mut core_results = Vec::with_capacity(probed.len());

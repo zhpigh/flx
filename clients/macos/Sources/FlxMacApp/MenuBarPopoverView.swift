@@ -31,13 +31,13 @@ struct MenuBarPopoverView: View {
             flxH3(3,
                 _flxPlainBtn(p.ic("arrow.up.right.square", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
                     viewModel.closePushedSettings(); openMainWindow()
-                }.flxHelp("打开主窗口"),
+                }.flxHelp(V1Copy.t(localeStore, "打开主窗口")),
                 _flxPlainBtn(p.ic("gearshape", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
                     viewModel.openSettings(section: .general); openMainWindow()
-                }.flxHelp("设置"),
+                }.flxHelp(V1Copy.t(localeStore, "设置")),
                 _flxPlainBtn(p.ic("power", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
                     NSApp.terminate(nil)
-                }.flxHelp("退出")
+                }.flxHelp(V1Copy.t(localeStore, "退出"))
             ),
             AnyView(EmptyView())
         ).flxPad(12, 8).flxFillBg(p.cardSurface)
@@ -67,15 +67,15 @@ struct MenuBarPopoverView: View {
         let takeoverAll = TrafficTakeoverMode.allCases
         let takeoverIdx = takeoverAll.firstIndex(of: viewModel.v1State.trafficTakeover) ?? 1
 
-        var topTitleItems: [AnyView] = [p.t("代理", _fs(25, 2, 21))]
+        var topTitleItems: [AnyView] = [p.t(V1Copy.t(localeStore, "代理"), _fs(25, 2, 21))]
         if isConnected {
             topTitleItems.append(
                 p.n("↓ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps)) · ↑ \(TrafficFormatter.formatSpeed(viewModel.trafficStats.upBps))", _fs(20, 0, 23, 5))
             )
         }
         let subtitle = hasNodes
-            ? (isConnected ? "已开启 · \(localeStore.ui("home.mode.\(currentMode.rawValue)"))" : "已关闭 · 系统直连")
-            : "尚未添加订阅或节点"
+            ? (isConnected ? V1Copy.f(localeStore, "已开启 · {0}", localeStore.ui("home.mode.\(currentMode.rawValue)")) : V1Copy.t(localeStore, "已关闭 · 系统直连"))
+            : V1Copy.t(localeStore, "尚未添加订阅或节点")
 
         var rows: [AnyView] = [
             flxH4(8,
@@ -87,7 +87,7 @@ struct MenuBarPopoverView: View {
                         viewModel.requestMasterSwitchFromUI(next)
                         if viewModel.permissionCenter.activePrePrompt != nil { openMainWindow() }
                     }
-                    : p.pb("+ 添加", nil, _bf(24, 9, 21, false, false)) {
+                    : p.pb(V1Copy.t(localeStore, "+ 添加"), nil, _bf(24, 9, 21, false, false)) {
                         viewModel.isAddSheetPresented = true; openMainWindow()
                     }
             )
@@ -95,7 +95,7 @@ struct MenuBarPopoverView: View {
 
         if hasNodes {
             rows.append(flxSegmented(
-                labels: ["规则", "全局", "直连"],
+                labels: [V1Copy.t(localeStore, "规则"), V1Copy.t(localeStore, "全局"), V1Copy.t(localeStore, "直连")],
                 selected: modeIdx,
                 palette: p,
                 compact: true,
@@ -105,7 +105,7 @@ struct MenuBarPopoverView: View {
             rows.append(p.div())
 
             let activeNode = viewModel.effectiveDefaultExitNode
-            let activeLabel = isConnected ? viewModel.homeExitDisplayName() : "已关闭（开启代理后生效）"
+            let activeLabel = isConnected ? viewModel.homeExitDisplayName() : V1Copy.t(localeStore, "已关闭（开启代理后生效）")
             let latStr: String = {
                 guard isConnected, let n = activeNode, !n.isBuiltin else { return "" }
                 return latencyText(for: viewModel.latencyDisplay(for: n), localeStore: localeStore)
@@ -114,7 +114,7 @@ struct MenuBarPopoverView: View {
                 flxH4(6,
                     _flxPlainBtn(
                         flxV2(1,
-                            p.t("出口节点", _fs(20, 0, 23)),
+                            p.t(V1Copy.t(localeStore, "出口节点"), _fs(20, 0, 23)),
                             p.t(activeLabel, _fs(23, 1, 21, 1))
                         ).flxFillWLead().flxShapeRect()
                     ) { isNodesExpanded.toggle() },
@@ -123,10 +123,10 @@ struct MenuBarPopoverView: View {
                     flxH3(2,
                         _flxPlainTask(p.ic("speedometer", _fs(21, 0, 22)).flxFrame(width: 22, height: 22)) {
                             await viewModel.testLatency()
-                        }.flxHelp("全部测速"),
+                        }.flxHelp(V1Copy.t(localeStore, "全部测速")),
                         _flxPlainTask(p.ic("arrow.clockwise", _fs(21, 0, 22)).flxFrame(width: 22, height: 22)) {
                             await viewModel.refreshAllSubscriptions()
-                        }.flxHelp("全部刷新"),
+                        }.flxHelp(V1Copy.t(localeStore, "全部刷新")),
                         _flxPlainBtn(p.ic(isNodesExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
                             isNodesExpanded.toggle()
                         }
@@ -151,12 +151,12 @@ struct MenuBarPopoverView: View {
             rows.append(p.div())
             rows.append(
                 flxH3(8,
-                    p.t("接管方式", _fs(22, 1, 22)),
+                    p.t(V1Copy.t(localeStore, "接管方式"), _fs(22, 1, 22)),
                     flxSpacer(4),
                     flxSegmented(
-                        labels: ["系统代理", "虚拟网卡"],
+                        labels: [V1Copy.t(localeStore, "系统代理"), V1Copy.t(localeStore, "虚拟网卡")],
                         selected: takeoverIdx,
-                        helps: ["接管经过系统代理的应用流量", "接管全部包括不遵循系统代理的应用流量"],
+                        helps: [V1Copy.t(localeStore, "接管经过系统代理的应用流量"), V1Copy.t(localeStore, "接管全部包括不遵循系统代理的应用流量")],
                         palette: p,
                         compact: true
                     ) { idx in
@@ -172,17 +172,19 @@ struct MenuBarPopoverView: View {
         let peers = viewModel.activeCircleMeshDevices
         let onlineCount = peers.filter(\.isConnected).count + 1
         let totalCount = peers.count + 1
-        let sub = peers.isEmpty ? "尚未配对其他设备" : "\(max(1, viewModel.wave3031.circles.count)) 个局域网 · \(onlineCount)/\(totalCount) 在线"
+        let sub = peers.isEmpty
+            ? V1Copy.t(localeStore, "尚未配对其他设备")
+            : V1Copy.f(localeStore, "{0} 个局域网 · {1}/{2} 在线", "\(max(1, viewModel.wave3031.circles.count))", "\(onlineCount)", "\(totalCount)")
 
         var rows: [AnyView] = [
             flxH4(8,
                 p.ic("laptopcomputer.and.iphone", _fs(23, 1, peers.isEmpty ? 22 : 28)).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
-                _flxPlainBtn(flxV2(1, p.t("组网", _fs(25, 2, 21)), p.t(sub, _fs(20, 0, 23, 1))).flxFillWLead().flxShapeRect()) {
+                _flxPlainBtn(flxV2(1, p.t(V1Copy.t(localeStore, "组网"), _fs(25, 2, 21)), p.t(sub, _fs(20, 0, 23, 1))).flxFillWLead().flxShapeRect()) {
                     if !peers.isEmpty { isMeshExpanded.toggle() }
                 },
                 flxSpacer(4),
                 flxH2(4,
-                    p.b("配对", nil, _bf(22, 8, 21, false, false)) {
+                    p.b(V1Copy.t(localeStore, "配对"), nil, _bf(22, 8, 21, false, false)) {
                         viewModel.openQuickPairSheet(joinMode: false); openMainWindow()
                     },
                     peers.isEmpty ? AnyView(EmptyView()) : _flxPlainBtn(p.ic(isMeshExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
@@ -203,7 +205,7 @@ struct MenuBarPopoverView: View {
                         _flxPlainBtn(p.n(ip, _fs(20, 0, 23, 4))) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(ip, forType: .string)
-                        }.flxHelp("点击复制 IP"),
+                        }.flxHelp(V1Copy.t(localeStore, "点击复制 IP")),
                         CraftToggleSwitch(isOn: dev.isConnected, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: dev.name) { next in
                             flxTask {
                                 if next { _ = await viewModel.reconnectTrustedPeer(peerId: dev.id) }

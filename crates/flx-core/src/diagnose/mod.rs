@@ -16,8 +16,10 @@ use crate::routing::{RouteQuery, RoutingEngine};
 
 pub use prober::{
     DEFAULT_PROBE_CONCURRENCY, DEFAULT_PROBE_TIMEOUT_MS, MAX_PROBE_CONCURRENCY,
-    MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS, NodeProbeResult, ProbeLatency, TcpLatencyProber,
-    TcpLatencyProberConfig, apply_probe_results_to_scorer,
+    MAX_PROBE_TIMEOUT_MS, MIN_PROBE_TIMEOUT_MS, NodeProbeResult, ProbeLatency, ResolvedProbeTarget,
+    TcpLatencyProber, TcpLatencyProberConfig, apply_probe_results_to_scorer,
+    classify_resolved_node_addrs, is_fake_ip, is_public_external_hostname,
+    probe_preflight_skip_reason,
 };
 
 /// Structured step in a single-URL diagnostic trace.

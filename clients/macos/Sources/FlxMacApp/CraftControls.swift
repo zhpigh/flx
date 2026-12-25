@@ -258,7 +258,6 @@ func CraftResizableSplitDivider(
 ) -> AnyView {
     _flxIntState(0) { st in
         let isHovering = (st.wrappedValue & 1) != 0
-        let cursorPushed = (st.wrappedValue & 2) != 0
         let dragStartEnc = st.wrappedValue >> 2
         return Rectangle()
             .fill(palette.hairline)
@@ -270,11 +269,9 @@ func CraftResizableSplitDivider(
                     if isHovering { Rectangle().fill(palette.accent.opacity(0.45)).frame(width: 1.5) }
                 }
                 .frame(width: 8).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .flxCursor(.resizeLeftRight)
                 .onHover { hovering in
                     _flxSetBit(st, 1, hovering)
-                    if hovering {
-                        if !cursorPushed { NSCursor.resizeLeftRight.push(); _flxSetBit(st, 2, true) }
-                    } else if cursorPushed { NSCursor.pop(); _flxSetBit(st, 2, false) }
                 }
                 .gesture(
                     DragGesture(minimumDistance: 1, coordinateSpace: .global)
@@ -292,10 +289,7 @@ func CraftResizableSplitDivider(
                 )
             }
             .zIndex(10)
-            .onDisappear {
-                _flxSetBit(st, 1, false)
-                if (st.wrappedValue & 2) != 0 { NSCursor.pop(); _flxSetBit(st, 2, false) }
-            }
+            .onDisappear { _flxSetBit(st, 1, false) }
             .flxAny()
     }
 }

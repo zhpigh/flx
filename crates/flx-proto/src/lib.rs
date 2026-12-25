@@ -56,6 +56,8 @@ pub mod hysteria2;
 pub mod hysteria2_server;
 mod hysteria2_udp;
 pub mod mesh;
+pub mod probe;
+mod probe_handshake;
 pub mod quic_util;
 pub mod registry;
 mod registry_udp;
@@ -124,6 +126,7 @@ pub use mesh::{
     DerpFrame, DerpRelayPolicy, MeshOverlay, MeshPeer, MeshPeerState, MeshProvider,
     MeshRouteDecision, cgnat_ipv4,
 };
+pub use probe::{HandshakeProbeConfig, probe_nodes_handshake_with_resolver};
 pub use registry::{
     AnyTlsDialer, Hysteria2Dialer, Shadowsocks2022Dialer, ShadowsocksDialer, TrojanDialer,
     TuicDialer, VlessDialer, VmessDialer, WireGuardDialer, default_dialer_registry,

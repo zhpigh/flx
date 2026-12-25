@@ -13,16 +13,17 @@ func V1ProxyNodesView(
     palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
+    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
     let allNodes = viewModel.routableUserNodes
     let subs = viewModel.subscriptions
     if subs.isEmpty && allNodes.isEmpty {
         return flxVC3(10,
             p.ic("globe", _fs(44, 4, 23)),
             flxVC2(3,
-                p.t("暂无订阅或节点", _fs(27, 1, 21)),
-                p.t("导入订阅链接或添加单个节点后即可启用代理", _fs(23, 0, 22))
+                p.t(L("暂无订阅或节点"), _fs(27, 1, 21)),
+                p.t(L("导入订阅链接或添加单个节点后即可启用代理"), _fs(23, 0, 22))
             ),
-            p.pb("添加订阅或节点", nil, _bf(30, 14, 24, false, false)) {
+            p.pb(L("添加订阅或节点"), nil, _bf(30, 14, 24, false, false)) {
                 viewModel.lastAddError = nil
                 viewModel.isAddSheetPresented = true
             }
@@ -53,32 +54,32 @@ func V1ProxyNodesView(
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
         let filterLabel: String = {
-            if filterKey == "all" { return "全部订阅" }
-            if filterKey == "node" { return "全部节点" }
+            if filterKey == "all" { return L("全部订阅") }
+            if filterKey == "node" { return L("全部节点") }
             if filterKey.hasPrefix("sub:") { return String(filterKey.dropFirst(4)) }
-            return "全部订阅"
+            return L("全部订阅")
         }()
         var filterItems: [FlxMenuItem] = [
-            .item("全部订阅（\(subs.count)）", icon: filterKey == "all" ? "checkmark" : nil) { bag.wrappedValue.s0 = "all" },
-            .item("全部节点（\(allNodes.count)）", icon: filterKey == "node" ? "checkmark" : nil) { bag.wrappedValue.s0 = "node" }
+            .item(V1Copy.f(localeStore, "全部订阅（{0}）", "\(subs.count)"), icon: filterKey == "all" ? "checkmark" : nil) { bag.wrappedValue.s0 = "all" },
+            .item(V1Copy.f(localeStore, "全部节点（{0}）", "\(allNodes.count)"), icon: filterKey == "node" ? "checkmark" : nil) { bag.wrappedValue.s0 = "node" }
         ]
         if !subs.isEmpty {
             filterItems.append(.divider)
             for sub in subs {
                 let cnt = nodesByGroup[sub.group]?.count ?? 0
                 let key = "sub:\(sub.group)"
-                filterItems.append(.item("\(sub.group)（\(cnt)）", icon: filterKey == key ? "checkmark" : nil) {
+                filterItems.append(.item("\(sub.group) (\(cnt))", icon: filterKey == key ? "checkmark" : nil) {
                     bag.wrappedValue.s0 = key
                 })
             }
         }
 
         let sortOptions: [(String, String)] = [
-            ("default", "默认排序"),
-            ("latency", "按延迟升序"),
-            ("name", "按名称排序")
+            ("default", L("默认排序")),
+            ("latency", L("按延迟升序")),
+            ("name", L("按名称排序"))
         ]
-        let sortLabel = sortOptions.first(where: { $0.0 == sortMode })?.1 ?? "默认排序"
+        let sortLabel = sortOptions.first(where: { $0.0 == sortMode })?.1 ?? L("默认排序")
         let sortItems: [FlxMenuItem] = sortOptions.map { opt in
             .item(opt.1, icon: sortMode == opt.0 ? "checkmark" : nil) { bag.wrappedValue.s2 = opt.0 }
         }
@@ -86,7 +87,7 @@ func V1ProxyNodesView(
         let searchBind = Binding<String>(get: { bag.wrappedValue.s1 }, set: { bag.wrappedValue.s1 = $0 })
         let bar = V1SharedUI.unifiedBar(
             left: V1SharedUI.unifiedSegMenu(label: filterLabel, items: filterItems, palette: p),
-            center: flxTextField("搜索订阅或节点...", text: searchBind, size: 12, color: p.textPrimary).flxPadH(10),
+            center: flxTextField(L("搜索订阅或节点..."), text: searchBind, size: 12, color: p.textPrimary).flxPadH(10),
             right: V1SharedUI.unifiedSegMenu(label: sortLabel, items: sortItems, palette: p),
             palette: p
         )
@@ -121,7 +122,7 @@ func V1ProxyNodesView(
                 : allNodes
             let filtered = sortedNodes(q.isEmpty ? scoped : scoped.filter(nodeMatches))
             if filtered.isEmpty {
-                cards.append(p.t("没有匹配的节点", _fs(24, 0, 22)).flxPad(14, 16).flxFillWLead().craftElevatedCard(palette: p, cornerRadius: 10))
+                cards.append(p.t(L("没有匹配的节点"), _fs(24, 0, 22)).flxPad(14, 16).flxFillWLead().craftElevatedCard(palette: p, cornerRadius: 10))
             } else {
                 let lazyRows = v1LazyIndexedList(count: filtered.count, spacing: 0) { idx in
                     let row = v1NodeRowView(
@@ -159,7 +160,7 @@ func V1ProxyNodesView(
             }
 
             let manualAll = sortedNodes(manualBucket)
-            let manualSelfHit = q.isEmpty || "手动节点".contains(q)
+            let manualSelfHit = q.isEmpty || L("手动节点").lowercased().contains(q) || "手动节点".contains(q)
             let manualHit = q.isEmpty ? manualAll : manualAll.filter(nodeMatches)
             if !manualAll.isEmpty && (q.isEmpty || manualSelfHit || !manualHit.isEmpty) {
                 let shown = (!q.isEmpty && !manualSelfHit) ? manualHit : manualAll
@@ -177,7 +178,7 @@ func V1ProxyNodesView(
             }
 
             if cards.isEmpty {
-                cards.append(p.t("没有匹配的订阅或节点", _fs(24, 0, 22)).flxPad(14, 16).flxFillWLead().craftElevatedCard(palette: p, cornerRadius: 10))
+                cards.append(p.t(L("没有匹配的订阅或节点"), _fs(24, 0, 22)).flxPad(14, 16).flxFillWLead().craftElevatedCard(palette: p, cornerRadius: 10))
             }
         }
 
