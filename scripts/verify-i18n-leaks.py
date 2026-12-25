@@ -39,6 +39,21 @@ SIMP_ONLY_CHARS = set(
 
 # High-signal English UI words that MUST NOT leak untranslated into non-Latin scripts
 NON_LATIN_PACKS = {"zh-TW", "ja", "ko", "ru", "uk", "ar", "fa", "he", "hi", "th", "el"}
+DEPRECATED_TERMS = (
+    "尚未配对其他设备", "配对新设备", "短配对码", "去配对", "扫码配对",
+    "尚未配對其他裝置", "配對新裝置", "短配對碼", "去配對", "掃碼配對",
+)
+CANONICAL_REQUIRED_V1_KEYS = (
+    "尚未连接其他设备",
+    "添加设备",
+    "分享链接",
+    "配对短码",
+    "连接设备",
+    "完成任意一项配置后，首页将自动切换为实时网络总览",
+    "当前不经过 flx 代理，全部流量直接连接",
+    "去开启本机共享",
+    "共享所在物理内网",
+)
 EN_UI_LEAK_RE = re.compile(
     r"\b(Settings|Cancel|Delete|Connected|Disconnected|Timeout|Unknown|Loading|Save|"
     r"Copied|Enable|Disable|Refresh|Search|Error|Success|Pending|Online|Offline|"
@@ -50,6 +65,20 @@ TECH_STRIP_RE = re.compile(
     r"Windows|Linux|HarmonyOS|GeoSite|GeoIP|Fake-IP|AnyTLS|VLESS|VMess|Trojan|"
     r"Hysteria2|TUIC|WireGuard|Shadowsocks|Clash|flxbackup"
 )
+
+
+def _semver_tuple(ver: str) -> tuple[int, ...]:
+    try:
+        return tuple(int(p) for p in str(ver).split("."))
+    except ValueError:
+        return (0,)
+
+
+def _find_deprecated(text: str) -> str | None:
+    for term in DEPRECATED_TERMS:
+        if term in text:
+            return term
+    return None
 
 
 def check_dynamic_packs(repo_root: Path) -> List[str]:
@@ -69,6 +98,8 @@ def check_dynamic_packs(repo_root: Path) -> List[str]:
         errors.append("[Gate 1 Packs] manifest.json builtin_locales must be ['zh-CN', 'en']")
     if manifest.get("default_preference") != "system" or manifest.get("fallback_locale") != "en":
         errors.append("[Gate 1 Packs] manifest.json must require default_preference='system' and fallback_locale='en'")
+    if _semver_tuple(manifest.get("version", "0.0.0")) < (1, 1, 0):
+        errors.append(f"[Gate 1 Packs] manifest.json version {manifest.get('version')!r} must be >= 1.1.0")
 
     packs_meta = manifest.get("packs") or {}
     if sorted(packs_meta.keys()) != sorted(DYNAMIC_27):
@@ -76,6 +107,7 @@ def check_dynamic_packs(repo_root: Path) -> List[str]:
         return errors
 
     ref_v1_keys: Set[str] = set()
+    ref_ui_keys: Set[str] = set()
     ref_android_keys: Set[str] = set()
     ref_harmony_keys: Set[str] = set()
 
@@ -103,25 +135,45 @@ def check_dynamic_packs(repo_root: Path) -> List[str]:
             errors.append(f"[Gate 1 Packs] Missing system_label in {code}.json")
 
         v1 = doc.get("v1") or {}
+        ui = doc.get("ui") or {}
         android = doc.get("android") or {}
         harmony = doc.get("harmony") or {}
+        expected_counts = {"v1": len(v1), "ui": len(ui), "android": len(android), "harmony": len(harmony)}
+        if meta.get("counts") != expected_counts:
+            errors.append(f"[Gate 1 Packs] manifest.json counts mismatch for {code}.json: {meta.get('counts')} != {expected_counts}")
+
         if not ref_v1_keys:
             ref_v1_keys = set(v1.keys())
+            ref_ui_keys = set(ui.keys())
             ref_android_keys = set(android.keys())
             ref_harmony_keys = set(harmony.keys())
+            if not ref_ui_keys:
+                errors.append(f"[Gate 2 Parity] {code}.json ui section must not be empty")
         else:
             if set(v1.keys()) != ref_v1_keys:
                 errors.append(f"[Gate 2 Parity] {code}.json v1 key count {len(v1)} != {len(ref_v1_keys)}")
+            if set(ui.keys()) != ref_ui_keys:
+                errors.append(f"[Gate 2 Parity] {code}.json ui key count {len(ui)} != {len(ref_ui_keys)}")
             if set(android.keys()) != ref_android_keys:
                 errors.append(f"[Gate 2 Parity] {code}.json android key count {len(android)} != {len(ref_android_keys)}")
             if set(harmony.keys()) != ref_harmony_keys:
                 errors.append(f"[Gate 2 Parity] {code}.json harmony key count {len(harmony)} != {len(ref_harmony_keys)}")
 
-        for sec_name, table in (("v1", v1), ("android", android), ("harmony", harmony)):
+        for req_k in CANONICAL_REQUIRED_V1_KEYS:
+            if req_k not in v1 or not v1[req_k]:
+                errors.append(f"[Gate 2 Canonical] Missing required Stage-1 key {req_k!r} in {code}.v1")
+
+        for sec_name, table in (("v1", v1), ("ui", ui), ("android", android), ("harmony", harmony)):
             for k, v in table.items():
+                dep_k = _find_deprecated(k)
+                if dep_k:
+                    errors.append(f"[Gate 3 Deprecated] Deprecated term {dep_k!r} in key {code}.{sec_name}[{k}]")
                 if not isinstance(v, str) or (v == "" and k != "home.nodes_prefix"):
                     errors.append(f"[Gate 3 Leak] Empty {code}.{sec_name}[{k}]")
                     continue
+                dep_v = _find_deprecated(v)
+                if dep_v:
+                    errors.append(f"[Gate 3 Deprecated] Deprecated term {dep_v!r} in value {code}.{sec_name}[{k}] = {v!r}")
                 if code not in ("zh-TW", "ja") and HAN_RE.search(v):
                     errors.append(f"[Gate 3 Leak] Chinese char leaked in {code}.{sec_name}[{k}] = {v!r}")
                 if code == "zh-TW":
@@ -229,12 +281,57 @@ def run_selftest(repo_root: Path) -> int:
         p = root / "clients/macos/scripts/pack-ui-copy.py"
         p.write_text(p.read_text(encoding="utf-8").replace('LOCALES = ["en", "zh-Hans"]', 'LOCALES = ["en", "zh-Hans", "ja"]'), encoding="utf-8")
 
+    def _mut_ui_asymmetry(root: Path) -> None:
+        p = root / "design/i18n/packs/fr.json"
+        doc = json.loads(p.read_text(encoding="utf-8"))
+        first_ui_key = next(iter(doc["ui"]))
+        del doc["ui"][first_ui_key]
+        raw = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        p.write_bytes(raw)
+        mp = root / "design/i18n/packs/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        m["packs"]["fr"]["sha256"] = hashlib.sha256(raw).hexdigest()
+        m["packs"]["fr"]["bytes"] = len(raw)
+        m["packs"]["fr"]["counts"]["ui"] = len(doc["ui"])
+        mp.write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def _mut_deprecated_term(root: Path) -> None:
+        mp = root / "design/i18n/packs/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        for code in DYNAMIC_27:
+            p = root / f"design/i18n/packs/{code}.json"
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc["v1"]["配对新设备"] = "Pair New Device"
+            raw = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            p.write_bytes(raw)
+            m["packs"][code]["sha256"] = hashlib.sha256(raw).hexdigest()
+            m["packs"][code]["bytes"] = len(raw)
+            m["packs"][code]["counts"]["v1"] = len(doc["v1"])
+        mp.write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def _mut_missing_canonical(root: Path) -> None:
+        mp = root / "design/i18n/packs/manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        for code in DYNAMIC_27:
+            p = root / f"design/i18n/packs/{code}.json"
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            doc["v1"].pop("添加设备", None)
+            raw = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+            p.write_bytes(raw)
+            m["packs"][code]["sha256"] = hashlib.sha256(raw).hexdigest()
+            m["packs"][code]["bytes"] = len(raw)
+            m["packs"][code]["counts"]["v1"] = len(doc["v1"])
+        mp.write_text(json.dumps(m, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     mutations = [
         ("cjk_leak_in_fr", _mut_cjk_in_fr),
         ("english_leak_in_ko", _mut_en_in_ko),
         ("simplified_leak_in_zh_tw", _mut_simp_in_tw),
         ("pack_sha256_tamper", _mut_sha_tamper),
         ("compiled_builtin_bloat", _mut_builtin_bloat),
+        ("ui_key_asymmetry", _mut_ui_asymmetry),
+        ("deprecated_term_reintroduced", _mut_deprecated_term),
+        ("missing_canonical_key", _mut_missing_canonical),
     ]
     subset_dirs = [
         "design/i18n/packs",
