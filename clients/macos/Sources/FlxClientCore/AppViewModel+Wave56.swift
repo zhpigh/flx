@@ -83,11 +83,19 @@ public extension AppViewModel {
         await syncAutoSavePref(key: "general.theme", value: pref.rawValue, reason: "instant theme auto-save", theme: pref)
     }
 
-    func setLocalePreference(_ pref: String) async {
+    func applyLocalePreferenceImmediately(_ pref: String) {
         localeStore.setPreference(pref)
         markLocalLocaleMutation()
+    }
+
+    func syncLocalePreferenceToDaemon() async {
         let icebergLang = SovereignPrefs.icebergLanguageCode(localeStore.preference)
         await syncAutoSavePref(key: "general.language", value: icebergLang, reason: "instant locale auto-save", localePref: localeStore.preference)
+    }
+
+    func setLocalePreference(_ pref: String) async {
+        applyLocalePreferenceImmediately(pref)
+        await syncLocalePreferenceToDaemon()
     }
 
     /// Starts local hot sync watching this app's isolated `~/.config/sovereign/apps/flx/config.json`.

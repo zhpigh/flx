@@ -173,7 +173,8 @@ struct MainControlWindow: View {
             railNavButton(
                 id: "feedback",
                 title: V1Copy.t(localeStore, "反馈"),
-                symbol: "bubble.left",
+                icon: .navFeedback,
+                fallbackSymbol: nil,
                 isSelected: viewModel.wave3031.isFeedbackSheetPresented,
                 badgeDot: nil
             ) {
@@ -182,7 +183,8 @@ struct MainControlWindow: View {
             railNavButton(
                 id: AppPage.settings.rawValue,
                 title: V1Copy.t(localeStore, "设置"),
-                symbol: "gearshape",
+                icon: .navSettings,
+                fallbackSymbol: nil,
                 isSelected: viewModel.v1State.isSettingsPushed || viewModel.icebergState.isSettingsWindowPresented,
                 badgeDot: (viewModel.releaseScope.showsBuiltinAi && viewModel.totalActiveAiGovernanceCount > 0) ? palette.statusAmber : nil
             ) {
@@ -197,7 +199,8 @@ struct MainControlWindow: View {
                 return railNavButton(
                     id: page.rawValue,
                     title: pageTitle(for: page),
-                    symbol: iconName(for: page),
+                    icon: designIcon(for: page),
+                    fallbackSymbol: iconName(for: page),
                     isSelected: isSelected,
                     badgeDot: nil
                 ) { viewModel.selectPage(page) }
@@ -209,7 +212,7 @@ struct MainControlWindow: View {
 
     private var railToggleButton: AnyView {
         _flxPlainBtn(
-            flxIcon("sidebar.left", 13, .regular, hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
+            flxDesignIcon(.sidebarToggle, size: 19, color: hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
                 .flxFrame(width: 26, height: 26).craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
         ) { withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() } }
         .flxA11yLabel(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
@@ -217,11 +220,14 @@ struct MainControlWindow: View {
         .flxHover { hoveredItem = $0 ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem) }
     }
 
-    private func railNavButton(id: String, title: String, symbol: String, isSelected: Bool, badgeDot: Color?, action: @escaping () -> Void) -> AnyView {
+    private func railNavButton(id: String, title: String, icon: FlxDesignIconKind?, fallbackSymbol: String?, isSelected: Bool, badgeDot: Color?, action: @escaping () -> Void) -> AnyView {
         let isHovered = hoveredItem == id
-        var items: [AnyView] = [flxIcon(symbol, 13.5, isSelected ? .medium : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxFrame(width: 18, alignment: .center)]
+        let fg: Color = isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary)
+        let iconView: AnyView = icon.map { flxDesignIcon($0, size: 19, color: fg) }
+            ?? flxIcon(fallbackSymbol ?? "circle", 13.5, isSelected ? .medium : .regular, fg)
+        var items: [AnyView] = [iconView.flxFrame(width: 19, alignment: .center)]
         if !isRailCollapsed {
-            items.append(flxText(title, 13, isSelected ? .semibold : .regular, isSelected ? palette.textPrimary : palette.textSecondary).flxLineLimit(1))
+            items.append(flxText(title, 13, isSelected ? .semibold : .regular, fg).flxLineLimit(1))
             items.append(flxSpacer(4))
             if let badgeDot { items.append(CraftStatusDot(color: badgeDot)) }
         }
@@ -312,6 +318,16 @@ struct MainControlWindow: View {
         .flxPad(.top, 10).flxPadH(20)
     }
     #endif
+
+    private func designIcon(for page: AppPage) -> FlxDesignIconKind? {
+        switch page {
+        case .home: return .navHome
+        case .connect: return .navProxy
+        case .devices: return .navMesh
+        case .settings: return .navSettings
+        case .rules, .ai, .logs: return nil
+        }
+    }
 
     private func iconName(for page: AppPage) -> String {
         switch page {

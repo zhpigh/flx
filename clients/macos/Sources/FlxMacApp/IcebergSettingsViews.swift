@@ -10,24 +10,34 @@ import SwiftUI
 /// - R2/R3 merged confirmation modal, 15s Dead-Man's Switch banner, 5s AI Undo Toast
 @MainActor
 enum IcebergSettingsUI {
-    // MARK: - Quiet Bottom `⌘K` Sidebar Entry
+    // MARK: - Centered Right-Stage Bottom `⌘K` Hint (`settings-foot-hint` in `flx-design.html` L15800)
 
     @inline(never)
     static func cmdKFooter(viewModel: AppViewModel, localeStore: GlobalLocaleStore, palette: FlxCraftPalette) -> AnyView {
         let p = palette
-        let isolatedShortcut = "\u{2066}⌘K\u{2069}"
-        let label = viewModel.releaseScope == .v1
-            ? V1Copy.t(localeStore, "快速搜索设置项")
-            : localeStore.ui(_Uk.iceberg_nav_cmdk_hint, "shortcut", isolatedShortcut)
-        return _flxPlainBtn(
-            flxH2(6, p.t(label, _fs(21, 0, 22))
-                    .flxLineLimit(2)
-                    .flxWrap()
-                    .flxFillWLead(), p.m(isolatedShortcut, _fs(20, 1, 22))
-                    .ltrTechnicalField()
-                    .flxPadH(6).flxFrame(height: 20)
-                    .flxBox(p, 17, 18, 6)).flxPad(6, 8).flxShapeRR(8)
-        ) { viewModel.openCommandPalette() }
+        let L: (String) -> String = { V1Copy.t(localeStore, $0) }
+        let kbdBadge = _flxHoverState { hov in
+            _flxPlainBtn(
+                flxH2(2.5,
+                    flxActionIcon(.cmdKey, size: 11, color: p.textPrimary),
+                    p.t("K", _fs(22, 1, 21))
+                )
+                .flxPadH(6).flxFrame(height: 20)
+                .craftBoxSurface(fill: hov ? p.btnHover : p.cardSurface, border: p.borderStrong, radius: 5, lineWidth: 0.5)
+                .flxShapeRR(5)
+            ) { viewModel.openCommandPalette() }
+        }
+        let hintLabel = viewModel.releaseScope == .v1
+            ? L("快速搜索设置项")
+            : localeStore.ui(_Uk.iceberg_nav_cmdk_hint, "shortcut", "\u{2066}⌘K\u{2069}")
+        return flxH3(5,
+            p.t(L("没找到想要的？按"), _fs(23, 0, 22)),
+            kbdBadge,
+            p.t(hintLabel, _fs(23, 0, 22))
+        )
+        .flxFlexFrame(maxWidth: .infinity, alignment: .center)
+        .flxPad(EdgeInsets(top: 10, leading: 28, bottom: 12, trailing: 28))
+        .flxFillBg(p.stage)
     }
 
     @inline(never)
@@ -141,10 +151,10 @@ enum IcebergSettingsUI {
         if low.contains("human local confirmation required") || low.contains("拒绝配置变更") {
             return L("高危变更已拦截 · 需本机确认")
         }
-        if low.contains("instant theme auto-save") || low.contains("prefs.theme") {
+        if low.contains("instant theme") || low.contains("prefs.theme") || low.contains("general.theme") {
             return L("更新外观主题偏好")
         }
-        if low.contains("instant language") || low.contains("prefs.locale") || low.contains("language") {
+        if low.contains("instant locale") || low.contains("instant language") || low.contains("prefs.locale") || low.contains("general.language") || low.contains("language") {
             return L("更新界面语言偏好")
         }
         if low.contains("inbound.mixed_port") || low.contains("mixed port") {
@@ -162,8 +172,8 @@ enum IcebergSettingsUI {
         if low.contains("reset") || low.contains("重置") {
             return L("重置偏好设置")
         }
-        if raw.hasPrefix("共 ") && raw.contains("项变更") {
-            return loc.activeCanonicalLanguageCode.hasPrefix("zh") ? raw : "Applied configuration changes"
+        if (raw.hasPrefix("共 ") || raw.hasPrefix("共")) && raw.contains("项变更") {
+            return L("已应用配置变更")
         }
         if let hashRange = raw.range(of: " (ops_hash=") {
             return String(raw[..<hashRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -172,16 +182,16 @@ enum IcebergSettingsUI {
     }
 
     private static func humanizeAuditSource(_ entry: IcebergAuditEntry, loc: GlobalLocaleStore) -> String {
-        let isZh = loc.activeCanonicalLanguageCode.hasPrefix("zh")
+        let L: (String) -> String = { V1Copy.t(loc, $0) }
         let det = entry.actorDetail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if det == "macos" || det == "desktop" || det == "app" { return isZh ? "macOS 客户端" : "macOS App" }
-        if det == "cli" || det == "flxctl" { return isZh ? "终端命令行" : "CLI" }
-        if det == "mcp" { return isZh ? "外部 AI (MCP)" : "AI (MCP)" }
+        if det == "macos" || det == "desktop" || det == "app" { return L("macOS 客户端") }
+        if det == "cli" || det == "flxctl" { return L("终端命令行") }
+        if det == "mcp" { return L("外部 AI (MCP)") }
         if !entry.actorDetail.isEmpty { return entry.actorDetail }
         switch entry.actorKind {
-        case .ai: return isZh ? "外部 AI (MCP)" : "AI (MCP)"
-        case .system: return isZh ? "系统守护" : "Daemon"
-        case .human: return isZh ? "本机操作" : "Local"
+        case .ai: return L("外部 AI (MCP)")
+        case .system: return L("系统守护")
+        case .human: return L("本机操作")
         }
     }
 

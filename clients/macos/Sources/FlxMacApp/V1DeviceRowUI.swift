@@ -16,7 +16,7 @@ extension V1SharedUI {
         tileSize: CGFloat = 32
     ) -> AnyView {
         flxZList(alignment: .bottomTrailing, [
-            flxIcon(symbol, tileSize >= 32 ? 14 : 13, .regular, isOnline ? p.textPrimary : p.textTertiary)
+            flxActionIcon(FlxActionIconKind.forDeviceSymbol(symbol), size: tileSize >= 32 ? 16 : 14.5, color: isOnline ? p.textPrimary : p.textTertiary)
                 .flxFrame(width: tileSize, height: tileSize)
                 .craftBoxSurface(fill: p.cardSecondary, border: p.cardBorder, radius: 8, lineWidth: 0.5),
             Circle()
@@ -82,8 +82,14 @@ extension V1SharedUI {
             line2.append(p.t("·", _fs(20, 0, 23)))
         }
         line2.append(
-            _flxPlainBtn(p.n(ip, _fs(21, 0, 23, 5)), action: onCopyIp)
+            _flxHoverState { hov in
+                _flxPlainBtn(
+                    p.n(ip, _fs(21, 0, hov ? 21 : 23, 5))
+                        .flxPadH(hov ? 3 : 0).craftBg(hov ? p.rowHoverFill : .clear, radius: 4),
+                    action: onCopyIp
+                )
                 .flxHelp(V1Copy.f(localeStore, "点击复制 IP：{0}", ip))
+            }
         )
         if let linkLabel, !linkLabel.isEmpty {
             line2.append(p.t("·", _fs(20, 0, 23)))

@@ -51,21 +51,23 @@ func v1RuleRowView(
         flxTask { _ = await viewModel.deleteRule(id: rule.id) }
     })
 
-    let mainRow = flxH4(8,
-        flxHL(6, leftParts).flxFillWLead().flxOpacity(rule.enabled ? 1.0 : 0.45).flxShapeRect().flxTap {
-            if expanded { viewModel.v1State.expandedRuleIds.remove(rule.id) }
-            else { viewModel.v1State.expandedRuleIds.insert(rule.id) }
-            viewModel.v1State.notifyChange()
-        },
-        flxSpacer(4),
-        CraftToggleSwitch(isOn: rule.enabled, activeColor: p.accent, palette: p, compact: true, disabled: testing, accessibilityLabel: title) { next in
-            flxTask { _ = await viewModel.toggleRule(id: rule.id, enabled: next) }
-        },
-        V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 26, boxH: 24, help: L("更多操作"))
-    )
-    .flxPad(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10))
-    .flxFillBg(isHit ? hitCol.opacity(p.isDark ? 0.12 : 0.08) : .clear)
-    .flxOverlay(alignment: .leading, isHit ? Rectangle().fill(hitCol).flxFrame(width: 2) : AnyView(EmptyView()))
+    let mainRow = _flxHoverState { hovered in
+        flxH4(8,
+            flxHL(6, leftParts).flxFillWLead().flxOpacity(rule.enabled ? 1.0 : 0.45).flxShapeRect().flxTap {
+                if expanded { viewModel.v1State.expandedRuleIds.remove(rule.id) }
+                else { viewModel.v1State.expandedRuleIds.insert(rule.id) }
+                viewModel.v1State.notifyChange()
+            },
+            flxSpacer(4),
+            CraftToggleSwitch(isOn: rule.enabled, activeColor: p.accent, palette: p, compact: true, disabled: testing, accessibilityLabel: title) { next in
+                flxTask { _ = await viewModel.toggleRule(id: rule.id, enabled: next) }
+            },
+            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 26, boxH: 24, help: L("更多操作"))
+        )
+        .flxPad(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10))
+        .flxFillBg(isHit ? hitCol.opacity(p.isDark ? 0.12 : 0.08) : (hovered ? p.rowHoverFill : .clear))
+        .flxOverlay(alignment: .leading, isHit ? Rectangle().fill(hitCol).flxFrame(width: 2) : AnyView(EmptyView()))
+    }
 
     var stack: [AnyView] = [mainRow]
     if expanded {
@@ -118,7 +120,7 @@ func v1FallbackRuleRowView(
         }
     ]
     var fbLeft: [AnyView] = [
-        p.ic("pin", _fs(21, 0, 23)).flxFrame(width: 24, height: 24),
+        flxActionIcon(.fallbackPin, size: 12.5, color: p.textTertiary).flxFrame(width: 24, height: 24),
         p.t(L("兜底规则"), _fs(25, 1, 21, 1))
     ]
     if fbHit {

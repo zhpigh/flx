@@ -93,7 +93,10 @@ enum FlxPermissionsUI {
             if idx > 0 { rows.append(p.div()) }
             let ok = center.status(for: item.kind) == .enabled
             let name = L(item.name); let desc = L(item.desc); let path = L(item.path)
-            let iconTile = p.ic(item.icon, _fs(28, 0, 21))
+            let permGlyph: AnyView = item.kind == .networkTakeover
+                ? flxDesignIcon(.settingsPermissions, size: 16, color: p.textPrimary)
+                : p.ic(item.icon, _fs(28, 0, 21))
+            let iconTile = permGlyph
                 .flxFrame(width: 32, height: 32)
                 .craftBoxSurface(fill: p.cardSecondary, border: p.cardBorder, radius: 8, lineWidth: 0.5)
             let textCol = flxV3(3,

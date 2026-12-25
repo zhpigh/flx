@@ -80,15 +80,15 @@ func v1SubscriptionCardView(
     ]
 
     let inlineActions = flxH4(2,
-        V1SharedUI.iconAction("paperplane", help: V1Copy.t(localeStore, "设为出口"), palette: p, size: 11.5, boxW: 26, boxH: 24) {
+        V1SharedUI.actionIcon(.setExit, help: V1Copy.t(localeStore, "设为出口"), palette: p, size: 13.5, boxW: 26, boxH: 24) {
             viewModel.v1State.exitScopeKey = sub.group
             viewModel.v1State.notifyChange()
             if let first = nodes.first { flxTask { await viewModel.selectNode(first.name) } }
         },
-        V1SharedUI.iconAction("bolt", help: V1Copy.t(localeStore, "测速该订阅全部节点"), palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
+        V1SharedUI.actionIcon(.speed, help: V1Copy.t(localeStore, "测速该订阅全部节点"), palette: p, size: 13.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
             flxTask { await viewModel.testLatency(names: nodes.map(\.name)) }
         },
-        V1SharedUI.iconAction("arrow.clockwise", help: V1Copy.t(localeStore, "立即刷新订阅"), palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isRefreshingSubscriptions) {
+        V1SharedUI.actionIcon(.refresh, help: V1Copy.t(localeStore, "立即刷新订阅"), palette: p, size: 13.5, boxW: 26, boxH: 24, disabled: viewModel.isRefreshingSubscriptions) {
             flxTask { await viewModel.refreshSingleSubscription(group: sub.group) }
         },
         V1SharedUI.moreMenuButton(items: subMoreItems, palette: p, boxW: 26, boxH: 24)
@@ -180,7 +180,7 @@ func v1ManualNodesCardView(
             p.n(V1Copy.f(localeStore, "{0} 节点", "\(totalCount)"), _fs(21, 0, 22)).flxPadH(6).flxFrame(height: 19).flxBg(p, 10, 5)
         ),
         flxSpacer(4),
-        V1SharedUI.iconAction("bolt", help: V1Copy.t(localeStore, "测速全部手动节点"), palette: p, size: 11.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
+        V1SharedUI.actionIcon(.speed, help: V1Copy.t(localeStore, "测速全部手动节点"), palette: p, size: 13.5, boxW: 26, boxH: 24, disabled: viewModel.isTestingLatency) {
             flxTask { await viewModel.testLatency(names: nodes.map(\.name)) }
         }
     )

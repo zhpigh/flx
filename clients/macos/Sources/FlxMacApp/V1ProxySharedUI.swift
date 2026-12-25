@@ -28,7 +28,7 @@ enum V1SharedUI {
     ) -> AnyView {
         _flxHoverState { hovered in
             _flxPlainBtn(
-                flxIcon("plus", 13, .semibold, p.chipActiveText)
+                flxActionIcon(.plus, size: 14, color: p.chipActiveText)
                     .flxFrame(width: 28, height: 28)
                     .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 7)
                     .flxOpacity(disabled ? 0.35 : 1.0)
@@ -45,7 +45,7 @@ enum V1SharedUI {
         _flxHoverState { hovered in
             flxMenu(
                 items,
-                label: flxIcon("plus", 13, .semibold, p.chipActiveText)
+                label: flxActionIcon(.plus, size: 14, color: p.chipActiveText)
                     .flxFrame(width: 28, height: 28)
                     .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 7)
                     .flxShapeRR(7),
@@ -68,7 +68,32 @@ enum V1SharedUI {
             .craftBoxSurface(fill: p.btnBg, border: p.btnBorder, radius: 7, lineWidth: 0.5)
     }
 
-    /// Individual hover-aware icon cell inside a `compactIconGroup` or card row.
+    @inline(never)
+    private static func _iconCell(
+        help: String,
+        palette p: FlxCraftPalette,
+        boxW: CGFloat,
+        boxH: CGFloat,
+        activeTint: Color?,
+        disabled: Bool,
+        action: @escaping () -> Void,
+        glyph: @escaping (Color) -> AnyView
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            let fg: Color = activeTint ?? (hovered ? p.textPrimary : p.textSecondary)
+            let bg: Color = activeTint.map { $0.opacity(p.isDark ? 0.14 : 0.10) } ?? (hovered ? p.rowHoverFill : .clear)
+            return _flxPlainBtn(
+                glyph(fg)
+                    .flxFrame(width: boxW, height: boxH)
+                    .craftBg(bg, radius: 6)
+                    .flxOpacity(disabled ? 0.4 : 1.0)
+                    .flxShapeRR(6),
+                action: action
+            )
+            .flxDisabled(disabled).flxHelp(help).flxA11yLabel(help)
+        }
+    }
+
     @inline(never)
     static func iconAction(
         _ symbol: String,
@@ -81,23 +106,25 @@ enum V1SharedUI {
         disabled: Bool = false,
         action: @escaping () -> Void
     ) -> AnyView {
-        _flxHoverState { hovered in
-            let fg: Color = activeTint ?? (hovered ? p.textPrimary : p.textSecondary)
-            let bg: Color
-            if let activeTint {
-                bg = activeTint.opacity(p.isDark ? 0.14 : 0.10)
-            } else {
-                bg = hovered ? p.rowHoverFill : .clear
-            }
-            return _flxPlainBtn(
-                flxIcon(symbol, size, .regular, fg)
-                    .flxFrame(width: boxW, height: boxH)
-                    .craftBg(bg, radius: 6)
-                    .flxOpacity(disabled ? 0.4 : 1.0)
-                    .flxShapeRR(6),
-                action: action
-            )
-            .flxDisabled(disabled).flxHelp(help).flxA11yLabel(help)
+        _iconCell(help: help, palette: p, boxW: boxW, boxH: boxH, activeTint: activeTint, disabled: disabled, action: action) { fg in
+            flxIcon(symbol, size, .regular, fg)
+        }
+    }
+
+    @inline(never)
+    static func actionIcon(
+        _ kind: FlxActionIconKind,
+        help: String,
+        palette p: FlxCraftPalette,
+        size: CGFloat = 14,
+        boxW: CGFloat = 32,
+        boxH: CGFloat = 28,
+        activeTint: Color? = nil,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> AnyView {
+        _iconCell(help: help, palette: p, boxW: boxW, boxH: boxH, activeTint: activeTint, disabled: disabled, action: action) { fg in
+            flxActionIcon(kind, size: size, color: fg)
         }
     }
 
@@ -113,7 +140,7 @@ enum V1SharedUI {
         _flxHoverState { hovered in
             let btn = flxMenu(
                 items,
-                label: flxIcon("ellipsis", 12.5, .medium, hovered ? p.textPrimary : p.textSecondary)
+                label: flxActionIcon(.ellipsis, size: 14, color: hovered ? p.textPrimary : p.textSecondary)
                     .flxFrame(width: boxW, height: boxH)
                     .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6)
                     .flxShapeRR(6),

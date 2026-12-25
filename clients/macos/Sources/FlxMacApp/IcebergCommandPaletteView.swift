@@ -52,9 +52,15 @@ func IcebergCommandPaletteView(
         }
     }
 
+    let placeholder = viewModel.releaseScope == .v1
+        ? V1Copy.t(localeStore, "搜索设置项与操作…")
+        : localeStore.ui(_Uk.iceberg_cmdk_placeholder)
+    let footerHint = viewModel.releaseScope == .v1
+        ? V1Copy.t(localeStore, "回车执行 · 点击设置项可原地修改 · Esc 关闭")
+        : localeStore.ui(_Uk.iceberg_cmdk_footer_hint)
     var searchRow: [AnyView] = [
         p.ic("magnifyingglass", _fs(29, 0, 22)),
-        flxTextField(localeStore.ui(_Uk.iceberg_cmdk_placeholder), text: queryBinding, size: 14, color: p.textPrimary, onSubmit: handleSubmit)
+        flxTextField(placeholder, text: queryBinding, size: 14, color: p.textPrimary, onSubmit: handleSubmit)
             .flxFlexFrame(maxWidth: .infinity)
     ]
     if !st.paletteQuery.isEmpty {
@@ -66,7 +72,7 @@ func IcebergCommandPaletteView(
         p.m("Esc", _fs(21, 1, 22)).flxPadH(6).flxFrame(height: 20).flxBox(p, 17, 18, 5)
     ) { viewModel.closeCommandPalette() }.keyboardShortcut(.escape, modifiers: []).flxAny())
     let searchBar = flxHL(10, searchRow).flxPadH(16).flxFrame(height: 48)
-    let footerBar = flxH2(8, p.u(localeStore, _Uk.iceberg_cmdk_footer_hint, _fs(22, 0, 23)), flxSpacer()).flxPadH(16).flxFrame(height: 34)
+    let footerBar = flxH2(8, p.t(footerHint, _fs(22, 0, 23)), flxSpacer()).flxPadH(16).flxFrame(height: 34)
 
     return _flxIntState(-1) { hst in
         var cardParts: [AnyView] = [searchBar, p.div()]
@@ -141,7 +147,10 @@ private func _icebergResultsBody(
             rows.append(_flxPlainBtn(flxHL(8, left).flxPadH(10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)) { onActivate(spec) }
                 .flxHover { hst.wrappedValue = $0 ? idx : (hst.wrappedValue == idx ? -1 : hst.wrappedValue) })
         case .quickAction(let actionId, let icon, let titleKey, let subKey):
-            let row = flxH5(8, p.ic(icon, _fs(27, 0, 22)).flxFrame(width: 18), p.u(localeStore, titleKey, _fs(26, 1, 21, 1)), p.u(localeStore, subKey, _fs(22, 0, 23, 1)), flxSpacer(), isApplied ? p.u(localeStore, _Uk.iceberg_status_applied, _fs(22, 1, 28)) : p.ic("return", _fs(22, 0, 23))).flxPadH(10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
+            let qaIcon: AnyView = (icon == "clock.arrow.circlepath")
+                ? flxDesignIcon(.settingsLogs, size: 15, color: p.textSecondary).flxFrame(width: 18)
+                : p.ic(icon, _fs(27, 0, 22)).flxFrame(width: 18)
+            let row = flxH5(8, qaIcon, p.u(localeStore, titleKey, _fs(26, 1, 21, 1)), p.u(localeStore, subKey, _fs(22, 0, 23, 1)), flxSpacer(), isApplied ? p.u(localeStore, _Uk.iceberg_status_applied, _fs(22, 1, 28)) : p.ic("return", _fs(22, 0, 23))).flxPadH(10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
             rows.append(_flxPlainBtn(row) { viewModel.runIcebergQuickAction(actionId) }
                 .flxHover { hst.wrappedValue = $0 ? idx : (hst.wrappedValue == idx ? -1 : hst.wrappedValue) })
         }
@@ -154,23 +163,25 @@ private func _icebergResultsBody(
         if !suggested.isEmpty { sec("iceberg.cmdk.suggested"); for e in suggested.prefix(3) { addRow(e) } }
     } else {
         if !entries.isEmpty { sec("iceberg.cmdk.results"); for e in entries.prefix(12) { addRow(e) } }
-        var block: [AnyView] = [
-            _flxPlainBtn(
-                flxH4(8, p.ic("sparkles", _fs(26, 1, 22)).flxFrame(width: 18), p.t(localeStore.ui(_Uk.iceberg_cmdk_ask_ai, "query", q), _fs(25, 1, 21, 1)), flxSpacer(), p.m("⌘↩", _fs(21, 1, 22)).flxPadH(6).flxFrame(height: 20).flxBox(p, 17, 18, 5)).flxPadH(10).flxFrame(height: 44)
-                    .craftBg(hst.wrappedValue == -2 ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
-            ) { viewModel.triggerPaletteAskAi() }
-            .flxHover { hst.wrappedValue = $0 ? -2 : (hst.wrappedValue == -2 ? -1 : hst.wrappedValue) }
-        ]
-        if let note = st.paletteAiNotice, !note.isEmpty {
-            var noticeRow: [AnyView] = [p.t(note, _fs(23, 0, 22)), flxSpacer()]
-            if viewModel.brainState.config.isColdStart {
-                noticeRow.append(p.ub(localeStore, _Uk.iceberg_cmdk_go_brain, nil, _bf(24, 9, 24, false, false)) {
-                    viewModel.closeCommandPalette(); viewModel.openSettings(section: .aiModels)
-                })
+        if viewModel.releaseScope.showsBuiltinAi {
+            var block: [AnyView] = [
+                _flxPlainBtn(
+                    flxH4(8, p.ic("sparkles", _fs(26, 1, 22)).flxFrame(width: 18), p.t(localeStore.ui(_Uk.iceberg_cmdk_ask_ai, "query", q), _fs(25, 1, 21, 1)), flxSpacer(), p.m("⌘↩", _fs(21, 1, 22)).flxPadH(6).flxFrame(height: 20).flxBox(p, 17, 18, 5)).flxPadH(10).flxFrame(height: 44)
+                        .craftBg(hst.wrappedValue == -2 ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
+                ) { viewModel.triggerPaletteAskAi() }
+                .flxHover { hst.wrappedValue = $0 ? -2 : (hst.wrappedValue == -2 ? -1 : hst.wrappedValue) }
+            ]
+            if let note = st.paletteAiNotice, !note.isEmpty {
+                var noticeRow: [AnyView] = [p.t(note, _fs(23, 0, 22)), flxSpacer()]
+                if viewModel.brainState.config.isColdStart {
+                    noticeRow.append(p.ub(localeStore, _Uk.iceberg_cmdk_go_brain, nil, _bf(24, 9, 24, false, false)) {
+                        viewModel.closeCommandPalette(); viewModel.openSettings(section: .aiModels)
+                    })
+                }
+                block.append(flxHL(8, noticeRow).flxPadH(12).flxPad(.vertical, 6))
             }
-            block.append(flxHL(8, noticeRow).flxPadH(12).flxPad(.vertical, 6))
+            rows.append(flxVL(2, block))
         }
-        rows.append(flxVL(2, block))
     }
     return flxScroll(.vertical, indicators: false, flxVL(2, rows).flxPad(10, 8)).flxFlexFrame(maxHeight: 356)
 }
