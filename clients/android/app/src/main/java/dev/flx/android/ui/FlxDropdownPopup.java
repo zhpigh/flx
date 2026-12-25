@@ -94,10 +94,10 @@ final class FlxDropdownPopup {
         if (chipBg) {
             btn.setBackground(FlxUiKit.pressableRect(ctx, p.bgCard, p.borderStrong, 8, !p.isLightSurface, false));
             btn.setMinimumHeight(FlxUiKit.dp(ctx, 28));
-            btn.setPadding(FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, 4));
+            btn.setPaddingRelative(FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, 4));
         } else {
             btn.setBackground(FlxUiKit.pressableRect(ctx, Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
-            btn.setPadding(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 7), 0);
+            btn.setPaddingRelative(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 7), 0);
         }
 
         TextView tv = new TextView(ctx);

@@ -40,36 +40,95 @@ public final class FlxV1Panels {
     }
 
     public static View buildTabletSidebar(
-        Context ctx, FlxPalette p, FlxStrings s, int currentTab, NavCallbacks cb, Runnable onOpenFeedback
+        Context ctx, FlxPalette p, FlxStrings s, int currentTab,
+        boolean collapsed, String themeId,
+        NavCallbacks cb, Runnable onOpenFeedback, Runnable onToggleCollapse, FlxUiKit.ModeSelectListener onThemeSelect
     ) {
         LinearLayout sb = new LinearLayout(ctx);
         sb.setOrientation(LinearLayout.VERTICAL);
         sb.setBackgroundColor(p.bgSidebar);
-        sb.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 16), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12));
-        sb.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 156), LinearLayout.LayoutParams.MATCH_PARENT));
-        sb.addView(FlxUiKit.heading(ctx, p, "flx", 18));
+        sb.setPaddingRelative(FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
+        sb.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, collapsed ? 64 : 156), LinearLayout.LayoutParams.MATCH_PARENT));
 
+        LinearLayout hdr = new LinearLayout(ctx);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setPaddingRelative(FlxUiKit.dp(ctx, 4), 0, FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 12));
+        if (!collapsed) {
+            TextView brand = FlxUiKit.heading(ctx, p, "flx", 16);
+            brand.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            hdr.addView(brand);
+        }
+        if (onToggleCollapse != null) {
+            FrameLayout tog = new FrameLayout(ctx);
+            int sz = FlxUiKit.dp(ctx, 28);
+            tog.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
+            tog.setBackground(FlxUiKit.pressableRect(ctx, Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
+            ImageView iv = new ImageView(ctx);
+            iv.setImageDrawable(FlxIcons.create(collapsed ? FlxIcons.Kind.CHEVRON_RIGHT : FlxIcons.Kind.BACK, p.textSecondary, FlxUiKit.dp(ctx, 15)));
+            iv.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
+            tog.addView(iv);
+            tog.setOnClickListener(v -> onToggleCollapse.run());
+            hdr.addView(tog);
+        }
+        sb.addView(hdr);
+
+        FlxIcons.Kind[] icons = {FlxIcons.Kind.HOME, FlxIcons.Kind.NODES, FlxIcons.Kind.MESH};
         String[] primary = {s.t("tab.home"), s.t("tab.nodes"), s.t("tab.mesh")};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
-            sb.addView(sidebarButton(ctx, p, primary[i], currentTab == i, v -> cb.onSelectTab(idx)));
+            sb.addView(sidebarButton(ctx, p, icons[i], primary[i], currentTab == i, collapsed, v -> cb.onSelectTab(idx)));
         }
         View spacer = new View(ctx);
         spacer.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         sb.addView(spacer);
-        sb.addView(sidebarButton(ctx, p, s.t("tab.feedback"), false, v -> onOpenFeedback.run()));
-        sb.addView(sidebarButton(ctx, p, s.t("tab.settings"), currentTab == 4, v -> cb.onSelectTab(4)));
+        sb.addView(sidebarButton(ctx, p, FlxIcons.Kind.FEEDBACK, s.t("tab.feedback"), false, collapsed, v -> onOpenFeedback.run()));
+        sb.addView(sidebarButton(ctx, p, FlxIcons.Kind.SETTINGS, s.t("tab.settings"), currentTab == 4, collapsed, v -> cb.onSelectTab(4)));
+
+        if (!collapsed && onThemeSelect != null) {
+            LinearLayout seg = FlxUiKit.segmentedControl(
+                ctx, p,
+                new String[]{"system", "light", "dark"},
+                new String[]{s.t("settings.theme_system"), s.t("settings.theme_light"), s.t("settings.theme_dark")},
+                themeId == null ? "system" : themeId,
+                onThemeSelect
+            );
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            slp.topMargin = FlxUiKit.dp(ctx, 8);
+            seg.setLayoutParams(slp);
+            sb.addView(seg);
+        }
         return sb;
     }
 
-    private static View sidebarButton(Context ctx, FlxPalette p, String label, boolean active, View.OnClickListener onClick) {
-        TextView tv = FlxUiKit.label(ctx, p, label, 13, !active);
-        tv.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8));
-        tv.setMinHeight(FlxUiKit.dp(ctx, 36));
-        tv.setGravity(Gravity.CENTER_VERTICAL);
-        tv.setBackground(FlxUiKit.pressableRect(ctx, active ? p.bgSidebarActive : Color.TRANSPARENT, 0, 7, !p.isLightSurface, false));
-        tv.setOnClickListener(onClick);
-        return tv;
+    private static View sidebarButton(
+        Context ctx, FlxPalette p, FlxIcons.Kind icon, String label, boolean active, boolean collapsed, View.OnClickListener onClick
+    ) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(collapsed ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(FlxUiKit.dp(ctx, 36));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, collapsed ? 4 : 9), FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, collapsed ? 4 : 9), FlxUiKit.dp(ctx, 7));
+        row.setBackground(FlxUiKit.pressableRect(ctx, active ? p.bgSidebarActive : Color.TRANSPARENT, 0, 7, !p.isLightSurface, false));
+        row.setOnClickListener(onClick);
+        int fg = active ? p.textPrimary : p.textSecondary;
+        ImageView iv = new ImageView(ctx);
+        iv.setImageDrawable(FlxIcons.create(icon, fg, FlxUiKit.dp(ctx, 17)));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 17), FlxUiKit.dp(ctx, 17));
+        if (!collapsed) ilp.setMarginEnd(FlxUiKit.dp(ctx, 8));
+        iv.setLayoutParams(ilp);
+        row.addView(iv);
+        if (!collapsed) {
+            TextView tv = FlxUiKit.label(ctx, p, label, 13, !active);
+            tv.setTextColor(fg);
+            if (active) tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(tv);
+        }
+        return row;
     }
 
     /** Confirmed 4-tab Phone Bottom Bar (`首页 / 代理 / 组网 / 设置`). */

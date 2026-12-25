@@ -83,9 +83,30 @@ public final class HomeTabView {
             root.addView(HomeEmptyViews.buildProxyEmptyCard(ctx, p, s, false, cb::onOpenProxyTab));
         } else {
             root.addView(buildProxyHeroCard(ctx, p, s, store, allNodes, active, mode, autoSelect, connected, ruleCount, isTablet, trafficMeter, cb));
+            // Degraded VPN permission banner when VPN has not yet been authorized
+            if (!connected && android.net.VpnService.prepare(ctx) != null) {
+                LinearLayout banner = FlxUiKit.mobCard(ctx, p);
+                LinearLayout bRow = new LinearLayout(ctx);
+                bRow.setOrientation(LinearLayout.HORIZONTAL);
+                bRow.setGravity(Gravity.CENTER_VERTICAL);
+                bRow.setPaddingRelative(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 9));
+                View dot = FlxUiKit.statusDot(ctx, p.statusAmber, 6);
+                ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 8));
+                bRow.addView(dot);
+                TextView bt = FlxUiKit.label(ctx, p, s.t("home.vpn_banner"), 12, false);
+                bt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                bRow.addView(bt);
+                TextView authBtn = FlxUiKit.primaryButton(ctx, p, s.t("home.vpn_auth_btn"), v -> cb.onToggleVpn());
+                authBtn.setMinHeight(FlxUiKit.dp(ctx, 28));
+                authBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                authBtn.setPaddingRelative(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 3), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 3));
+                bRow.addView(authBtn);
+                banner.addView(bRow);
+                root.addView(banner);
+            }
         }
 
-        // Section 2 Header: Mesh + count + Manage Mesh >
+        // Section 2 Header: Mesh + count + Add Device + Manage Mesh >
         boolean peerOn = circleEnabled && "CONNECTED".equals(store.getPeerLifecycleState());
         int totalDevs = hasPeer ? 2 : 1;
         int onlineDevs = circleEnabled ? (peerOn && hasPeer ? 2 : 1) : 0;
@@ -93,8 +114,9 @@ public final class HomeTabView {
         if (hasPeer) {
             TextView meshCnt = FlxUiKit.muted(ctx, p, onlineDevs + "/" + totalDevs + " " + s.t("common.online"), 11);
             meshCnt.setTypeface(Typeface.MONOSPACE);
-            meshCnt.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+            meshCnt.setPaddingRelative(0, 0, FlxUiKit.dp(ctx, 6), 0);
             meshHdr.addView(meshCnt);
+            meshHdr.addView(FlxUiKit.ghostAction(ctx, p, "+ " + s.t("mesh.add_device"), v -> cb.onOpenPairSheet()));
         }
         meshHdr.addView(chevronLink(ctx, p, s.t("home.manage_mesh"), v -> cb.onOpenMeshTab()));
         root.addView(meshHdr);
@@ -108,7 +130,8 @@ public final class HomeTabView {
             LinearLayout lanHdr = new LinearLayout(ctx);
             lanHdr.setOrientation(LinearLayout.HORIZONTAL);
             lanHdr.setGravity(Gravity.CENTER_VERTICAL);
-            lanHdr.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
+            lanHdr.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
+            lanHdr.setPaddingRelative(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
             lanHdr.setOnClickListener(v -> cb.onOpenMeshTab());
             TextView lanTitle = FlxUiKit.heading(ctx, p, s.t("mesh.default_lan"), 13);
             lanTitle.setAlpha(circleEnabled ? 1f : 0.58f);
@@ -119,7 +142,7 @@ public final class HomeTabView {
             lanHdr.addView(cidrTv);
             TextView lanStat = FlxUiKit.muted(ctx, p, circleEnabled ? (onlineDevs + "/" + totalDevs) : s.t("common.disabled"), 11);
             lanStat.setTypeface(Typeface.MONOSPACE);
-            lanStat.setPadding(0, 0, FlxUiKit.dp(ctx, 8), 0);
+            lanStat.setPaddingRelative(0, 0, FlxUiKit.dp(ctx, 8), 0);
             lanHdr.addView(lanStat);
             lanHdr.addView(FlxUiKit.pillSwitch(ctx, p, circleEnabled, true, 0, v -> cb.onToggleCircleEnabled()));
             meshCard.addView(lanHdr);
@@ -226,54 +249,39 @@ public final class HomeTabView {
         View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, "flx_home_exit", cb::onOpenExitPopover);
 
         if (isTabletCard) {
-            LinearLayout r = new LinearLayout(ctx);
-            r.setOrientation(LinearLayout.HORIZONTAL);
-            r.addView(c1); r.addView(FlxUiKit.vHairline(ctx, p));
-            r.addView(c2); r.addView(FlxUiKit.vHairline(ctx, p));
-            r.addView(c3); r.addView(FlxUiKit.vHairline(ctx, p));
-            r.addView(c4);
-            proxyCard.addView(r);
+            LinearLayout r = new LinearLayout(ctx); r.setOrientation(LinearLayout.HORIZONTAL);
+            r.addView(c1); r.addView(FlxUiKit.vHairline(ctx, p)); r.addView(c2); r.addView(FlxUiKit.vHairline(ctx, p));
+            r.addView(c3); r.addView(FlxUiKit.vHairline(ctx, p)); r.addView(c4); proxyCard.addView(r);
         } else {
-            LinearLayout r1 = new LinearLayout(ctx);
-            r1.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout r1 = new LinearLayout(ctx); r1.setOrientation(LinearLayout.HORIZONTAL);
             r1.addView(c1); r1.addView(FlxUiKit.vHairline(ctx, p)); r1.addView(c2);
-            proxyCard.addView(r1);
-            proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
-            LinearLayout r2 = new LinearLayout(ctx);
-            r2.setOrientation(LinearLayout.HORIZONTAL);
-            r2.addView(c3); r2.addView(FlxUiKit.vHairline(ctx, p)); r2.addView(c4);
-            proxyCard.addView(r2);
+            proxyCard.addView(r1); proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
+            LinearLayout r2 = new LinearLayout(ctx); r2.setOrientation(LinearLayout.HORIZONTAL);
+            r2.addView(c3); r2.addView(FlxUiKit.vHairline(ctx, p)); r2.addView(c4); proxyCard.addView(r2);
         }
         return proxyCard;
     }
 
     public static LinearLayout sectionHeader(Context ctx, FlxPalette p, String title) {
         LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 6));
         TextView tv = FlxUiKit.label(ctx, p, title, 12, true);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(tv);
-        return row;
+        row.addView(tv); return row;
     }
 
     private static View chevronLink(Context ctx, FlxPalette p, String label, View.OnClickListener onClick) {
         LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4));
+        row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4));
         row.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
-        row.setOnClickListener(onClick);
-        row.addView(FlxUiKit.label(ctx, p, label, 12, true));
-        ImageView ch = new ImageView(ctx);
-        int sz = FlxUiKit.dp(ctx, 12);
+        row.setOnClickListener(onClick); row.addView(FlxUiKit.label(ctx, p, label, 12, true));
+        ImageView ch = new ImageView(ctx); int sz = FlxUiKit.dp(ctx, 12);
         ch.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, sz));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
-        lp.setMarginStart(FlxUiKit.dp(ctx, 2));
-        ch.setLayoutParams(lp);
-        row.addView(ch);
+        lp.setMarginStart(FlxUiKit.dp(ctx, 2)); ch.setLayoutParams(lp); row.addView(ch);
         return row;
     }
 
@@ -324,15 +332,14 @@ public final class HomeTabView {
         return cell;
     }
 
-    public static View buildDeviceRow(
-        Context ctx, FlxPalette p, FlxStrings s, FlxIcons.Kind icon,
-        String name, String metaTag, String ipAddr, String circlePrefix,
-        boolean isSelf, boolean online, View.OnClickListener onTogglePeer
-    ) {
+    public static View buildDeviceRow(Context ctx, FlxPalette p, FlxStrings s, FlxIcons.Kind icon, String name, String metaTag, String ipAddr, String circlePrefix, boolean isSelf, boolean online, View.OnClickListener onTogglePeer) {
+        return buildDeviceRow(ctx, p, s, icon, name, metaTag, ipAddr, circlePrefix, isSelf, online, onTogglePeer, null);
+    }
+
+    public static View buildDeviceRow(Context ctx, FlxPalette p, FlxStrings s, FlxIcons.Kind icon, String name, String metaTag, String ipAddr, String circlePrefix, boolean isSelf, boolean online, View.OnClickListener onTogglePeer, View.OnClickListener onMoreClick) {
         LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11));
+        row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, onMoreClick != null ? 6 : 13), FlxUiKit.dp(ctx, 11));
         if (ipAddr != null && !ipAddr.isEmpty()) {
             row.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
             row.setOnClickListener(v -> {
@@ -341,57 +348,44 @@ public final class HomeTabView {
                 FlxToast.show(ctx, s.t("mesh.copied_ip") + ipAddr);
             });
         }
-
-        int dotCol = online ? p.statusSuccess : p.textMuted;
-        View tile = FlxUiKit.deviceIconTile(ctx, p, icon, online, dotCol);
+        View tile = FlxUiKit.deviceIconTile(ctx, p, icon, online, online ? p.statusSuccess : p.textMuted);
         ((LinearLayout.LayoutParams) tile.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 10));
         row.addView(tile);
-
         LinearLayout info = new LinearLayout(ctx);
-        info.setOrientation(LinearLayout.VERTICAL);
+        info.setOrientation(LinearLayout.VERTICAL); info.setAlpha(online ? 1f : 0.55f);
         info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        info.setAlpha(online ? 1f : 0.55f);
-
         LinearLayout nameLine = new LinearLayout(ctx);
-        nameLine.setOrientation(LinearLayout.HORIZONTAL);
-        nameLine.setGravity(Gravity.CENTER_VERTICAL);
+        nameLine.setOrientation(LinearLayout.HORIZONTAL); nameLine.setGravity(Gravity.CENTER_VERTICAL);
         TextView nm = FlxUiKit.heading(ctx, p, name, 13);
-        nm.setSingleLine(true);
-        nm.setEllipsize(TextUtils.TruncateAt.END);
-        nameLine.addView(nm);
-
+        nm.setSingleLine(true); nm.setEllipsize(TextUtils.TruncateAt.END); nameLine.addView(nm);
         if (metaTag != null && !metaTag.isEmpty()) {
-            TextView os = FlxUiKit.muted(ctx, p, "  " + metaTag, 10);
-            os.setTypeface(Typeface.MONOSPACE);
-            nameLine.addView(os);
+            TextView os = FlxUiKit.muted(ctx, p, "  " + metaTag, 10); os.setTypeface(Typeface.MONOSPACE); nameLine.addView(os);
         }
         if (isSelf) {
             TextView selfBadge = FlxUiKit.tagBadge(ctx, p, s.t("common.self"), false);
             LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            sbLp.setMarginStart(FlxUiKit.dp(ctx, 6));
-            selfBadge.setLayoutParams(sbLp);
-            nameLine.addView(selfBadge);
+            sbLp.setMarginStart(FlxUiKit.dp(ctx, 6)); selfBadge.setLayoutParams(sbLp); nameLine.addView(selfBadge);
         }
         info.addView(nameLine);
-
-        String subLine = (circlePrefix != null && !circlePrefix.isEmpty())
-            ? (circlePrefix + " \u00B7 " + ipAddr) : ipAddr;
-        TextView ipTv = FlxUiKit.muted(ctx, p, subLine, 11);
-        ipTv.setTypeface(Typeface.MONOSPACE);
-        ipTv.setSingleLine(true);
-        ipTv.setEllipsize(TextUtils.TruncateAt.END);
-        info.addView(ipTv);
-        row.addView(info);
-
+        TextView ipTv = FlxUiKit.muted(ctx, p, (circlePrefix != null && !circlePrefix.isEmpty()) ? (circlePrefix + " \u00B7 " + ipAddr) : ipAddr, 11);
+        ipTv.setTypeface(Typeface.MONOSPACE); ipTv.setSingleLine(true); ipTv.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(ipTv); row.addView(info);
         if (isSelf) {
             TextView st = new TextView(ctx);
             st.setText(online ? s.t("common.online") : s.t("common.disabled"));
             st.setTextColor(online ? p.statusSuccess : p.textMuted);
-            st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            st.setTypeface(Typeface.MONOSPACE);
-            row.addView(st);
+            st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11); st.setTypeface(Typeface.MONOSPACE); row.addView(st);
         } else {
             row.addView(FlxUiKit.pillSwitch(ctx, p, online, true, 0, onTogglePeer));
+        }
+        if (onMoreClick != null) {
+            android.widget.FrameLayout more = new android.widget.FrameLayout(ctx);
+            more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 30), FlxUiKit.dp(ctx, 30)));
+            more.setBackground(FlxUiKit.pressableOval(ctx, android.graphics.Color.TRANSPARENT, 0, !p.isLightSurface, false));
+            ImageView mIc = new ImageView(ctx);
+            mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 15)));
+            mIc.setLayoutParams(new android.widget.FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
+            more.addView(mIc); more.setOnClickListener(onMoreClick); row.addView(more);
         }
         return row;
     }

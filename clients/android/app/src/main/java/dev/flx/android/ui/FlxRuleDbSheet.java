@@ -39,9 +39,7 @@ final class FlxRuleDbSheet {
         Runnable rebuild = new Runnable() {
             @Override public void run() {
                 bodyHost.removeAllViews();
-                boolean zh = s.isZh();
-                bodyHost.addView(HomeTabView.sectionHeader(act, p,
-                    zh ? "\u5185\u7F6E\u5F00\u6E90\u89C4\u5219\u5E93\uFF08GeoSite / GeoIP\uFF09" : "Built-in GeoSite / GeoIP"));
+                bodyHost.addView(HomeTabView.sectionHeader(act, p, s.t("rdb.builtin_sec")));
 
                 LinearLayout card = FlxUiKit.mobCard(act, p);
                 // Row 1: Current Version + Update Now
@@ -52,11 +50,11 @@ final class FlxRuleDbSheet {
                 LinearLayout c1 = new LinearLayout(act);
                 c1.setOrientation(LinearLayout.VERTICAL);
                 c1.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                c1.addView(FlxUiKit.heading(act, p, (zh ? "\u5F53\u524D\u7248\u672C " : "Version ") + v1.geoVersion, 13));
-                c1.addView(FlxUiKit.muted(act, p, zh ? "\u8986\u76D6\u56FD\u5185\u76F4\u8FDE\u3001\u6D77\u5916\u5E38\u7528\u3001\u5E7F\u544A\u62E6\u622A\u7B49\u57FA\u7840\u89C4\u5219" : "CN direct, overseas, ad-block rules", 11));
+                c1.addView(FlxUiKit.heading(act, p, s.t("rdb.cur_ver") + v1.geoVersion, 13));
+                c1.addView(FlxUiKit.muted(act, p, s.t("rdb.builtin_desc"), 11));
                 r1.addView(c1);
-                r1.addView(FlxNavHeader.chipBtn(act, p, zh ? "\u7ACB\u5373\u66F4\u65B0" : "Update", v -> {
-                    v1.geoVersion = zh ? "v2026.12.24 (\u6700\u65B0)" : "v2026.12.24 (Latest)";
+                r1.addView(FlxNavHeader.chipBtn(act, p, s.t("rdb.update_now"), v -> {
+                    v1.geoVersion = "v2026.12.24" + s.t("rules.latest_tag");
                     FlxToast.show(act, s.t("rules.updated_toast"));
                     run();
                     if (onChanged != null) onChanged.run();
@@ -68,10 +66,10 @@ final class FlxRuleDbSheet {
                 LinearLayout r2 = new LinearLayout(act);
                 r2.setOrientation(LinearLayout.VERTICAL);
                 r2.setPadding(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
-                r2.addView(FlxUiKit.label(act, p, zh ? "\u81EA\u52A8\u66F4\u65B0" : "Auto-update", 12, false));
+                r2.addView(FlxUiKit.label(act, p, s.t("rdb.auto_update"), 12, false));
                 LinearLayout auSeg = FlxUiKit.segmentedControl(act, p,
                     new String[]{"daily", "weekly", "manual"},
-                    zh ? new String[]{"\u6BCF\u5929", "\u6BCF\u5468", "\u624B\u52A8"} : new String[]{"Daily", "Weekly", "Manual"},
+                    new String[]{s.t("rdb.daily"), s.t("rdb.weekly"), s.t("rdb.manual")},
                     v1.geoAutoUpdate, k -> { v1.geoAutoUpdate = k; run(); });
                 LinearLayout.LayoutParams auLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -88,13 +86,13 @@ final class FlxRuleDbSheet {
                 LinearLayout uHdr = new LinearLayout(act);
                 uHdr.setOrientation(LinearLayout.HORIZONTAL);
                 uHdr.setGravity(Gravity.CENTER_VERTICAL);
-                TextView uLbl = FlxUiKit.label(act, p, zh ? "\u89C4\u5219\u5E93\u5730\u5740\uFF08\u652F\u6301\u81EA\u5B9A\u4E49\u6216\u955C\u50CF\u6E90\uFF09" : "Rule DB Source URL", 12, false);
+                TextView uLbl = FlxUiKit.label(act, p, s.t("rdb.url_lbl"), 12, false);
                 uLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 uHdr.addView(uLbl);
                 if (!DEFAULT_GEO_URL.equals(v1.geoSourceUrl)) {
-                    uHdr.addView(FlxUiKit.ghostAction(act, p, zh ? "\u6062\u590D\u9ED8\u8BA4" : "Reset", v -> {
+                    uHdr.addView(FlxUiKit.ghostAction(act, p, s.t("rdb.reset"), v -> {
                         v1.geoSourceUrl = DEFAULT_GEO_URL;
-                        FlxToast.show(act, zh ? "\u5DF2\u6062\u590D\u9ED8\u8BA4\u89C4\u5219\u5E93\u6E90" : "Restored default URL");
+                        FlxToast.show(act, s.t("rdb.reset_toast"));
                         run();
                     }));
                 }
@@ -116,16 +114,16 @@ final class FlxRuleDbSheet {
 
                 // Section 2: Remote Rule Sets
                 LinearLayout rsHdr = HomeTabView.sectionHeader(act, p,
-                    (zh ? "\u8FDC\u7A0B\u89C4\u5219\u96C6\uFF08" : "Remote Rule Sets (") + v1.remoteRuleSets.size() + (zh ? "\uFF09" : ")"));
+                    s.t("rdb.remote_sec") + " (" + v1.remoteRuleSets.size() + ")");
                 rsHdr.addView(FlxNavHeader.chipBtn(act, p,
-                    addOpen[0] ? (zh ? "\u6536\u8D77" : "Close") : (zh ? "+ \u65B0\u589E\u89C4\u5219\u96C6" : "+ Add Set"),
+                    addOpen[0] ? s.t("rdb.close") : s.t("rdb.add_set"),
                     v -> { addOpen[0] = !addOpen[0]; run(); }));
                 bodyHost.addView(rsHdr);
 
                 if (addOpen[0]) {
                     LinearLayout addBox = FlxUiKit.card(act, p, 10);
                     addBox.setBackground(FlxUiKit.roundedRect(act, p.bgExpand, p.borderHairline, 9));
-                    EditText nmIn = FlxUiKit.inputField(act, p, zh ? "\u89C4\u5219\u96C6\u540D\u79F0\uFF0C\u5982\uFF1A\u6E38\u620F\u52A0\u901F / \u516C\u53F8\u5185\u7F51" : "Rule set name", draftName[0]);
+                    EditText nmIn = FlxUiKit.inputField(act, p, s.t("rdb.name_hint"), draftName[0]);
                     nmIn.setMinHeight(FlxUiKit.dp(act, 34));
                     LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -146,11 +144,11 @@ final class FlxRuleDbSheet {
                     uRow.addView(ruIn);
                     TextView addRsBtn = FlxProxySheets.footerActionBtn(act, p, s.t("common.add"), true, v -> {
                         String u = ruIn.getText().toString().trim();
-                        if (u.isEmpty()) { FlxToast.show(act, zh ? "\u8BF7\u586B\u5199\u89C4\u5219\u96C6\u94FE\u63A5" : "Enter rule set URL"); return; }
+                        if (u.isEmpty()) { FlxToast.show(act, s.t("rdb.url_empty")); return; }
                         String nm = nmIn.getText().toString().trim();
-                        if (nm.isEmpty()) nm = zh ? "\u81EA\u5B9A\u4E49\u89C4\u5219\u96C6" : "Custom Set";
+                        if (nm.isEmpty()) nm = s.t("rdb.custom_name");
                         v1.remoteRuleSets.add(new RemoteRuleSet("rs" + System.currentTimeMillis(), nm, u,
-                            zh ? "380 \u6761" : "380", zh ? "\u521A\u521A" : "Just now"));
+                            "380" + s.t("set.logs_unit"), s.t("rdb.just_now")));
                         draftName[0] = ""; draftUrl[0] = ""; addOpen[0] = false;
                         run();
                     });
@@ -162,7 +160,7 @@ final class FlxRuleDbSheet {
 
                 LinearLayout rsCard = FlxUiKit.mobCard(act, p);
                 if (v1.remoteRuleSets.isEmpty()) {
-                    TextView emp = FlxUiKit.muted(act, p, zh ? "\u6682\u65E0\u8FDC\u7A0B\u89C4\u5219\u96C6\uFF0C\u70B9\u53F3\u4E0A\u89D2\u53EF\u8BA2\u9605\u5916\u90E8\u89C4\u5219" : "No remote rule sets yet", 12);
+                    TextView emp = FlxUiKit.muted(act, p, s.t("rdb.remote_empty"), 12);
                     emp.setGravity(Gravity.CENTER);
                     emp.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 16), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 16));
                     rsCard.addView(emp);
@@ -174,7 +172,7 @@ final class FlxRuleDbSheet {
                         LinearLayout row = new LinearLayout(act);
                         row.setOrientation(LinearLayout.HORIZONTAL);
                         row.setGravity(Gravity.CENTER_VERTICAL);
-                        row.setPadding(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 9));
+                        row.setPaddingRelative(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 9));
                         LinearLayout col = new LinearLayout(act);
                         col.setOrientation(LinearLayout.VERTICAL);
                         col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -186,8 +184,8 @@ final class FlxRuleDbSheet {
                         col.addView(sub);
                         row.addView(col);
                         row.addView(iconCell(act, p, FlxIcons.Kind.REFRESH, v -> {
-                            rs.updated = zh ? "\u521A\u521A" : "Just now";
-                            FlxToast.show(act, (zh ? "\u5DF2\u5237\u65B0\u89C4\u5219\u96C6\uFF1A" : "Refreshed ") + rs.name);
+                            rs.updated = s.t("rdb.just_now");
+                            FlxToast.show(act, s.t("rdb.refreshed") + rs.name);
                             run();
                         }));
                         row.addView(iconCell(act, p, FlxIcons.Kind.CLOSE, v -> { v1.remoteRuleSets.remove(idx); run(); }));
@@ -208,8 +206,7 @@ final class FlxRuleDbSheet {
         done.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, FlxUiKit.dp(act, 34)));
         footer.addView(done);
-        dlg[0] = FlxUiBars.showBottomSheet(act, p,
-            s.isZh() ? "\u5206\u6D41\u89C4\u5219\u5E93\u7BA1\u7406" : "Rule Database", null, bodyHost, footer, false);
+        dlg[0] = FlxUiBars.showBottomSheet(act, p, s.t("rules.db_title"), null, bodyHost, footer, false);
         return dlg[0];
     }
 

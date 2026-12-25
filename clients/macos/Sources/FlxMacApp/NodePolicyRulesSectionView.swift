@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -85,3 +86,4 @@ func NodePolicyRulesSectionView(
         return flxVL(0, cardItems).flxPad(10).craftElevatedCard(palette: palette, cornerRadius: 10)
     }
 }
+#endif

@@ -55,8 +55,8 @@ struct MainControlWindow: View {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
         let toastBanner: AnyView = viewModel.visibleToastForCurrentPage.map { toast in
             PageToastBannerView(toast: toast, palette: palette) { viewModel.dismissToast() }
-                .flxPad(.top, 12).flxPadH(20)
-                .transition(.move(edge: .top).combined(with: .opacity)).flxAny()
+                .flxPad(.bottom, 16).flxPadH(20)
+                .transition(.move(edge: .bottom).combined(with: .opacity)).flxAny()
         } ?? AnyView(EmptyView())
         #if !FLX_LEAN_RELEASE
         let aiBannerView: AnyView = viewModel.releaseScope.showsBuiltinAi ? onDemandAiBanner : AnyView(EmptyView())
@@ -66,8 +66,8 @@ struct MainControlWindow: View {
         var stageZ: [AnyView] = [
             flxVC3(0, Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore), aiBannerView, detailContent.flxFill())
             .flxFill().flxFillBg(palette.stage)
-            .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette), toastBanner))
-            .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+            .flxOverlay(alignment: .top, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+            .flxOverlay(alignment: .bottomTrailing, flxVC2(8, toastBanner, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette)))
             .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
         ]
         #if !FLX_LEAN_RELEASE
@@ -100,8 +100,8 @@ struct MainControlWindow: View {
                     localeStore: loc,
                     onBack: { vm.closePushedSettings() }
                 ))
-                .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: vm, localeStore: loc, palette: palette), toastBanner))
-                .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: vm, localeStore: loc, palette: palette))
+                .flxOverlay(alignment: .top, IcebergSettingsUI.deadManBannerOverlay(viewModel: vm, localeStore: loc, palette: palette))
+                .flxOverlay(alignment: .bottomTrailing, flxVC2(8, toastBanner, IcebergSettingsUI.undoToastOverlay(viewModel: vm, localeStore: loc, palette: palette)))
                 .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
             )
             if viewModel.icebergState.isCommandPalettePresented {
@@ -142,6 +142,8 @@ struct MainControlWindow: View {
         .flxSheet(Binding(get: { vm.v1State.isNodeModalPresented }, set: { vm.v1State.isNodeModalPresented = $0 })) { V1NodeEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
         .flxSheet(Binding(get: { vm.v1State.isSubModalPresented }, set: { vm.v1State.isSubModalPresented = $0 })) { V1SubEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
         .flxSheet(Binding(get: { vm.v1State.isDeviceEditSheetPresented }, set: { vm.v1State.isDeviceEditSheetPresented = $0 })) { V1DeviceEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.wave2b.isRuleGroupSheetPresented }, set: { vm.v1State.wave2b.isRuleGroupSheetPresented = $0 })) { V1RuleGroupModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.wave2b.isFallbackSheetPresented }, set: { vm.v1State.wave2b.isFallbackSheetPresented = $0 })) { V1FallbackRuleModalView(viewModel: vm, themeController: tc, localeStore: loc) }
         .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: tc) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)

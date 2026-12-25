@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -14,3 +15,4 @@ func ConnectNodesActionBar(
 ) -> AnyView {
     flxH2(8, palette.bt(localeStore.ui(viewModel.isTestingLatency ? "action.testing" : "action.test_all_speed"), viewModel.isTestingLatency ? "hourglass" : "speedometer", _bf(28, 12, 24, false, viewModel.routableUserNodes.isEmpty || viewModel.isTestingLatency)) { await viewModel.testLatency() }.flxHelp(localeStore.ui(_Uk.help_speed_test)), flxSpacer(4))
 }
+#endif

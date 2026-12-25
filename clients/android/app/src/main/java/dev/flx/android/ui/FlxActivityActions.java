@@ -138,7 +138,7 @@ final class FlxActivityActions {
                 if (hit != null && !hit.trim().isEmpty()) {
                     onDecoded.accept(hit.trim());
                 } else {
-                    FlxToast.show(act, s.isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found");
+                    FlxToast.show(act, s.t("qr.not_found"));
                 }
             });
         });
@@ -146,18 +146,79 @@ final class FlxActivityActions {
 
     static void importNodesOrSubscription(
         Activity act, FlxStateStore store, FlxRulesAuditStore rulesStore,
+        dev.flx.android.model.FlxV1Models.V1RuntimeState v1,
         ExecutorService io, Handler main, String raw, Runnable refresh
     ) {
         io.submit(() -> {
             try {
-                List<FlxNode> imported = (raw.startsWith("http://") || raw.startsWith("https://"))
+                boolean wasEmpty = store.getNodes().isEmpty();
+                boolean isHttp = raw.startsWith("http://") || raw.startsWith("https://");
+                List<FlxNode> imported = isHttp
                     ? FlxNode.fetchSubscription(raw, "")
                     : FlxNode.parseNodesPayload(raw, "Manual");
-                if (raw.startsWith("http") && !imported.isEmpty()) store.addSubscriptionUrl(raw);
-                if (!imported.isEmpty()) store.addNodes(imported);
+                if (isHttp && !imported.isEmpty()) store.addSubscriptionUrl(raw);
+                if (!imported.isEmpty()) {
+                    store.addNodes(imported);
+                    String grp = imported.get(0).group == null ? "Default" : imported.get(0).group;
+                    if (v1 != null) {
+                        v1.subSyncErrorByGroup.remove(grp);
+                        v1.subUsageByGroup.put(grp, imported.size() + " nodes");
+                    }
+                    if (wasEmpty) {
+                        store.setSelectedNodeId(imported.get(0).id);
+                        store.setAutoSelectExit(true);
+                    }
+                }
                 rulesStore.appendLog("me", "nodes.import", String.valueOf(imported.size()));
                 main.post(refresh);
-            } catch (Exception e) { main.post(() -> FlxToast.show(act, e.getMessage())); }
+            } catch (Exception e) {
+                if (v1 != null) v1.subSyncErrorByGroup.put("Default", e.getMessage() == null ? "Network error" : e.getMessage());
+                main.post(() -> { FlxToast.show(act, e.getMessage()); refresh.run(); });
+            }
+        });
+    }
+
+    static void refreshSubscriptionGroup(
+        Activity act, FlxStateStore store, FlxRulesAuditStore rulesStore,
+        dev.flx.android.model.FlxV1Models.V1RuntimeState v1, FlxStrings s,
+        String groupKey, ExecutorService io, Handler main, Runnable refresh
+    ) {
+        io.submit(() -> {
+            List<String> urls = store.getSubscriptions();
+            if (urls.isEmpty()) {
+                main.post(() -> { FlxToast.show(act, s.t("nodes.refresh_all")); refresh.run(); });
+                return;
+            }
+            for (String url : urls) {
+                try {
+                    List<FlxNode> fetched = FlxNode.fetchSubscription(url, groupKey == null || "Default".equals(groupKey) ? "" : groupKey);
+                    if (!fetched.isEmpty()) {
+                        store.addNodes(fetched);
+                        String grp = groupKey != null && !groupKey.isEmpty() ? groupKey
+                            : (fetched.get(0).group == null ? "Default" : fetched.get(0).group);
+                        if (v1 != null) {
+                            v1.subSyncErrorByGroup.remove(grp);
+                            v1.subUsageByGroup.put(grp, fetched.size() + s.t("nodes.count_suffix"));
+                        }
+                        if (rulesStore != null) rulesStore.appendLog("me", "sub.refresh", grp + ":" + fetched.size());
+                    }
+                } catch (Exception e) {
+                    String key = (groupKey == null || groupKey.isEmpty()) ? "Default" : groupKey;
+                    if (v1 != null) v1.subSyncErrorByGroup.put(key, e.getMessage() == null ? "HTTP fetch failed" : e.getMessage());
+                }
+            }
+            main.post(refresh);
+        });
+    }
+
+    static void pingSingleNode(FlxStateStore store, String nodeId, ExecutorService io, Handler main, Runnable refresh) {
+        io.submit(() -> {
+            List<FlxNode> nodes = store.getNodes();
+            for (FlxNode n : nodes) {
+                if (n.id.equals(nodeId)) n.rttMs = FlxNode.measureTcpRttMs(n.server, n.port, 2500);
+            }
+            store.saveNodes(nodes);
+            main.post(refresh);
         });
     }
 

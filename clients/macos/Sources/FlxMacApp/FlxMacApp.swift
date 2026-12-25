@@ -154,6 +154,7 @@ final class EmbeddedDaemonHolder: @unchecked Sendable {
 @MainActor
 final class FlxAppDelegate: NSObject, NSApplicationDelegate {
     static weak var sharedThemeController: ThemeController?
+    static var shouldQuitOnLastWindowClose: Bool = false
 
     private var appearanceObservation: NSKeyValueObservation?
     private var systemThemeObserver: NSObjectProtocol?
@@ -201,7 +202,7 @@ final class FlxAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        false
+        Self.shouldQuitOnLastWindowClose
     }
 
     private func installAppearanceObservers() {
@@ -381,7 +382,13 @@ struct FlxMacApp: App {
             )
             .onAppear { FlxYoukunMotion.runOnce(slot: 2) { p, _ in menuBarMotionProgress = p } }
         } label: {
-            Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive, progress: menuBarMotionProgress))
+            HStack(spacing: 4) {
+                Image(nsImage: FlxYoukunMark.makeMenuBarTemplateImage(active: viewModel.isProtectedActive, progress: menuBarMotionProgress))
+                if viewModel.v1State.wave2b.showMenuBarLiveSpeed && viewModel.isProtectedActive {
+                    Text(TrafficFormatter.formatSpeed(viewModel.trafficStats.downBps))
+                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                }
+            }
         }
         .menuBarExtraStyle(.window)
     }

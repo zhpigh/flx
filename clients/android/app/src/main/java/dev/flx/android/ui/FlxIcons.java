@@ -57,7 +57,7 @@ public final class FlxIcons {
             float s = Math.min(w, h);
             float ox = getBounds().left + (w - s) * 0.5f;
             float oy = getBounds().top + (h - s) * 0.5f;
-            stroke.setStrokeWidth(Math.max(1.5f, (s / 24f) * 1.45f));
+            stroke.setStrokeWidth(Math.max(1.35f, (s / 24f) * 1.32f));
 
             switch (kind) {
                 case HOME: drawHome(c, ox, oy, s); break;

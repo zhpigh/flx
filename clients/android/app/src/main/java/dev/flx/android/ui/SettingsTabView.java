@@ -78,11 +78,10 @@ public final class SettingsTabView {
         boolean mcpOn = v1State != null && v1State.openAccessHttpEnabled;
         int permGranted = SettingsDetailView.countGrantedPermissions(act);
         int logCount = rulesStore != null ? rulesStore.getLogs().size() : 0;
-        boolean zh = s.isZh();
         String permText = permGranted + "/5 " + s.t("set.perm_granted");
-        String oaText = mcpOn ? (zh ? "HTTP \u5DF2\u5F00\u542F" : "HTTP On") : (zh ? "\u672A\u5F00\u542F" : "Off");
-        String logsText = zh ? (logCount + " \u6761") : String.valueOf(logCount);
-        String advText = (zh ? "\u7AEF\u53E3 " : "Port ") + store.getMixedPort();
+        String oaText = mcpOn ? s.t("set.oa_http_on") : s.t("set.oa_off");
+        String logsText = logCount + s.t("set.logs_unit");
+        String advText = s.t("set.adv_port_prefix") + store.getMixedPort();
 
         // Card 1: General, Open Access, Permissions
         LinearLayout g1 = FlxUiKit.mobCard(act, p);
@@ -114,7 +113,7 @@ public final class SettingsTabView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(FlxUiKit.dp(ctx, 48));
         row.setBackground(FlxUiKit.pressableRect(ctx, p.bgCard, 0, 0, !p.isLightSurface, false));
-        row.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         row.setOnClickListener(onClick);
 
         ImageView ic = new ImageView(ctx);
@@ -143,7 +142,7 @@ public final class SettingsTabView {
             row.addView(badge);
         } else {
             TextView sum = FlxUiKit.muted(ctx, p, summary, 12);
-            sum.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+            sum.setPaddingRelative(0, 0, FlxUiKit.dp(ctx, 6), 0);
             row.addView(sum);
         }
 

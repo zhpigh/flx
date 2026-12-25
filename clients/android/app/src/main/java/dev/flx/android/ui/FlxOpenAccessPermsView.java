@@ -28,29 +28,27 @@ final class FlxOpenAccessPermsView {
         Activity act, FlxPalette p, FlxStrings s, OpenAccessState oa,
         Set<String> expandedCaps, FlxOpenAccessView.Callbacks cb
     ) {
-        boolean zh = s.isZh();
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
 
         String lv = oa.capLevelFilter == null ? "all" : oa.capLevelFilter;
-        String lvLabel = "read".equals(lv) ? (zh ? "\u8BFB" : "Read")
-            : ("write".equals(lv) ? (zh ? "\u5199" : "Write")
-            : ("high".equals(lv) ? (zh ? "\u5371" : "High") : (zh ? "\u5168\u90E8" : "All")));
+        String lvLabel = "read".equals(lv) ? s.t("oa.lv_read")
+            : ("write".equals(lv) ? s.t("oa.lv_write")
+            : ("high".equals(lv) ? s.t("oa.lv_high") : s.t("oa.lv_all")));
         String[] lvKeys = {"all", "read", "write", "high"};
-        String[] lvLbls = zh ? new String[]{"\u5168\u90E8", "\u8BFB", "\u5199", "\u5371"} : new String[]{"All", "Read", "Write", "High"};
+        String[] lvLbls = {s.t("oa.lv_all"), s.t("oa.lv_read"), s.t("oa.lv_write"), s.t("oa.lv_high")};
 
         root.addView(FlxUiKit.unifiedFilterBar(
             act, p, lvLabel, anchor -> FlxDropdownPopup.show(anchor, p, lvKeys, lvLbls, lv, false, k -> { oa.capLevelFilter = k; cb.onStateChanged(); }),
-            zh ? "\u641C\u7D22\u80FD\u529B\u3001\u63A5\u53E3\u540D\u6216\u7528\u9014..." : "Search capabilities...",
+            s.t("oa.cap_search"),
             oa.capSearch, q -> { oa.capSearch = q; cb.onStateChanged(); }, null, null
         ));
 
         int total = 0, enabled = 0;
         for (CapGroup g : oa.groups) { total += g.items.size(); enabled += g.enabledCount(); }
-        TextView sum = FlxUiKit.muted(act, p, zh
-            ? ("\u5171 " + oa.groups.size() + " \u7EC4\u80FD\u529B \u00B7 \u5DF2\u5F00\u542F " + enabled + " / " + total + " \u9879")
-            : (oa.groups.size() + " groups \u00B7 " + enabled + " / " + total + " enabled"), 11);
-        sum.setPadding(FlxUiKit.dp(act, 2), 0, 0, FlxUiKit.dp(act, 6));
+        TextView sum = FlxUiKit.muted(act, p,
+            s.t("oa.cap_sum_a") + oa.groups.size() + s.t("oa.cap_sum_b") + enabled + " / " + total + s.t("oa.cap_sum_c"), 11);
+        sum.setPaddingRelative(FlxUiKit.dp(act, 2), 0, 0, FlxUiKit.dp(act, 6));
         root.addView(sum);
 
         String q = oa.capSearch == null ? "" : oa.capSearch.trim().toLowerCase(Locale.US);
@@ -64,7 +62,7 @@ final class FlxOpenAccessPermsView {
             LinearLayout gRow = new LinearLayout(act);
             gRow.setOrientation(LinearLayout.HORIZONTAL);
             gRow.setGravity(Gravity.CENTER_VERTICAL);
-            gRow.setPadding(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 11));
+            gRow.setPaddingRelative(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 11));
             gRow.setOnClickListener(v -> {
                 if (!expandedCaps.remove(g.id)) expandedCaps.add(g.id);
                 cb.onStateChanged();
@@ -73,8 +71,8 @@ final class FlxOpenAccessPermsView {
             LinearLayout col = new LinearLayout(act);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            col.addView(FlxUiKit.heading(act, p, (zh ? g.nameZh : g.nameEn) + "  " + g.enabledCount() + "/" + g.items.size(), 13));
-            col.addView(FlxUiKit.muted(act, p, zh ? g.descZh : g.descEn, 11));
+            col.addView(FlxUiKit.heading(act, p, s.localized(g.nameZh, g.nameEn) + "  " + g.enabledCount() + "/" + g.items.size(), 13));
+            col.addView(FlxUiKit.muted(act, p, s.localized(g.descZh, g.descEn), 11));
             ((LinearLayout.LayoutParams) col.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 8));
             gRow.addView(col);
 
@@ -94,12 +92,12 @@ final class FlxOpenAccessPermsView {
             if (exp) {
                 for (CapItem it : g.items) {
                     if (!"all".equals(lv) && !lv.equals(it.level)) continue;
-                    String title = zh ? it.titleZh : it.titleEn;
-                    String desc = zh ? it.descZh : it.descEn;
+                    String title = s.localized(it.titleZh, it.titleEn);
+                    String desc = s.localized(it.descZh, it.descEn);
                     if (!q.isEmpty() && !title.toLowerCase(Locale.US).contains(q)
                         && !it.id.toLowerCase(Locale.US).contains(q) && !desc.toLowerCase(Locale.US).contains(q)) continue;
                     card.addView(FlxUiKit.hairline(act, p, 0));
-                    card.addView(capItemRow(act, p, zh, it, cb));
+                    card.addView(capItemRow(act, p, s, it, cb));
                 }
             }
         }
@@ -107,45 +105,42 @@ final class FlxOpenAccessPermsView {
         return root;
     }
 
-    private static View capItemRow(Activity act, FlxPalette p, boolean zh, CapItem it, FlxOpenAccessView.Callbacks cb) {
+    private static View capItemRow(Activity act, FlxPalette p, FlxStrings s, CapItem it, FlxOpenAccessView.Callbacks cb) {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackgroundColor(p.bgExpand);
-        row.setPadding(FlxUiKit.dp(act, 18), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 9));
+        row.setPaddingRelative(FlxUiKit.dp(act, 18), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 9));
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setAlpha(it.enabled ? 1f : 0.55f);
         col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(FlxUiKit.label(act, p, zh ? it.titleZh : it.titleEn, 12, false));
-        col.addView(FlxUiKit.muted(act, p, zh ? it.descZh : it.descEn, 11));
+        col.addView(FlxUiKit.label(act, p, s.localized(it.titleZh, it.titleEn), 12, false));
+        col.addView(FlxUiKit.muted(act, p, s.localized(it.descZh, it.descEn), 11));
         ((LinearLayout.LayoutParams) col.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 8));
         row.addView(col);
 
-        row.addView(riskBadge(act, p, zh, it.level));
+        row.addView(riskBadge(act, p, s, it.level));
         View sw = FlxUiKit.pillSwitch(act, p, it.enabled, true, 0, v -> { it.enabled = !it.enabled; cb.onStateChanged(); });
         ((LinearLayout.LayoutParams) sw.getLayoutParams()).setMarginStart(FlxUiKit.dp(act, 8));
         row.addView(sw);
         return row;
     }
 
-    private static View riskBadge(Context ctx, FlxPalette p, boolean zh, String lv) {
+    private static View riskBadge(Context ctx, FlxPalette p, FlxStrings s, String lv) {
         int bg = "high".equals(lv) ? p.statusDangerSoft : ("write".equals(lv) ? p.statusAmberSoft : p.bgSubtle);
         int fg = "high".equals(lv) ? p.statusDanger : ("write".equals(lv) ? p.statusAmber : p.textSecondary);
-        String txt = "high".equals(lv) ? (zh ? "\u5371" : "H") : ("write".equals(lv) ? (zh ? "\u5199" : "W") : (zh ? "\u8BFB" : "R"));
+        String txt = "high".equals(lv) ? s.t("oa.lv_high") : ("write".equals(lv) ? s.t("oa.lv_write") : s.t("oa.lv_read"));
         return FlxUiKit.monoBadge(ctx, p, txt, bg, fg);
     }
 
     static View buildPermsTab(Activity act, FlxPalette p, FlxStrings s, OpenAccessState oa, FlxOpenAccessView.Callbacks cb) {
-        boolean zh = s.isZh();
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        root.addView(HomeTabView.sectionHeader(act, p, zh ? "\u5168\u5C40\u9ED8\u8BA4\u6743\u9650" : "Global Default Permission"));
+        root.addView(HomeTabView.sectionHeader(act, p, s.t("oa.global_perm_sec")));
         LinearLayout gCard = FlxUiKit.card(act, p, 12);
-        TextView hint = FlxUiKit.muted(act, p, zh
-            ? "\u8BBE\u4E3A\u300C\u8DDF\u968F\u5168\u5C40\u300D\u7684\u8D44\u6E90\u4F7F\u7528\u6B64\u9ED8\u8BA4\u503C\uFF1B\u53EF\u5728\u4E0B\u65B9\u8BBF\u95EE\u63A7\u5236\u4E2D\u5355\u72EC\u8986\u76D6\u3002"
-            : "Resources set to Inherit use this default level.", 11);
+        TextView hint = FlxUiKit.muted(act, p, s.t("oa.global_perm_hint"), 11);
         LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -154,10 +149,10 @@ final class FlxOpenAccessPermsView {
         gCard.addView(hint);
 
         String[][] lvs = {
-            {"deny_all", zh ? "\u5B8C\u5168\u7981\u6B62" : "Deny All"},
-            {"read_only", zh ? "\u53EA\u8BFB\u6743\u9650" : "Read Only"},
-            {"ask_approval", zh ? "\u8BF7\u6C42\u6279\u51C6" : "Ask Approval"},
-            {"full_access", zh ? "\u5B8C\u5168\u8BBF\u95EE" : "Full Access"}
+            {"deny_all", s.t("oa.perm_deny")},
+            {"read_only", s.t("oa.perm_read")},
+            {"ask_approval", s.t("oa.perm_ask")},
+            {"full_access", s.t("oa.perm_full")}
         };
         for (int r = 0; r < 2; r++) {
             LinearLayout row = new LinearLayout(act);
@@ -189,24 +184,21 @@ final class FlxOpenAccessPermsView {
         }
 
         gCard.addView(FlxUiKit.hairline(act, p, 10));
-        gCard.addView(SettingsDetailView.toggleRow(act, p,
-            zh ? "\u9AD8\u5371\u7F51\u7EDC\u53D8\u66F4\u9632\u81EA\u9501\u56DE\u6EDA" : "10s Anti-Lockout Auto Rollback",
-            zh ? "\u5916\u90E8 AI \u4FEE\u6539 VPN \u901A\u9053\u6216\u5206\u6D41\u89C4\u5219\u540E\uFF0C10 \u79D2\u5185\u672A\u786E\u8BA4\u81EA\u52A8\u6062\u590D\u539F\u72B6"
-               : "Auto-revert unconfirmed AI VPN/route mutations after 10 seconds",
+        gCard.addView(SettingsDetailView.toggleRow(act, p, s.t("oa.auto_rb_t"), s.t("oa.auto_rb_d"),
             oa.autoRollback, v -> { oa.autoRollback = !oa.autoRollback; cb.onStateChanged(); }));
         root.addView(gCard);
 
-        root.addView(HomeTabView.sectionHeader(act, p, zh ? "\u8D44\u6E90\u8BBF\u95EE\u63A7\u5236" : "Resource Access Control"));
+        root.addView(HomeTabView.sectionHeader(act, p, s.t("oa.res_sec")));
         LinearLayout resCard = FlxUiKit.mobCard(act, p);
         for (int i = 0; i < oa.resources.size(); i++) {
             if (i > 0) resCard.addView(FlxUiKit.hairline(act, p, 0));
-            resCard.addView(resourceRow(act, p, zh, oa.resources.get(i), oa.globalPerm, cb));
+            resCard.addView(resourceRow(act, p, s, oa.resources.get(i), oa.globalPerm, cb));
         }
         root.addView(resCard);
         return root;
     }
 
-    private static View resourceRow(Activity act, FlxPalette p, boolean zh, ResourcePerm rp, String globalPerm, FlxOpenAccessView.Callbacks cb) {
+    private static View resourceRow(Activity act, FlxPalette p, FlxStrings s, ResourcePerm rp, String globalPerm, FlxOpenAccessView.Callbacks cb) {
         LinearLayout box = new LinearLayout(act);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
@@ -214,7 +206,7 @@ final class FlxOpenAccessPermsView {
         LinearLayout top = new LinearLayout(act);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        String name = zh ? rp.nameZh : rp.nameEn;
+        String name = s.localized(rp.nameZh, rp.nameEn);
         TextView nm = FlxUiKit.label(act, p, name, 13, false);
         nm.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(nm);
@@ -225,8 +217,8 @@ final class FlxOpenAccessPermsView {
 
         String[] pKeys = {"inherit", "deny_all", "read_only", "ask_approval", "full_access"};
         String[] pLbls = new String[pKeys.length];
-        for (int i = 0; i < pKeys.length; i++) pLbls[i] = permLabel(zh, pKeys[i]);
-        top.addView(FlxDropdownPopup.caretButton(act, p, permLabel(zh, rp.perm), 12, true,
+        for (int i = 0; i < pKeys.length; i++) pLbls[i] = permLabel(s, pKeys[i]);
+        top.addView(FlxDropdownPopup.caretButton(act, p, permLabel(s, rp.perm), 12, true,
             anchor -> FlxDropdownPopup.show(anchor, p, pKeys, pLbls, rp.perm, true, k -> { rp.perm = k; cb.onStateChanged(); })));
         box.addView(top);
 
@@ -238,20 +230,20 @@ final class FlxOpenAccessPermsView {
         );
         bLp.topMargin = FlxUiKit.dp(act, 5);
         bot.setLayoutParams(bLp);
-        TextView kind = FlxUiKit.muted(act, p, zh ? rp.kindZh : rp.kindEn, 11);
+        TextView kind = FlxUiKit.muted(act, p, s.localized(rp.kindZh, rp.kindEn), 11);
         kind.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         bot.addView(kind);
         String eff = "inherit".equals(rp.perm) ? globalPerm : rp.perm;
-        bot.addView(FlxUiKit.muted(act, p, (zh ? "\u751F\u6548\uFF1A" : "Effective: ") + permLabel(zh, eff), 11));
+        bot.addView(FlxUiKit.muted(act, p, s.t("oa.effective") + permLabel(s, eff), 11));
         box.addView(bot);
         return box;
     }
 
-    private static String permLabel(boolean zh, String k) {
-        if ("deny_all".equals(k)) return zh ? "\u5B8C\u5168\u7981\u6B62" : "Deny All";
-        if ("read_only".equals(k)) return zh ? "\u53EA\u8BFB\u6743\u9650" : "Read Only";
-        if ("ask_approval".equals(k)) return zh ? "\u8BF7\u6C42\u6279\u51C6" : "Ask Approval";
-        if ("full_access".equals(k)) return zh ? "\u5B8C\u5168\u8BBF\u95EE" : "Full Access";
-        return zh ? "\u8DDF\u968F\u5168\u5C40" : "Inherit";
+    private static String permLabel(FlxStrings s, String k) {
+        if ("deny_all".equals(k)) return s.t("oa.perm_deny");
+        if ("read_only".equals(k)) return s.t("oa.perm_read");
+        if ("ask_approval".equals(k)) return s.t("oa.perm_ask");
+        if ("full_access".equals(k)) return s.t("oa.perm_full");
+        return s.t("oa.perm_inherit");
     }
 }

@@ -384,6 +384,7 @@ public final class V1ClientState: @unchecked Sendable {
     public var aboutUpdateStatus: String? = nil
     public var sidebarToggleNonce: Int = 0
     public let nearbyState = NearbyPairState()
+    public let wave2b = V1Wave2BState()
 
     public init() {
         var caps: [String: Bool] = [:]

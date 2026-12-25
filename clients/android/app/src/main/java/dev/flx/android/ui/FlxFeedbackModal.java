@@ -60,10 +60,9 @@ final class FlxFeedbackModal {
             public void run() {
                 bodyHost.removeAllViews();
                 footerHost.removeAllViews();
-                boolean zh = s.isZh();
 
                 if (!submittedId[0].isEmpty()) {
-                    buildSubmittedState(act, p, s, zh, submittedId[0], bodyHost, footerHost, dlg);
+                    buildSubmittedState(act, p, s, submittedId[0], bodyHost, footerHost, dlg);
                     return;
                 }
 
@@ -172,7 +171,7 @@ final class FlxFeedbackModal {
                 ((LinearLayout.LayoutParams) dMeta.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 6));
                 dRow.addView(dMeta);
 
-                String pvLbl = previewDiag[0] ? (zh ? "\u6536\u8D77" : "Hide") : (zh ? "\u67E5\u770B" : "View");
+                String pvLbl = previewDiag[0] ? s.t("fb.hide") : s.t("fb.view");
                 TextView pvBtn = FlxUiKit.ghostAction(act, p, pvLbl, v -> {
                     st.feedbackText = text.getText().toString();
                     st.feedbackContact = contact.getText().toString();
@@ -194,7 +193,7 @@ final class FlxFeedbackModal {
                 diagBox.addView(dRow);
 
                 if (previewDiag[0]) {
-                    diagBox.addView(buildDiagPreviewCard(act, p, s, store, zh));
+                    diagBox.addView(buildDiagPreviewCard(act, p, s, store));
                 }
                 bodyHost.addView(diagBox);
 
@@ -207,10 +206,10 @@ final class FlxFeedbackModal {
                     catch (Exception ignored) { }
                 }));
                 links.addView(FlxUiKit.muted(act, p, " \u00B7 ", 11));
-                links.addView(FlxUiKit.ghostAction(act, p, zh ? "\u4EA4\u6D41\u7FA4" : "Community", v ->
+                links.addView(FlxUiKit.ghostAction(act, p, s.t("fb.community"), v ->
                     FlxToast.show(act, "github.com/zhpigh/flx/discussions")));
                 links.addView(FlxUiKit.muted(act, p, " \u00B7 ", 11));
-                links.addView(FlxUiKit.ghostAction(act, p, zh ? "\u90AE\u4EF6" : "Email", v -> {
+                links.addView(FlxUiKit.ghostAction(act, p, s.t("fb.email"), v -> {
                     ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-email", "feedback@flx.dev"));
                     FlxToast.show(act, s.t("common.copied") + " feedback@flx.dev");
@@ -228,7 +227,7 @@ final class FlxFeedbackModal {
                 cancelBtn.setLayoutParams(f1);
                 footerHost.addView(cancelBtn);
 
-                TextView sendBtn = FlxUiKit.primaryButton(act, p, zh ? "\u53D1\u9001" : "Send", v -> {
+                TextView sendBtn = FlxUiKit.primaryButton(act, p, s.t("fb.send"), v -> {
                     String raw = text.getText().toString().trim();
                     if (raw.isEmpty() && st.feedbackScreenshots.isEmpty()) return;
                     st.feedbackText = "";
@@ -265,7 +264,7 @@ final class FlxFeedbackModal {
     }
 
     private static View buildDiagPreviewCard(
-        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, boolean zh
+        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store
     ) {
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -279,17 +278,16 @@ final class FlxFeedbackModal {
 
         String modeName;
         if (!FlxVpnService.isTunnelActive()) {
-            modeName = zh ? "\u672A\u5F00\u542F" : "Off";
+            modeName = s.t("fb.off");
         } else {
             String rm = store.getRoutingMode();
             modeName = "global".equals(rm) ? s.t("home.mode_global")
                 : ("direct".equals(rm) ? s.t("home.mode_direct") : s.t("home.mode_rule"));
         }
-        card.addView(kvRow(act, p, zh ? "\u8F6F\u4EF6\u7248\u672C" : "Version", "v1.0.1", true, p.textPrimary));
-        card.addView(kvRow(act, p, zh ? "\u7CFB\u7EDF\u73AF\u5883" : "System", "Android " + Build.VERSION.RELEASE, false, p.textPrimary));
-        card.addView(kvRow(act, p, zh ? "\u4EE3\u7406\u6A21\u5F0F" : "Proxy Mode", modeName, false, p.textPrimary));
-        card.addView(kvRow(act, p, zh ? "\u9690\u79C1\u4FDD\u62A4" : "Privacy",
-            zh ? "\u5DF2\u9690\u85CF\u654F\u611F\u4FE1\u606F" : "Sensitive data redacted", false, p.statusSuccess));
+        card.addView(kvRow(act, p, s.t("fb.ver"), "v1.0.1", true, p.textPrimary));
+        card.addView(kvRow(act, p, s.t("fb.sys"), "Android " + Build.VERSION.RELEASE, false, p.textPrimary));
+        card.addView(kvRow(act, p, s.t("fb.mode"), modeName, false, p.textPrimary));
+        card.addView(kvRow(act, p, s.t("fb.privacy"), s.t("fb.privacy_ok"), false, p.statusSuccess));
         return card;
     }
 
@@ -310,7 +308,7 @@ final class FlxFeedbackModal {
     }
 
     private static void buildSubmittedState(
-        Activity act, FlxPalette p, FlxStrings s, boolean zh, String refId,
+        Activity act, FlxPalette p, FlxStrings s, String refId,
         LinearLayout bodyHost, LinearLayout footerHost, Dialog[] dlg
     ) {
         LinearLayout box = new LinearLayout(act);
@@ -329,10 +327,8 @@ final class FlxFeedbackModal {
         ((LinearLayout.LayoutParams) badge.getLayoutParams()).bottomMargin = FlxUiKit.dp(act, 10);
         box.addView(badge);
 
-        box.addView(FlxUiKit.heading(act, p, zh ? "\u611F\u8C22\u4F60\u7684\u53CD\u9988" : "Thank you for your feedback", 15));
-        TextView msg = FlxUiKit.muted(act, p,
-            zh ? "\u6211\u4EEC\u5DF2\u6536\u5230\u8FD9\u6761\u5185\u5BB9\uFF0C\u4F1A\u5C3D\u5FEB\u67E5\u770B\u5E76\u6301\u7EED\u6539\u8FDB\u3002"
-               : "We received your note and will review it soon.", 12);
+        box.addView(FlxUiKit.heading(act, p, s.t("fb.thanks_title"), 15));
+        TextView msg = FlxUiKit.muted(act, p, s.t("fb.thanks_msg"), 12);
         msg.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -351,7 +347,7 @@ final class FlxFeedbackModal {
         box.addView(idTv);
         bodyHost.addView(box);
 
-        TextView okBtn = FlxUiKit.primaryButton(act, p, zh ? "\u597D\u7684" : s.t("common.done"), v -> {
+        TextView okBtn = FlxUiKit.primaryButton(act, p, s.t("common.ok"), v -> {
             if (dlg[0] != null) dlg[0].dismiss();
         });
         okBtn.setLayoutParams(new LinearLayout.LayoutParams(

@@ -64,7 +64,7 @@ final class SettingsAboutView {
         LinearLayout vRow = rowBase(act, p, s.t("set.about_ver"));
         TextView ver = FlxUiKit.muted(act, p, "v1.0.1", 12);
         ver.setTypeface(Typeface.MONOSPACE);
-        ver.setPadding(0, 0, FlxUiKit.dp(act, 8), 0);
+        ver.setPaddingRelative(0, 0, FlxUiKit.dp(act, 8), 0);
         vRow.addView(ver);
         vRow.addView(smallBtn(act, p, s.t("set.about_check"), v ->
             FlxToast.show(act, s.t("set.about_latest"))

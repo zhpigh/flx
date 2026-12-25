@@ -205,11 +205,11 @@ public final class FlxWave3031Views {
             LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
             );
-            eLp.leftMargin = FlxUiKit.dp(ctx, 6);
+            eLp.setMarginStart(FlxUiKit.dp(ctx, 6));
             enBtn.setLayoutParams(eLp);
             row.addView(enBtn);
             TextView del = FlxUiKit.label(ctx, p, s.t("nodes.remove"), 12, true);
-            del.setPadding(FlxUiKit.dp(ctx, 8), 0, 0, 0);
+            del.setPaddingRelative(FlxUiKit.dp(ctx, 8), 0, 0, 0);
             del.setOnClickListener(v -> cb.onDeleteGroup(g.groupId));
             row.addView(del);
             card.addView(row);

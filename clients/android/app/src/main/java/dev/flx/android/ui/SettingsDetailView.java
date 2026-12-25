@@ -92,7 +92,8 @@ public final class SettingsDetailView {
         langRow.setOrientation(LinearLayout.HORIZONTAL);
         langRow.setGravity(Gravity.CENTER_VERTICAL);
         langRow.setMinimumHeight(FlxUiKit.dp(ctx, 52));
-        langRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        langRow.setBackground(FlxUiKit.pressableRect(ctx, p.bgCard, 0, 0, !p.isLightSurface, false));
+        langRow.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         langRow.setOnClickListener(v -> cb.onOpenLanguageSheet());
 
         LinearLayout langCol = new LinearLayout(ctx);
@@ -108,11 +109,11 @@ public final class SettingsDetailView {
             ((LinearLayout.LayoutParams) spin.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 6));
             langRow.addView(spin);
             TextView lv = FlxUiKit.muted(ctx, p, FlxStrings.nativeName(loadingCode), 13);
-            lv.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+            lv.setPaddingRelative(0, 0, FlxUiKit.dp(ctx, 6), 0);
             langRow.addView(lv);
         } else {
             TextView lv = FlxUiKit.muted(ctx, p, s.localeDisplayName(store.getLocaleId()), 13);
-            lv.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+            lv.setPaddingRelative(0, 0, FlxUiKit.dp(ctx, 6), 0);
             langRow.addView(lv);
         }
         ImageView chev = new ImageView(ctx);
@@ -160,13 +161,9 @@ public final class SettingsDetailView {
             s.t("set.perm_vpn_d"), s.t("set.perm_lan_d"), s.t("set.perm_bg_d"),
             s.t("set.perm_cam_d"), s.t("set.perm_not_d")
         };
-        boolean zh = s.isZh();
         String[] paths = {
-            zh ? "Android \u8BBE\u7F6E \u2192 \u7F51\u7EDC\u4E0E\u4E92\u8054\u7F51 \u2192 VPN \u2192 flx" : "Settings \u2192 Network \u2192 VPN \u2192 flx",
-            zh ? "Android \u8BBE\u7F6E \u2192 WLAN / \u5C40\u57DF\u7F51 \u2192 flx" : "Settings \u2192 Wi-Fi / LAN \u2192 flx",
-            zh ? "Android \u8BBE\u7F6E \u2192 \u7535\u6C60 \u2192 \u5E94\u7528\u8017\u7535\u7BA1\u7406 \u2192 \u5141\u8BB8\u540E\u53F0\u8FD0\u884C" : "Settings \u2192 Battery \u2192 Unrestricted \u2192 flx",
-            zh ? "Android \u8BBE\u7F6E \u2192 \u5E94\u7528\u6743\u9650 \u2192 \u76F8\u673A \u2192 flx" : "Settings \u2192 Permissions \u2192 Camera \u2192 flx",
-            zh ? "Android \u8BBE\u7F6E \u2192 \u901A\u77E5 \u2192 flx" : "Settings \u2192 Notifications \u2192 flx"
+            s.t("set.perm_path_vpn"), s.t("set.perm_path_lan"), s.t("set.perm_path_bg"),
+            s.t("set.perm_path_cam"), s.t("set.perm_path_not")
         };
 
         LinearLayout card = FlxUiKit.mobCard(act, p);
@@ -234,7 +231,7 @@ public final class SettingsDetailView {
         // Row 2: full-width description + Android settings path indented 40dp cleanly underneath
         LinearLayout row2 = new LinearLayout(ctx);
         row2.setOrientation(LinearLayout.VERTICAL);
-        row2.setPadding(FlxUiKit.dp(ctx, 40), FlxUiKit.dp(ctx, 6), 0, 0);
+        row2.setPaddingRelative(FlxUiKit.dp(ctx, 40), FlxUiKit.dp(ctx, 6), 0, 0);
         row2.addView(FlxUiKit.label(ctx, p, desc, 12, true));
         TextView pathTv = FlxUiKit.muted(ctx, p, sysPath, 11);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
@@ -284,7 +281,7 @@ public final class SettingsDetailView {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         LinearLayout col = new LinearLayout(ctx);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));

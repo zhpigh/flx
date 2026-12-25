@@ -75,7 +75,6 @@ public final class ProxyRulesView {
     ) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        boolean zh = s.isZh();
 
         FlxNode active = store.getSelectedNode();
         String activeExit = active != null ? active.name : "proxy";
@@ -103,8 +102,7 @@ public final class ProxyRulesView {
             LinearLayout pRow = new LinearLayout(ctx);
             pRow.setOrientation(LinearLayout.HORIZONTAL); pRow.setGravity(Gravity.CENTER_VERTICAL);
             pRow.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8));
-            EditText pEt = FlxUiKit.inputField(ctx, p,
-                zh ? "\u8F93\u5165\u57DF\u540D\u6216 IP \u6D4B\u8BD5\u547D\u4E2D\u89C4\u5219..." : "Enter domain or IP to test rule hit...", cleanProbe);
+            EditText pEt = FlxUiKit.inputField(ctx, p, s.t("rules.probe_hint"), cleanProbe);
             pEt.setMinHeight(FlxUiKit.dp(ctx, 32)); pEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12); pEt.setImeOptions(EditorInfo.IME_ACTION_DONE);
             LinearLayout.LayoutParams peLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             peLp.setMarginEnd(FlxUiKit.dp(ctx, 8)); pEt.setLayoutParams(peLp);
@@ -113,7 +111,7 @@ public final class ProxyRulesView {
                 return false;
             });
             pRow.addView(pEt);
-            TextView testBtn = FlxUiKit.primaryButton(ctx, p, zh ? "\u6D4B\u8BD5" : "Test", v -> cb.onProbeBarSubmit(pEt.getText().toString().trim()));
+            TextView testBtn = FlxUiKit.primaryButton(ctx, p, s.t("rules.probe_btn"), v -> cb.onProbeBarSubmit(pEt.getText().toString().trim()));
             testBtn.setMinHeight(FlxUiKit.dp(ctx, 32)); testBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             testBtn.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 4));
             pRow.addView(testBtn); pCard.addView(pRow);
@@ -168,7 +166,7 @@ public final class ProxyRulesView {
         footer.setPadding(FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 6));
 
         String geoVer = v1State != null ? v1State.geoVersion : "v2026.12.24";
-        String geoText = (zh ? "\u5185\u7F6E\u89C4\u5219\u5E93\uFF08GeoSite / GeoIP\uFF09\u00B7 " : "GeoSite / GeoIP \u00B7 ") + geoVer;
+        String geoText = s.t("rules.geo_prefix") + geoVer;
         TextView geoTv = FlxUiKit.muted(ctx, p, geoText, 11);
         geoTv.setSingleLine(true);
         geoTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -194,8 +192,8 @@ public final class ProxyRulesView {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        if (isHit) row.setBackgroundColor(p.statusSuccessSoft);
-        row.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 10));
+        row.setBackground(FlxUiKit.pressableRect(ctx, isHit ? p.statusSuccessSoft : android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 10));
         row.setOnClickListener(v -> cb.onToggleRuleExpand(r.id));
 
         ImageView chev = new ImageView(ctx);
@@ -221,7 +219,7 @@ public final class ProxyRulesView {
         title.setEllipsize(TextUtils.TruncateAt.END);
         titleLine.addView(title);
         if (isHit) {
-            TextView hitBadge = FlxUiKit.tagBadge(ctx, p, s.isZh() ? "\u547D\u4E2D" : "Hit", true);
+            TextView hitBadge = FlxUiKit.tagBadge(ctx, p, s.t("rules.hit_badge"), true);
             LinearLayout.LayoutParams hbLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             hbLp.setMarginStart(FlxUiKit.dp(ctx, 6));
@@ -232,7 +230,15 @@ public final class ProxyRulesView {
 
         String extra = "r-ai".equals(r.id) ? s.t("rules.auto_fast") : null;
         View pill = FlxUiKit.ruleActionPill(ctx, p, action, actionDisplay(s, action), extra);
-        pill.setOnClickListener(v -> cb.onOpenEditRuleSheet(r));
+        pill.setOnClickListener(v -> FlxDropdownPopup.showActions(v, p,
+            new String[]{s.t("rules.out_proxy"), s.t("rules.out_direct"), s.t("rules.out_reject"), s.t("rules.edit_detail")},
+            new boolean[]{false, false, false, false},
+            new Runnable[]{
+                () -> cb.onUpdateRule(r.id, r.matchType, r.value, "proxy"),
+                () -> cb.onUpdateRule(r.id, r.matchType, r.value, "direct"),
+                () -> cb.onUpdateRule(r.id, r.matchType, r.value, "reject"),
+                () -> cb.onOpenEditRuleSheet(r)
+            }));
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -259,7 +265,7 @@ public final class ProxyRulesView {
         if (expanded) {
             LinearLayout expBox = new LinearLayout(ctx);
             expBox.setOrientation(LinearLayout.HORIZONTAL); expBox.setGravity(Gravity.TOP); expBox.setBackgroundColor(p.bgExpand);
-            expBox.setPadding(FlxUiKit.dp(ctx, 30), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
+            expBox.setPaddingRelative(FlxUiKit.dp(ctx, 30), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
             TextView tag = FlxUiKit.tagBadge(ctx, p, s.t("rules.addr_tag"), false);
             LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             tLp.setMarginEnd(FlxUiKit.dp(ctx, 8)); tLp.topMargin = FlxUiKit.dp(ctx, 1); tag.setLayoutParams(tLp);
@@ -278,8 +284,8 @@ public final class ProxyRulesView {
     private static View buildFallbackRow(Context ctx, FlxPalette p, FlxStrings s, String fallbackAct, boolean isHit, Callbacks cb) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(isHit ? p.statusSuccessSoft : p.bgExpand);
-        row.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 10));
+        row.setBackground(FlxUiKit.pressableRect(ctx, isHit ? p.statusSuccessSoft : p.bgExpand, 0, 0, !p.isLightSurface, false));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 10));
         ImageView pin = new ImageView(ctx);
         pin.setImageDrawable(FlxIcons.create(FlxIcons.Kind.PIN, p.textMuted, FlxUiKit.dp(ctx, 15)));
         LinearLayout.LayoutParams pinLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15));
@@ -290,7 +296,7 @@ public final class ProxyRulesView {
         TextView title = FlxUiKit.label(ctx, p, s.t("rules.final_title"), 13, false);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); tLine.addView(title);
         if (isHit) {
-            TextView hb = FlxUiKit.tagBadge(ctx, p, s.isZh() ? "\u547D\u4E2D" : "Hit", true);
+            TextView hb = FlxUiKit.tagBadge(ctx, p, s.t("rules.hit_badge"), true);
             LinearLayout.LayoutParams hbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             hbLp.setMarginStart(FlxUiKit.dp(ctx, 6)); hb.setLayoutParams(hbLp); tLine.addView(hb);
         }
@@ -355,8 +361,8 @@ public final class ProxyRulesView {
 
     static String resolveRuleGroupDisplay(FlxStrings s, String groupId) {
         if (groupId == null || groupId.isEmpty() || "default".equals(groupId)) return s.t("rules.group_default");
-        if ("work_dev".equals(groupId)) return s.isZh() ? "\u529E\u516C\u5F00\u53D1" : "Work & Dev";
-        if ("cn_lite".equals(groupId)) return s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split";
+        if ("work_dev".equals(groupId)) return s.t("rules.group_work_dev");
+        if ("cn_lite".equals(groupId)) return s.t("rules.group_lite");
         return groupId;
     }
 

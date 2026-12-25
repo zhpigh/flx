@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import AppKit
 import FlxClientCore
@@ -145,3 +146,4 @@ private func _nodeOverrideSection(
             }
         }).flxPad(5).flxBox(palette, 4, 6, 9), palette.t(localeStore.ui(policyKey(currentPolicy, help: true)), _fs(22, 0, 23)).flxWrap())
 }
+#endif

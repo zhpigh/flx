@@ -182,12 +182,12 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
             XCTAssertNil(nativeToggleRe.firstMatch(in: content, range: range), "Forbidden native Toggle( found in \(file.lastPathComponent)")
         }
 
-        // SettingsView language selector uses monochrome Strategy B SilentPopUpButton (zero Aqua chrome) + chevron.up.chevron.down
+        // SettingsView language selector uses monochrome Strategy B SilentPopUpButton (zero Aqua chrome) + single chevron.down
         let settingsSrc = try String(
             contentsOf: appSrcDir.appendingPathComponent("SettingsView.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(settingsSrc.contains("chevron.up.chevron.down"))
+        XCTAssertTrue(settingsSrc.contains("chevron.down"))
         XCTAssertTrue(settingsSrc.contains("SilentPopUpButton") || settingsSrc.contains(".menuIndicator(.hidden)"))
 
         // R2 Strategy B & polish ratchets: neutral charcoal sparkline, desensitized pair link, linear chevron

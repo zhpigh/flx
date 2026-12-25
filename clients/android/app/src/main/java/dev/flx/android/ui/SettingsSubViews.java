@@ -114,7 +114,7 @@ public final class SettingsSubViews {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 11));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 11));
         row.setOnClickListener(onToggleExpand);
 
         FlxIcons.Kind ic = "ai".equals(e.actor) ? FlxIcons.Kind.AI_SPARK
@@ -179,33 +179,30 @@ public final class SettingsSubViews {
             );
             eLp.setMargins(FlxUiKit.dp(ctx, 36), 0, FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
             expBox.setLayoutParams(eLp);
-            boolean zh = s.isZh();
-            expBox.addView(FlxUiKit.muted(ctx, p, (zh ? "\u53D8\u66F4\u8BE6\u60C5\uFF1A" : "Detail: ") + humanizeLogDetail(s, e), 11));
+            expBox.addView(FlxUiKit.muted(ctx, p, s.t("log.detail_prefix") + humanizeLogDetail(s, e), 11));
             wrap.addView(expBox);
         }
         return wrap;
     }
 
     private static String humanizeLogTitle(FlxStrings s, AuditEntry e) {
-        boolean zh = s.isZh();
-        if ("ffi.probe".equals(e.action)) return zh ? "\u6838\u5FC3\u5F15\u64CE\u5DF2\u5C31\u7EEA" : "Core engine ready";
-        if ("theme.set".equals(e.action)) return zh ? "\u5207\u6362\u5916\u89C2\u4E3B\u9898" : "Changed appearance theme";
-        if ("locale.set".equals(e.action)) return zh ? "\u5207\u6362\u754C\u9762\u8BED\u8A00" : "Changed display language";
-        if ("mode.set".equals(e.action)) return zh ? "\u5207\u6362\u4EE3\u7406\u6A21\u5F0F" : "Changed proxy mode";
-        if ("nodes.import".equals(e.action)) return zh ? "\u5BFC\u5165\u8BA2\u9605\u6216\u8282\u70B9" : "Imported subscription or nodes";
-        if ("node.select".equals(e.action)) return zh ? "\u5207\u6362\u51FA\u53E3\u8282\u70B9" : "Switched exit node";
-        if ("node.remove".equals(e.action)) return zh ? "\u79FB\u9664\u4EE3\u7406\u8282\u70B9" : "Removed proxy node";
-        if ("rule.add".equals(e.action)) return zh ? "\u65B0\u589E\u5206\u6D41\u89C4\u5219" : "Added routing rule";
-        if ("rule.toggle".equals(e.action)) return zh ? "\u8C03\u6574\u5206\u6D41\u89C4\u5219" : "Toggled routing rule";
-        if ("rule.delete".equals(e.action)) return zh ? "\u5220\u9664\u5206\u6D41\u89C4\u5219" : "Deleted routing rule";
-        return zh ? "\u66F4\u65B0\u672C\u5730\u914D\u7F6E" : "Updated local settings";
+        if ("ffi.probe".equals(e.action)) return s.t("log.t_ffi");
+        if ("theme.set".equals(e.action)) return s.t("log.t_theme");
+        if ("locale.set".equals(e.action)) return s.t("log.t_locale");
+        if ("mode.set".equals(e.action)) return s.t("log.t_mode");
+        if ("nodes.import".equals(e.action)) return s.t("log.t_import");
+        if ("node.select".equals(e.action)) return s.t("log.t_select");
+        if ("node.remove".equals(e.action)) return s.t("log.t_remove");
+        if ("rule.add".equals(e.action)) return s.t("log.t_rule_add");
+        if ("rule.toggle".equals(e.action)) return s.t("log.t_rule_toggle");
+        if ("rule.delete".equals(e.action)) return s.t("log.t_rule_del");
+        return s.t("log.t_default");
     }
 
     private static String humanizeLogSource(FlxStrings s, AuditEntry e) {
-        boolean zh = s.isZh();
         if ("ai".equals(e.actor)) return "AI";
-        if ("system".equals(e.actor)) return zh ? "\u7CFB\u7EDF" : "System";
-        return zh ? "\u672C\u673A\u64CD\u4F5C" : "Local action";
+        if ("system".equals(e.actor)) return s.t("log.src_sys");
+        return s.t("log.src_local");
     }
 
     private static String humanizeLogDetail(FlxStrings s, AuditEntry e) {
@@ -214,7 +211,7 @@ public final class SettingsSubViews {
             if ("direct".equals(e.detail)) return s.t("home.mode_direct");
             return s.t("home.mode_rule");
         }
-        if ("ffi.probe".equals(e.action)) return s.isZh() ? "\u539F\u751F\u5185\u6838\u5DF2\u52A0\u8F7D" : "Native core ready";
+        if ("ffi.probe".equals(e.action)) return s.t("log.ffi_native_ready");
         return (e.detail == null || e.detail.isEmpty()) ? s.t("common.default") : e.detail;
     }
 
@@ -240,7 +237,7 @@ public final class SettingsSubViews {
         LinearLayout portRow = new LinearLayout(ctx);
         portRow.setOrientation(LinearLayout.HORIZONTAL);
         portRow.setGravity(Gravity.CENTER_VERTICAL);
-        portRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
+        portRow.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
         TextView pLbl = FlxUiKit.label(ctx, p, s.t("set.adv_port"), 13, false);
         pLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         portRow.addView(pLbl);
@@ -276,13 +273,13 @@ public final class SettingsSubViews {
         LinearLayout dnsRow = new LinearLayout(ctx);
         dnsRow.setOrientation(LinearLayout.HORIZONTAL);
         dnsRow.setGravity(Gravity.CENTER_VERTICAL);
-        dnsRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        dnsRow.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         dnsRow.setOnClickListener(v -> cb.onOpenDnsSheet());
         TextView dnsTitle = FlxUiKit.label(ctx, p, s.t("set.adv_dns"), 13, false);
         dnsTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         dnsRow.addView(dnsTitle);
         TextView dnsVal = FlxUiKit.muted(ctx, p, dnsLbl, 12);
-        dnsVal.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+        dnsVal.setPaddingRelative(0, 0, FlxUiKit.dp(ctx, 6), 0);
         dnsRow.addView(dnsVal);
         ImageView dChev = new ImageView(ctx);
         dChev.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, FlxUiKit.dp(ctx, 14)));
@@ -293,7 +290,7 @@ public final class SettingsSubViews {
 
         LinearLayout relayRow = new LinearLayout(ctx);
         relayRow.setOrientation(LinearLayout.VERTICAL);
-        relayRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        relayRow.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         relayRow.addView(FlxUiKit.label(ctx, p, s.t("set.adv_relay"), 13, false));
         LinearLayout relayControls = new LinearLayout(ctx);
         relayControls.setOrientation(LinearLayout.HORIZONTAL);
@@ -324,7 +321,7 @@ public final class SettingsSubViews {
         LinearLayout bakCard = FlxUiKit.mobCard(ctx, p);
         LinearLayout bakRow = new LinearLayout(ctx);
         bakRow.setOrientation(LinearLayout.VERTICAL);
-        bakRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        bakRow.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         bakRow.addView(FlxUiKit.label(ctx, p, s.t("set.adv_bak_t"), 13, false));
         LinearLayout bakBtns = new LinearLayout(ctx);
         bakBtns.setOrientation(LinearLayout.HORIZONTAL);
@@ -348,7 +345,7 @@ public final class SettingsSubViews {
         LinearLayout rstRow = new LinearLayout(ctx);
         rstRow.setOrientation(LinearLayout.HORIZONTAL);
         rstRow.setGravity(Gravity.CENTER_VERTICAL);
-        rstRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        rstRow.setPaddingRelative(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         TextView rstLbl = FlxUiKit.label(ctx, p, s.t("set.adv_reset"), 13, false);
         rstLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         rstRow.addView(rstLbl);

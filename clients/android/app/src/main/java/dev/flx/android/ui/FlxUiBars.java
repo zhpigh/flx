@@ -130,7 +130,7 @@ final class FlxUiBars {
         et.setSingleLine(true);
         et.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         et.setBackground(null);
-        et.setPadding(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 8), 0);
+        et.setPaddingRelative(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 8), 0);
         et.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         if (onSubmit != null) {
             et.setOnEditorActionListener((v, actionId, event) -> {
@@ -163,26 +163,15 @@ final class FlxUiBars {
     }
 
     static Dialog showBottomSheet(Activity activity, FlxPalette p, String title, View contentView, boolean cardSurface) {
-        return showBottomSheet(activity, p, title, null, contentView, null, cardSurface);
+        return showBottomSheet(activity, p, title, null, null, contentView, null, cardSurface);
     }
 
-    static Dialog showBottomSheet(
-        Activity activity, FlxPalette p, String title, View headerRightView,
-        View contentView, View footerView, boolean cardSurface
-    ) {
-        return showBottomSheet(activity, p, title, headerRightView, null, contentView, footerView, cardSurface);
+    static Dialog showBottomSheet(Activity a, FlxPalette p, String t, View hr, View c, View f, boolean cs) {
+        return showBottomSheet(a, p, t, hr, null, c, f, cs);
     }
 
-    static Dialog showBottomSheet(
-        Activity activity,
-        FlxPalette p,
-        String title,
-        View headerRightView,
-        View stickySubHeaderView,
-        View contentView,
-        View footerView,
-        boolean cardSurface
-    ) {
+    static Dialog showBottomSheet(Activity activity, FlxPalette p, String title, View headerRightView,
+        View stickySubHeaderView, View contentView, View footerView, boolean cardSurface) {
         final FlxEdgeSwipeBack swipeBack = new FlxEdgeSwipeBack(activity);
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar) {
             @Override
@@ -218,6 +207,9 @@ final class FlxUiBars {
             Math.min(screenH - initTopInset - initNavInset - FlxUiKit.dp(activity, 48), (int) (screenH * 0.82f)));
 
         FrameLayout overlay = new FrameLayout(activity);
+        if (activity.getWindow() != null && activity.getWindow().getDecorView() != null) {
+            overlay.setLayoutDirection(activity.getWindow().getDecorView().getLayoutDirection());
+        }
         overlay.setBackgroundColor(Color.TRANSPARENT);
         overlay.setPadding(sideGap, initTopInset + topGap, sideGap, initNavInset + bottomGap);
         overlay.setOnClickListener(v -> dialog.dismiss());

@@ -42,17 +42,16 @@ final class FlxSearchPopovers {
     ) {
         if (anchor == null) return;
         Context ctx = anchor.getContext();
-        boolean zh = s.isZh();
         LinearLayout host = new LinearLayout(ctx);
         host.setOrientation(LinearLayout.VERTICAL);
         final PopupWindow[] ref = new PopupWindow[1];
 
-        host.addView(sectionHeader(ctx, p, zh ? "\u8282\u70B9\u6392\u5E8F\u65B9\u5F0F" : "Sort Nodes", null));
+        host.addView(sectionHeader(ctx, p, s.t("nodes.sort_title"), null));
         String[][] items = {
-            {"default", s.t("nodes.sort_default"), zh ? "\u6309\u8BA2\u9605\u4E0E\u6DFB\u52A0\u539F\u59CB\u987A\u5E8F" : "Original subscription and added order"},
-            {"rtt", zh ? "\u5EF6\u8FDF\u4F18\u5148" : "Lowest Latency", zh ? "\u5EF6\u8FDF\u4ECE\u4F4E\u5230\u9AD8\uFF0C\u8D85\u65F6\u6C89\u5E95" : "Fastest first, timeouts last"},
-            {"name", s.t("nodes.sort_name"), zh ? "\u6309\u8282\u70B9\u540D\u79F0\u5B57\u6BCD/\u62FC\u97F3\u6392\u5E8F" : "Alphabetical node name order"},
-            {"proto", zh ? "\u6309\u534F\u8BAE" : "By Protocol", zh ? "\u6309 VLESS / Hysteria2 \u7B49\u5F52\u7C7B" : "Group by VLESS, Hysteria2, etc."}
+            {"default", s.t("nodes.sort_default"), s.t("nodes.sort_default_desc")},
+            {"rtt", s.t("nodes.sort_latency"), s.t("nodes.sort_latency_desc")},
+            {"name", s.t("nodes.sort_name"), s.t("nodes.sort_name_desc")},
+            {"proto", s.t("nodes.sort_proto"), s.t("nodes.sort_proto_desc")}
         };
         for (String[] it : items) {
             final String k = it[0];
@@ -72,7 +71,6 @@ final class FlxSearchPopovers {
     ) {
         if (anchor == null) return;
         Context ctx = anchor.getContext();
-        boolean zh = s.isZh();
         final String[] dim = {
             activeFilter != null && activeFilter.startsWith("country:") ? "country"
                 : (activeFilter != null && activeFilter.startsWith("proto:") ? "proto" : "sub")
@@ -94,9 +92,7 @@ final class FlxSearchPopovers {
                 LinearLayout segWrap = new LinearLayout(ctx);
                 segWrap.setPadding(FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4));
                 String[] dKeys = {"sub", "country", "proto", "node"};
-                String[] dLbls = zh
-                    ? new String[]{"\u8BA2\u9605", "\u5730\u533A", "\u534F\u8BAE", "\u8282\u70B9"}
-                    : new String[]{"Sub", "Region", "Proto", "Node"};
+                String[] dLbls = {s.t("nodes.dim_sub"), s.t("nodes.dim_region"), s.t("nodes.dim_proto"), s.t("nodes.dim_node")};
                 segWrap.addView(FlxUiKit.segmentedControl(ctx, p, dKeys, dLbls, dim[0], k -> {
                     dim[0] = k;
                     if ("node".equals(k)) {
@@ -109,17 +105,16 @@ final class FlxSearchPopovers {
                 host.addView(segWrap);
 
                 // Section: My Groups + [+]
-                host.addView(sectionHeader(ctx, p, zh ? "\u6211\u7684\u5206\u7EC4" : "My Groups", v -> {
+                host.addView(sectionHeader(ctx, p, s.t("nodes.my_groups"), v -> {
                     if (ref[0] != null) ref[0].dismiss();
                     if (onAddGroup != null) onAddGroup.run();
                 }));
-                host.addView(emptyHint(ctx, p, zh ? "\u6682\u65E0\u81EA\u5EFA\u5206\u7EC4" : "No custom groups"));
+                host.addView(emptyHint(ctx, p, s.t("nodes.no_custom_groups")));
 
                 // Dynamic section by Sub / Region / Proto
                 if (!"node".equals(dim[0])) {
-                    String secTitle = "sub".equals(dim[0]) ? (zh ? "\u6309\u8BA2\u9605" : "By Subscription")
-                        : ("country".equals(dim[0]) ? (zh ? "\u6309\u5730\u533A" : "By Region")
-                            : (zh ? "\u6309\u534F\u8BAE" : "By Protocol"));
+                    String secTitle = "sub".equals(dim[0]) ? s.t("nodes.by_sub")
+                        : ("country".equals(dim[0]) ? s.t("nodes.by_region") : s.t("nodes.by_proto"));
                     host.addView(sectionHeader(ctx, p, secTitle, null));
                     Map<String, Integer> counts = new LinkedHashMap<>();
                     for (FlxNode n : allNodes) {
@@ -152,18 +147,17 @@ final class FlxSearchPopovers {
     ) {
         if (anchor == null) return;
         Context ctx = anchor.getContext();
-        boolean zh = s.isZh();
         String cur = store.getRuleGroupId();
         int ruleCnt = rulesStore != null ? rulesStore.getRules().size() : 4;
         LinearLayout host = new LinearLayout(ctx);
         host.setOrientation(LinearLayout.VERTICAL);
         final PopupWindow[] ref = new PopupWindow[1];
 
-        host.addView(sectionHeader(ctx, p, zh ? "\u7CFB\u7EDF\u5185\u7F6E" : "Built-in", null));
+        host.addView(sectionHeader(ctx, p, s.t("rules.builtin"), null));
         List<String[]> builtins = new ArrayList<>();
         builtins.add(new String[]{"default", s.t("rules.group_default")});
-        if ("cn_lite".equals(cur)) builtins.add(new String[]{"cn_lite", zh ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split"});
-        builtins.add(new String[]{"work_dev", zh ? "\u529E\u516C\u5F00\u53D1" : "Work & Dev"});
+        if ("cn_lite".equals(cur)) builtins.add(new String[]{"cn_lite", s.t("rules.group_lite")});
+        builtins.add(new String[]{"work_dev", s.t("rules.group_work_dev")});
         for (String[] bg : builtins) {
             final String id = bg[0];
             host.addView(countItem(ctx, p, bg[1], String.valueOf(ruleCnt), id.equals(cur), false, FlxIcons.Kind.COPY, v -> {
@@ -172,12 +166,12 @@ final class FlxSearchPopovers {
             }));
         }
 
-        host.addView(sectionHeader(ctx, p, zh ? "\u6211\u7684\u5206\u7EC4" : "My Groups", v -> {
+        host.addView(sectionHeader(ctx, p, s.t("nodes.my_groups"), v -> {
             if (ref[0] != null) ref[0].dismiss();
             if (onAddGroup != null) onAddGroup.run();
         }));
         if (v1State == null || v1State.customRuleGroups.isEmpty()) {
-            host.addView(emptyHint(ctx, p, zh ? "\u6682\u65E0\u81EA\u5EFA\u5206\u7EC4" : "No custom groups"));
+            host.addView(emptyHint(ctx, p, s.t("nodes.no_custom_groups")));
         } else {
             for (String cg : v1State.customRuleGroups) {
                 host.addView(countItem(ctx, p, cg, String.valueOf(ruleCnt), cg.equals(cur), false, null, v -> {
@@ -189,7 +183,7 @@ final class FlxSearchPopovers {
 
         List<FlxNode> nodes = store.getNodes();
         if (!nodes.isEmpty()) {
-            host.addView(sectionHeader(ctx, p, zh ? "\u8BA2\u9605\u81EA\u5E26" : "From Subscriptions", null));
+            host.addView(sectionHeader(ctx, p, s.t("rules.from_subs"), null));
             host.addView(countItem(ctx, p, s.t("nodes.default_sub"), String.valueOf(nodes.size()), false, false, null, v -> {
                 if (ref[0] != null) ref[0].dismiss();
                 if (onPick != null) onPick.onPick("default");
@@ -198,14 +192,15 @@ final class FlxSearchPopovers {
         ref[0] = FlxPopoverBubble.showAnchored(anchor, p, host, FlxUiKit.dp(ctx, 244), FlxUiKit.dp(ctx, 280), false);
     }
 
-    /** Mesh -> Left `全部设备 / 我的局域网` dropdown (`flx-design.html:16886-16912`). */
+    interface OnEditCircle { void onEdit(dev.flx.android.model.FlxWave3031Models.CircleItem circle); }
+
+    /** Mesh -> Left `全部设备 / 我的局域网` dropdown (`AND-15`, wired to real `CircleItem` list). */
     static void showMeshCirclePopover(
-        View anchor, FlxPalette p, FlxStrings s, String activeCircle,
-        int totalDevs, OnPick onPick, Runnable onAddLan
+        View anchor, FlxPalette p, FlxStrings s, List<dev.flx.android.model.FlxWave3031Models.CircleItem> circles,
+        String activeCircle, int totalDevs, OnPick onPick, OnEditCircle onEditCircle
     ) {
         if (anchor == null) return;
         Context ctx = anchor.getContext();
-        boolean zh = s.isZh();
         boolean isAll = activeCircle == null || activeCircle.isEmpty() || "all".equals(activeCircle);
         LinearLayout host = new LinearLayout(ctx);
         host.setOrientation(LinearLayout.VERTICAL);
@@ -215,13 +210,20 @@ final class FlxSearchPopovers {
             if (ref[0] != null) ref[0].dismiss();
             if (onPick != null) onPick.onPick("all");
         }));
-        host.addView(sectionHeader(ctx, p, zh ? "\u6211\u7684\u5C40\u57DF\u7F51" : "My LANs", v -> {
+        host.addView(sectionHeader(ctx, p, s.t("mesh.my_lans"), v -> {
             if (ref[0] != null) ref[0].dismiss();
-            if (onAddLan != null) onAddLan.run();
+            if (onEditCircle != null) onEditCircle.onEdit(null);
         }));
-        host.addView(lanEditRow(ctx, p, s.t("mesh.default_lan"), String.valueOf(totalDevs), "default".equals(activeCircle),
-            v -> { if (ref[0] != null) ref[0].dismiss(); if (onPick != null) onPick.onPick("default"); },
-            v -> { if (ref[0] != null) ref[0].dismiss(); if (onAddLan != null) onAddLan.run(); }));
+        List<dev.flx.android.model.FlxWave3031Models.CircleItem> list = (circles == null || circles.isEmpty())
+            ? java.util.Collections.singletonList(dev.flx.android.model.FlxWave3031Models.CircleItem.createDefaultPersonal())
+            : circles;
+        for (dev.flx.android.model.FlxWave3031Models.CircleItem c : list) {
+            final dev.flx.android.model.FlxWave3031Models.CircleItem item = c;
+            String lbl = dev.flx.android.model.FlxWave3031Models.PERSONAL_CIRCLE_ID.equals(c.circleId) ? s.t("mesh.default_lan") : c.displayName;
+            host.addView(lanEditRow(ctx, p, lbl, String.valueOf(totalDevs), c.circleId.equals(activeCircle),
+                v -> { if (ref[0] != null) ref[0].dismiss(); if (onPick != null) onPick.onPick(item.circleId); },
+                v -> { if (ref[0] != null) ref[0].dismiss(); if (onEditCircle != null) onEditCircle.onEdit(item); }));
+        }
         ref[0] = FlxPopoverBubble.showAnchored(anchor, p, host, FlxUiKit.dp(ctx, 224), FlxUiKit.dp(ctx, 240), false);
     }
 

@@ -26,23 +26,68 @@ func V1ProxyRulesView(
         )
         let testBind = Binding<String>(get: { bag.wrappedValue.s2 }, set: { bag.wrappedValue.s2 = $0 })
 
-        let groupEntries: [V1PopEntry] = [
+        let w2b = viewModel.v1State.wave2b
+        let activeGrpName = w2b.activeGroupDisplayName(defaultLabel: L("默认规则"))
+        var groupEntries: [V1PopEntry] = [
             .section(L("系统内置")),
             .item(
                 title: L("默认规则"),
                 count: "\(viewModel.userRules.count)",
-                selected: viewModel.v1State.isDefaultRuleGroupActive,
+                selected: w2b.activeRuleGroupId == "default",
                 showCheck: true
             ) {
+                w2b.activeRuleGroupId = "default"
                 viewModel.v1State.isDefaultRuleGroupActive = true
                 viewModel.v1State.notifyChange()
             },
+            .item(title: L("复制到我的分组")) {
+                let copy = V1CustomRuleGroup(
+                    name: L("我的规则组") + " \(w2b.customRuleGroups.count + 1)",
+                    ruleIds: viewModel.userRules.map(\.id)
+                )
+                w2b.customRuleGroups.append(copy)
+                w2b.activeRuleGroupId = copy.id
+                viewModel.v1State.isDefaultRuleGroupActive = false
+                viewModel.v1State.notifyChange()
+                viewModel.showToast(V1Copy.f(localeStore, "已复制到分组：{0}", copy.name), tone: .success, logToRuntime: false)
+            },
             .divider,
-            .item(title: L("恢复默认推荐规则")) {
-                flxTask { _ = await viewModel.applyRecommendedSplitRules() }
-            }
+            .section(L("我的分组"))
         ]
-        let groupMenu = V1SharedUI.unifiedSegPopButton(label: L("默认规则"), entries: groupEntries, palette: p, minWidth: 210)
+        for grp in w2b.customRuleGroups {
+            groupEntries.append(.item(
+                title: grp.name,
+                count: "\(grp.ruleIds.count)",
+                selected: w2b.activeRuleGroupId == grp.id,
+                showCheck: true
+            ) {
+                w2b.activeRuleGroupId = grp.id
+                viewModel.v1State.isDefaultRuleGroupActive = false
+                viewModel.v1State.notifyChange()
+            })
+        }
+        groupEntries.append(.item(title: "+ " + L("新增规则组")) {
+            w2b.editingRuleGroupId = nil
+            w2b.ruleGroupNameDraft = ""
+            w2b.isRuleGroupSheetPresented = true
+            viewModel.v1State.notifyChange()
+        })
+        if w2b.activeRuleGroupId != "default", let cur = w2b.customRuleGroups.first(where: { $0.id == w2b.activeRuleGroupId }) {
+            groupEntries.append(.item(title: L("编辑当前规则组")) {
+                w2b.editingRuleGroupId = cur.id
+                w2b.ruleGroupNameDraft = cur.name
+                w2b.isRuleGroupSheetPresented = true
+                viewModel.v1State.notifyChange()
+            })
+        }
+        groupEntries.append(.divider)
+        groupEntries.append(.item(title: L("恢复默认推荐规则")) {
+            w2b.activeRuleGroupId = "default"
+            viewModel.v1State.isDefaultRuleGroupActive = true
+            viewModel.v1State.notifyChange()
+            flxTask { _ = await viewModel.applyRecommendedSplitRules() }
+        })
+        let groupMenu = V1SharedUI.unifiedSegPopButton(label: activeGrpName, entries: groupEntries, palette: p, minWidth: 218)
         let testMatch: InstantRuleMatchPreview? = testing && !testInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? v1MatchRuleForTest(query: testInput, kind: testKind, viewModel: viewModel, localeStore: localeStore)
             : nil

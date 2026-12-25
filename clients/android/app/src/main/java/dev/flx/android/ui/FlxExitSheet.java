@@ -49,7 +49,7 @@ final class FlxExitSheet {
         LinearLayout container = new LinearLayout(act);
         container.setOrientation(LinearLayout.VERTICAL);
 
-        TextView testBtn = FlxUiKit.secondaryButton(act, p, s.isZh() ? "\u6D4B\u901F" : "Test", v -> {
+        TextView testBtn = FlxUiKit.secondaryButton(act, p, s.t("nodes.test_short"), v -> {
             if (onPingAll != null) onPingAll.run();
         });
         testBtn.setMinHeight(FlxUiKit.dp(act, 28));
@@ -81,9 +81,7 @@ final class FlxExitSheet {
                 LinearLayout segWrap = new LinearLayout(act);
                 segWrap.setPadding(FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 8));
                 String[] dimKeys = {"node", "sub", "country", "proto"};
-                String[] dimLabels = s.isZh()
-                    ? new String[]{"\u8282\u70B9", "\u8BA2\u9605", "\u5730\u533A", "\u534F\u8BAE"}
-                    : new String[]{"Node", "Sub", "Region", "Proto"};
+                String[] dimLabels = {s.t("nodes.dim_node"), s.t("nodes.dim_sub"), s.t("nodes.dim_region"), s.t("nodes.dim_proto")};
                 segWrap.addView(FlxUiKit.segmentedControl(act, p, dimKeys, dimLabels, dim[0], k -> {
                     dim[0] = k;
                     run();
@@ -99,9 +97,7 @@ final class FlxExitSheet {
                 if ("node".equals(dim[0])) {
                     LinearLayout searchWrap = new LinearLayout(act);
                     searchWrap.setPadding(FlxUiKit.dp(act, 8), 0, FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 8));
-                    EditText searchEt = FlxUiKit.inputField(act, p,
-                        s.isZh() ? "\u641C\u7D22\u8282\u70B9\u3001\u5730\u533A\u6216\u534F\u8BAE..." : "Search node, region or protocol...",
-                        query[0]);
+                    EditText searchEt = FlxUiKit.inputField(act, p, s.t("nodes.search_exit_hint"), query[0]);
                     searchEt.setMinHeight(FlxUiKit.dp(act, 34));
                     searchEt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                     searchEt.setLayoutParams(new LinearLayout.LayoutParams(
@@ -162,7 +158,7 @@ final class FlxExitSheet {
         }
         if (shown == 0) {
             listBox.addView(FlxUiKit.hairline(act, p, 0));
-            TextView empty = FlxUiKit.muted(act, p, s.isZh() ? "\u6682\u65E0\u5339\u914D\u8282\u70B9" : "No matching nodes", 12);
+            TextView empty = FlxUiKit.muted(act, p, s.t("nodes.no_match"), 12);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 16), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 16));
             listBox.addView(empty);
@@ -220,7 +216,7 @@ final class FlxExitSheet {
 
         TextView cnt = FlxUiKit.muted(act, p, count, 11);
         cnt.setTypeface(Typeface.MONOSPACE);
-        cnt.setPadding(FlxUiKit.dp(act, 8), 0, selected ? FlxUiKit.dp(act, 8) : 0, 0);
+        cnt.setPaddingRelative(FlxUiKit.dp(act, 8), 0, selected ? FlxUiKit.dp(act, 8) : 0, 0);
         row.addView(cnt);
 
         if (selected) {
@@ -273,7 +269,7 @@ final class FlxExitSheet {
         int col = n.rttMs == -2 ? p.statusDanger
             : (n.rttMs <= 0 ? p.textMuted : (n.rttMs < 80 ? p.statusSuccess : (n.rttMs < 200 ? p.statusAmber : p.statusDanger)));
         rtt.setTextColor(col);
-        rtt.setPadding(FlxUiKit.dp(act, 8), 0, selected ? FlxUiKit.dp(act, 6) : 0, 0);
+        rtt.setPaddingRelative(FlxUiKit.dp(act, 8), 0, selected ? FlxUiKit.dp(act, 6) : 0, 0);
         row.addView(rtt);
 
         if (selected) {

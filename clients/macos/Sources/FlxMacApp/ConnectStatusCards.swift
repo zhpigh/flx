@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -24,3 +25,4 @@ func ConnectStatusCards(
     guard !outer.isEmpty else { return AnyView(EmptyView()) }
     return flxVL(10, outer)
 }
+#endif

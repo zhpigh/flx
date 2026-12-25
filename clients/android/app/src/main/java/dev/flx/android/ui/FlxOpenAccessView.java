@@ -56,7 +56,6 @@ final class FlxOpenAccessView {
         Activity act, FlxPalette p, FlxStrings s, FlxStateStore store,
         V1RuntimeState v1, OpenAccessState oa, Callbacks cb
     ) {
-        boolean zh = s.isZh();
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -71,14 +70,13 @@ final class FlxOpenAccessView {
         LinearLayout httpRow = new LinearLayout(act);
         httpRow.setOrientation(LinearLayout.HORIZONTAL);
         httpRow.setGravity(Gravity.CENTER_VERTICAL);
-        httpRow.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 11));
+        httpRow.setPaddingRelative(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 11));
         LinearLayout hMeta = new LinearLayout(act);
         hMeta.setOrientation(LinearLayout.VERTICAL);
         hMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         hMeta.addView(FlxUiKit.label(act, p, s.t("set.oa_http"), 13, false));
         String hSub = v1.openAccessHttpEnabled
-            ? (zh ? ("\u672C\u673A\u4E0E\u7269\u7406\u5C40\u57DF\u7F51\u5DF2\u5F00\u542F\uFF08" + lanIp + ":" + port + "\uFF09")
-                  : ("Local & Wi-Fi LAN active (" + lanIp + ":" + port + ")"))
+            ? (s.t("oa.http_on_prefix") + lanIp + ":" + port + s.t("oa.http_on_suffix"))
             : s.t("set.oa_http_sub");
         hMeta.addView(FlxUiKit.muted(act, p, hSub, 11));
         ((LinearLayout.LayoutParams) hMeta.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 8));
@@ -124,7 +122,7 @@ final class FlxOpenAccessView {
             LinearLayout wlRow = new LinearLayout(act);
             wlRow.setOrientation(LinearLayout.HORIZONTAL);
             wlRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView wlLbl = FlxUiKit.muted(act, p, zh ? "\u865A\u62DF\u5C40\u57DF\u7F51\u767D\u540D\u5355" : "Virtual LAN Allowlist", 11);
+            TextView wlLbl = FlxUiKit.muted(act, p, s.t("oa.vlan_wl"), 11);
             wlLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             wlRow.addView(wlLbl);
             TextView chip = FlxUiKit.monoBadge(act, p,
@@ -145,11 +143,7 @@ final class FlxOpenAccessView {
             View dot = FlxUiKit.statusDot(act, vpnAlive ? p.statusSuccess : p.textMuted, 6);
             ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 6));
             aliveRow.addView(dot);
-            aliveRow.addView(FlxUiKit.muted(act, p, vpnAlive
-                ? (zh ? "\u540E\u53F0\u8FD0\u884C\u4E2D \u00B7 \u968F\u5E95\u5C42 VPN \u5185\u6838\u5E38\u9A7B\uFF08\u5173\u95ED App \u754C\u9762\u4ECD\u5728\u7EBF\uFF09"
-                      : "Running in background via VPN core (stays online when minimized)")
-                : (zh ? "\u5F85\u673A \u00B7 \u9700\u4FDD\u6301\u4EE3\u7406\u6216\u7EC4\u7F51\u5F00\u542F\u624D\u53EF\u5728\u540E\u53F0\u54CD\u5E94\u8C03\u7528"
-                      : "Standby \u00B7 Enable proxy or mesh to serve requests in background"), 11));
+            aliveRow.addView(FlxUiKit.muted(act, p, vpnAlive ? s.t("oa.bg_alive") : s.t("oa.bg_standby"), 11));
             statusBox.addView(aliveRow);
             card.addView(statusBox);
         }
@@ -159,12 +153,12 @@ final class FlxOpenAccessView {
         LinearLayout tRow = new LinearLayout(act);
         tRow.setOrientation(LinearLayout.HORIZONTAL);
         tRow.setGravity(Gravity.CENTER_VERTICAL);
-        tRow.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
+        tRow.setPaddingRelative(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
         LinearLayout tMeta = new LinearLayout(act);
         tMeta.setOrientation(LinearLayout.VERTICAL);
         tMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tMeta.addView(FlxUiKit.label(act, p, s.t("set.oa_timeout"), 13, false));
-        tMeta.addView(FlxUiKit.muted(act, p, zh ? "\u9632\u6B62\u5916\u90E8 AI \u6D4B\u901F\u6216\u6293\u5305\u957F\u65F6\u95F4\u5360\u7528\u8FDE\u63A5" : "Prevent long-running external AI calls", 11));
+        tMeta.addView(FlxUiKit.muted(act, p, s.t("oa.timeout_sub"), 11));
         ((LinearLayout.LayoutParams) tMeta.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 8));
         tRow.addView(tMeta);
         EditText tIn = FlxUiKit.inputField(act, p, "15", String.valueOf(v1.openAccessTimeoutSec));
@@ -182,27 +176,25 @@ final class FlxOpenAccessView {
         root.addView(card);
 
         // Section 2: Client Config Snippet (1.55fr : 1fr ratio so full LAN IP never truncates)
-        root.addView(HomeTabView.sectionHeader(act, p, zh ? "\u5BA2\u6237\u7AEF\u914D\u7F6E" : "Client Configuration"));
+        root.addView(HomeTabView.sectionHeader(act, p, s.t("oa.client_cfg_sec")));
         LinearLayout cfgCard = FlxUiKit.mobCard(act, p);
         if (!v1.openAccessHttpEnabled) {
-            TextView offMsg = FlxUiKit.muted(act, p,
-                zh ? "HTTP \u63A5\u53E3\u5F53\u524D\u5DF2\u5173\u95ED\uFF0C\u5F00\u542F\u4E0A\u65B9\u300CHTTP \u63A5\u53E3\u300D\u540E\u5373\u53EF\u751F\u6210 AI \u5BA2\u6237\u7AEF\u914D\u7F6E\u3002"
-                   : "Enable HTTP Interface above to generate AI client configuration.", 12);
+            TextView offMsg = FlxUiKit.muted(act, p, s.t("oa.http_off_msg"), 12);
             offMsg.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 14));
             cfgCard.addView(offMsg);
         } else {
             String host = "http:local".equals(oa.selectedEndpoint) ? "127.0.0.1"
                 : ("http:mesh".equals(oa.selectedEndpoint) ? store.getMeshVirtualIp() : lanIp);
-            String epLabel = "http:local".equals(oa.selectedEndpoint) ? ((zh ? "\u672C\u673A " : "Local ") + "127.0.0.1")
+            String epLabel = "http:local".equals(oa.selectedEndpoint) ? (s.t("oa.ep_local") + "127.0.0.1")
                 : ("http:mesh".equals(oa.selectedEndpoint) ? (s.t("mesh.default_lan") + " " + store.getMeshVirtualIp())
-                : ((zh ? "\u7269\u7406\u5C40\u57DF\u7F51 " : "LAN ") + lanIp));
+                : (s.t("oa.ep_lan") + lanIp));
             String clientName = findClientName(oa.selectedClient);
 
             LinearLayout selGrid = new LinearLayout(act);
             selGrid.setOrientation(LinearLayout.HORIZONTAL);
             String[] epOpts = {
-                (zh ? "\u672C\u673A " : "Local ") + "127.0.0.1",
-                (zh ? "\u7269\u7406\u5C40\u57DF\u7F51 " : "LAN ") + lanIp,
+                s.t("oa.ep_local") + "127.0.0.1",
+                s.t("oa.ep_lan") + lanIp,
                 s.t("mesh.default_lan") + " " + store.getMeshVirtualIp()
             };
             String[] epKeys = {"http:local", "http:lan", "http:mesh"};
@@ -212,7 +204,7 @@ final class FlxOpenAccessView {
             selGrid.addView(FlxUiKit.vHairline(act, p));
             String[] cKeys = new String[CLIENTS.length], cNames = new String[CLIENTS.length];
             for (int i = 0; i < CLIENTS.length; i++) { cKeys[i] = CLIENTS[i][0]; cNames[i] = CLIENTS[i][1]; }
-            selGrid.addView(pickerCell(act, p, zh ? "\u5BA2\u6237\u7AEF" : "Client", clientName, 1.0f,
+            selGrid.addView(pickerCell(act, p, s.t("oa.client_lbl"), clientName, 1.0f,
                 anchor -> FlxDropdownPopup.show(anchor, p, cKeys, cNames, oa.selectedClient, true,
                     k -> { oa.selectedClient = k; cb.onStateChanged(); })));
             cfgCard.addView(selGrid);
@@ -230,20 +222,19 @@ final class FlxOpenAccessView {
             codeTv.setTextColor(p.textPrimary);
             codeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             codeTv.setTypeface(Typeface.MONOSPACE);
-            codeTv.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 36), FlxUiKit.dp(act, 9));
+            codeTv.setPaddingRelative(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 36), FlxUiKit.dp(act, 9));
             codeFrame.addView(codeTv);
 
             View copyIc = FlxUiKit.squareIconButton(act, p, FlxIcons.Kind.COPY, false, v ->
                 copyText(act, snippet, s.t("common.copied") + " " + clientName));
             FrameLayout.LayoutParams cLp = new FrameLayout.LayoutParams(FlxUiKit.dp(act, 26), FlxUiKit.dp(act, 26), Gravity.END | Gravity.TOP);
-            cLp.setMargins(0, FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 6), 0);
+            cLp.topMargin = FlxUiKit.dp(act, 6);
+            cLp.setMarginEnd(FlxUiKit.dp(act, 6));
             copyIc.setLayoutParams(cLp);
             codeFrame.addView(copyIc);
             snipWrap.addView(codeFrame);
 
-            TextView note = FlxUiKit.muted(act, p,
-                zh ? "\u53EF\u89C1\u8303\u56F4\u4E0E\u6267\u884C\u6743\u9650\u5747\u7531 flx \u7EDF\u4E00\u63A7\u5236\uFF0C\u914D\u7F6E\u4E2D\u4E0D\u5305\u542B\u4EFB\u4F55\u5BC6\u94A5\u3002"
-                   : "Scope and permissions are enforced locally by flx; no secrets in config.", 11);
+            TextView note = FlxUiKit.muted(act, p, s.t("oa.no_secret_note"), 11);
             LinearLayout.LayoutParams nLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             );
@@ -255,12 +246,12 @@ final class FlxOpenAccessView {
         root.addView(cfgCard);
 
         // Section 3: URL Schemes & Shortcuts
-        root.addView(HomeTabView.sectionHeader(act, p, zh ? "\u5FEB\u6377\u6307\u4EE4\u4E0E URL Scheme" : "Shortcuts & URL Scheme"));
+        root.addView(HomeTabView.sectionHeader(act, p, s.t("oa.shortcuts_sec")));
         LinearLayout scCard = FlxUiKit.mobCard(act, p);
         String[][] schemes = {
-            {"flx://proxy/toggle", zh ? "\u5207\u6362\u4EE3\u7406\u5F00\u5173" : "Toggle proxy switch"},
-            {"flx://heal", zh ? "\u4E00\u952E\u4FEE\u7F51\u5E76\u4F18\u9009\u6700\u5FEB\u8282\u70B9" : "Self-heal and select fastest exit"},
-            {"flx://exit?strategy=fastest", zh ? "\u5207\u4E3A\u901F\u5EA6\u4F18\u5148\u7B56\u7565" : "Switch to fastest strategy"}
+            {"flx://proxy/toggle", s.t("oa.sc_toggle")},
+            {"flx://heal", s.t("oa.sc_heal")},
+            {"flx://exit?strategy=fastest", s.t("oa.sc_fastest")}
         };
         for (int i = 0; i < schemes.length; i++) {
             if (i > 0) scCard.addView(FlxUiKit.hairline(act, p, 0));
@@ -268,7 +259,7 @@ final class FlxOpenAccessView {
             LinearLayout row = new LinearLayout(act);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 9));
+            row.setPaddingRelative(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 9));
             LinearLayout col = new LinearLayout(act);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));

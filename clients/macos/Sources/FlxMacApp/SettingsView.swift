@@ -23,13 +23,13 @@ struct SettingsWindowContent: View {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
         var layers: [AnyView] = [
             AnyView(SettingsView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, openMainWindow: openMainWindow))
-            .flxOverlay(alignment: .top, flxVList(spacing: 8, [
-                IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: p),
+            .flxOverlay(alignment: .top, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
+            .flxOverlay(alignment: .bottomTrailing, flxVList(spacing: 8, [
                 viewModel.activeToast.map { toast in
-                    PageToastBannerView(toast: toast, palette: p) { viewModel.dismissToast() }.flxPad(.top, 12).flxPadH(20)
-                } ?? AnyView(EmptyView())
+                    PageToastBannerView(toast: toast, palette: p) { viewModel.dismissToast() }.flxPad(.bottom, 16).flxPadH(20)
+                } ?? AnyView(EmptyView()),
+                IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: p)
             ]))
-            .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: p))
         ]
         if viewModel.icebergState.isCommandPalettePresented { layers.append(AnyView(IcebergCommandPaletteView(viewModel: viewModel, localeStore: localeStore, palette: p))) }
         if viewModel.icebergState.activeConfirmPrompt != nil { layers.append(IcebergSettingsUI.confirmModalOverlay(viewModel: viewModel, localeStore: localeStore, palette: p)) }
@@ -293,7 +293,7 @@ struct SettingsView: View {
         let pickerFill: Color = isLanguageMenuHovered ? p.btnHover : (p.isDark ? p.inputFill : Color(hex: 0xF5F5F7))
         let trailingIcon: AnyView = loadingCode != nil
             ? V1SharedUI.monochromeSpinner(size: 12, lineWidth: 1.4, color: p.textSecondary)
-            : flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
+            : flxIcon("chevron.down", 10, .medium, p.textSecondary)
         return flxHList(spacing: 8, [
             flxText(displayLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             trailingIcon

@@ -63,6 +63,7 @@ public final class FlxStrings {
     public String getLang() { return lang; }
     public boolean isRtl() { return rtl; }
     public boolean isZh() { return lang != null && lang.startsWith("zh"); }
+    public String localized(String zhText, String enText) { return (lang != null && lang.startsWith("zh")) ? zhText : enText; }
 
     public String t(String key) {
         String v = table.get(key);
@@ -128,9 +129,10 @@ public final class FlxStrings {
         String code = resolveConcreteCode(preference);
         if ("zh-CN".equals(code)) return new FlxStrings("zh-CN", false, ZH);
         if ("en".equals(code)) return new FlxStrings("en", false, EN);
+        boolean rtlCode = "ar".equals(code) || "fa".equals(code) || "he".equals(code);
         FlxStringsExtra.DynamicPack dyn = FlxStringsExtra.getCachedPack(code);
-        if (dyn != null) return new FlxStrings(dyn.code, dyn.rtl, dyn.table);
-        return new FlxStrings("en", false, EN);
+        if (dyn != null) return new FlxStrings(dyn.code, dyn.rtl || rtlCode, dyn.table);
+        return new FlxStrings(code, rtlCode, EN);
     }
 
     static final Map<String, String> EN = new HashMap<>();
@@ -138,6 +140,10 @@ public final class FlxStrings {
 
     static {
         FlxStringsEn.initEn(EN);
+        FlxStringsWave2b.initEn(EN);
+        FlxStringsWave2bExtra.initEn(EN);
         FlxStringsZh.initZh(ZH);
+        FlxStringsWave2b.initZh(ZH);
+        FlxStringsWave2bExtra.initZh(ZH);
     }
 }
