@@ -218,23 +218,30 @@ public final class SettingsSubViews {
         netCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
         LinearLayout relayRow = new LinearLayout(ctx);
-        relayRow.setOrientation(LinearLayout.HORIZONTAL);
-        relayRow.setGravity(Gravity.CENTER_VERTICAL);
-        relayRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
-        TextView rLbl = FlxUiKit.label(ctx, p, s.t("set.adv_relay"), 13, false);
-        rLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        relayRow.addView(rLbl);
+        relayRow.setOrientation(LinearLayout.VERTICAL);
+        relayRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        relayRow.addView(FlxUiKit.label(ctx, p, s.t("set.adv_relay"), 13, false));
+        LinearLayout relayControls = new LinearLayout(ctx);
+        relayControls.setOrientation(LinearLayout.HORIZONTAL);
+        relayControls.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rcLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        rcLp.topMargin = FlxUiKit.dp(ctx, 8);
+        relayControls.setLayoutParams(rcLp);
         EditText rIn = FlxUiKit.inputField(ctx, p, s.t("set.adv_relay_hint"), store.getFallbackRelay());
-        rIn.setMinHeight(FlxUiKit.dp(ctx, 32));
+        rIn.setMinHeight(FlxUiKit.dp(ctx, 36));
         rIn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        rIn.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 112), FlxUiKit.dp(ctx, 32)));
-        ((LinearLayout.LayoutParams) rIn.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 6));
-        relayRow.addView(rIn);
-        relayRow.addView(smallBtn(ctx, p, s.t("common.save"), v -> {
+        LinearLayout.LayoutParams rInLp = new LinearLayout.LayoutParams(0, FlxUiKit.dp(ctx, 36), 1f);
+        rInLp.setMarginEnd(FlxUiKit.dp(ctx, 8));
+        rIn.setLayoutParams(rInLp);
+        relayControls.addView(rIn);
+        relayControls.addView(smallBtn(ctx, p, s.t("common.save"), v -> {
             store.setFallbackRelay(rIn.getText().toString().trim());
             Toast.makeText(ctx, s.t("common.save"), Toast.LENGTH_SHORT).show();
             cb.onStateChanged();
         }));
+        relayRow.addView(relayControls);
         netCard.addView(relayRow);
         netCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
@@ -273,16 +280,25 @@ public final class SettingsSubViews {
         LinearLayout bakCard = FlxUiKit.mobCard(ctx, p);
 
         LinearLayout bakRow = new LinearLayout(ctx);
-        bakRow.setOrientation(LinearLayout.HORIZONTAL);
-        bakRow.setGravity(Gravity.CENTER_VERTICAL);
+        bakRow.setOrientation(LinearLayout.VERTICAL);
         bakRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
-        TextView bLbl = FlxUiKit.label(ctx, p, s.t("set.adv_bak_t"), 13, false);
-        bLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        bakRow.addView(bLbl);
+        bakRow.addView(FlxUiKit.label(ctx, p, s.t("set.adv_bak_t"), 13, false));
+        LinearLayout bakBtns = new LinearLayout(ctx);
+        bakBtns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        bbLp.topMargin = FlxUiKit.dp(ctx, 8);
+        bakBtns.setLayoutParams(bbLp);
         TextView exp = smallBtn(ctx, p, s.t("set.adv_export"), v -> v1Cb.onExportBackupSaf());
-        ((LinearLayout.LayoutParams) exp.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 6));
-        bakRow.addView(exp);
-        bakRow.addView(smallBtn(ctx, p, s.t("set.adv_import"), v -> v1Cb.onImportBackupSaf()));
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        eLp.setMarginEnd(FlxUiKit.dp(ctx, 8));
+        exp.setLayoutParams(eLp);
+        bakBtns.addView(exp);
+        TextView imp = smallBtn(ctx, p, s.t("set.adv_import"), v -> v1Cb.onImportBackupSaf());
+        imp.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        bakBtns.addView(imp);
+        bakRow.addView(bakBtns);
         bakCard.addView(bakRow);
         bakCard.addView(FlxUiKit.hairline(ctx, p, 0));
 

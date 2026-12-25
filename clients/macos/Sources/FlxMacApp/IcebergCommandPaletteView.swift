@@ -112,12 +112,6 @@ func IcebergCommandPaletteView(
         cardParts.append(p.div())
         cardParts.append(footerBar)
 
-        let panel = flxVL(0, cardParts)
-            .flxFrame(width: 580)
-            .flxFlexFrame(maxHeight: 480)
-            .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.cardBorder, radius: 16, lineWidth: 1)
-            .flxShadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, y: 12)
-
         let quickKeyButtons: [AnyView] = (1...9).map { num in
             let char = Character(String(num))
             return AnyView(Button("") {
@@ -129,14 +123,25 @@ func IcebergCommandPaletteView(
             AnyView(Button("") { moveSelection(-1) }.keyboardShortcut(.upArrow, modifiers: []).opacity(0).frame(width: 0, height: 0)),
             AnyView(Button("") { moveSelection(1) }.keyboardShortcut(.downArrow, modifiers: []).opacity(0).frame(width: 0, height: 0))
         ]
-        return flxZList(alignment: .top, [
-            AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12).flxFill().onTapGesture { viewModel.closeCommandPalette() }),
-            panel.flxPad(.top, 92).flxPadH(16)
-        ] + quickKeyButtons + arrowKeyButtons)
-        .onKeyPress(.upArrow) { moveSelection(-1); return .handled }
-        .onKeyPress(.downArrow) { moveSelection(1); return .handled }
-        .onKeyPress(.escape) { viewModel.closeCommandPalette(); return .handled }
-        .flxAny()
+        return AnyView(
+            flxGeo { size in
+                let panelW = min(580, max(360, size.width - 32))
+                let topPad = min(92, max(24, size.height * 0.10))
+                let panelMaxH = max(260, size.height - topPad - 20)
+                let panel = flxVL(0, cardParts)
+                    .flxFrame(width: panelW)
+                    .flxFlexFrame(maxHeight: panelMaxH)
+                    .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.cardBorder, radius: 16, lineWidth: 1)
+                    .flxShadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, y: 12)
+                return flxZList(alignment: .top, [
+                    AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12).flxFill().onTapGesture { viewModel.closeCommandPalette() }),
+                    panel.flxPad(.top, topPad).flxPadH(16)
+                ] + quickKeyButtons + arrowKeyButtons)
+            }
+            .onKeyPress(.upArrow) { moveSelection(-1); return .handled }
+            .onKeyPress(.downArrow) { moveSelection(1); return .handled }
+            .onKeyPress(.escape) { viewModel.closeCommandPalette(); return .handled }
+        )
     }
 }
 

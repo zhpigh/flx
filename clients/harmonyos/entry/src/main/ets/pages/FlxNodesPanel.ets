@@ -82,7 +82,9 @@ export struct FlxNodesPanel {
 
       Row({ space: 8 }) {
         Button(`Filter: ${this.filterScope}`)
+          .layoutWeight(1)
           .height(44)
+          .fontSize(12)
           .backgroundColor(this.palette.bgSubtle)
           .fontColor(this.palette.textSecondary)
           .onClick(() => {
@@ -91,14 +93,16 @@ export struct FlxNodesPanel {
           })
 
         Button(`Sort: ${this.sortMode}`)
+          .layoutWeight(1)
           .height(44)
+          .fontSize(12)
           .backgroundColor(this.palette.bgSubtle)
           .fontColor(this.palette.textSecondary)
           .onClick(() => {
             const sorts: FlxNodeSortMode[] = ['default', 'latency', 'name', 'region'];
             this.sortMode = sorts[(sorts.indexOf(this.sortMode) + 1) % sorts.length];
           })
-      }
+      }.width('100%')
 
       // Pinned top Auto Select (Fastest)
       Row() {

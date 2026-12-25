@@ -174,22 +174,26 @@ public final class NodesTabView {
         chev.setLayoutParams(chLp);
         topRow.addView(chev);
 
+        LinearLayout titleWrap = new LinearLayout(ctx);
+        titleWrap.setOrientation(LinearLayout.HORIZONTAL);
+        titleWrap.setGravity(Gravity.CENTER_VERTICAL);
+        titleWrap.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         TextView title = FlxUiKit.heading(ctx, p, dispName, 14);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        topRow.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        titleWrap.addView(title);
 
         TextView cnt = FlxUiKit.tagBadge(ctx, p, grpNodes.size() + s.t("nodes.count_suffix"), false);
         LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         cntLp.setMarginStart(FlxUiKit.dp(ctx, 6));
+        cntLp.setMarginEnd(FlxUiKit.dp(ctx, 4));
         cnt.setLayoutParams(cntLp);
-        topRow.addView(cnt);
-
-        View spacer = new View(ctx);
-        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        topRow.addView(spacer);
+        titleWrap.addView(cnt);
+        topRow.addView(titleWrap);
 
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.SPEED, v -> cb.onPingAll()));
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.REFRESH, v -> cb.onRefreshSub(grpKey)));

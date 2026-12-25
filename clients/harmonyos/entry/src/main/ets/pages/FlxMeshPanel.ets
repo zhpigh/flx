@@ -211,11 +211,14 @@ export struct FlxMeshPanel {
           }, (s: FlxSubscriptionSummary) => s.group)
 
           ForEach(this.shareRequests, (req: FlxSubShareRequest) => {
-            Row({ space: 8 }) {
-              Button(this.copy.shareNodesOnly).height(40).onClick(() => { this.decideShare(req.requestId, 'nodes_only'); })
-              Button(this.copy.shareFull).height(40).onClick(() => { this.decideShare(req.requestId, 'full'); })
-              Button(this.copy.shareReject).height(40).onClick(() => { this.decideShare(req.requestId, 'reject'); })
-            }
+            Flex({ wrap: FlexWrap.Wrap }) {
+              Button(this.copy.shareNodesOnly).height(40).fontSize(12).margin({ right: 8, bottom: 8 })
+                .onClick(() => { this.decideShare(req.requestId, 'nodes_only'); })
+              Button(this.copy.shareFull).height(40).fontSize(12).margin({ right: 8, bottom: 8 })
+                .onClick(() => { this.decideShare(req.requestId, 'full'); })
+              Button(this.copy.shareReject).height(40).fontSize(12).margin({ bottom: 8 })
+                .onClick(() => { this.decideShare(req.requestId, 'reject'); })
+            }.width('100%')
           }, (req: FlxSubShareRequest) => req.requestId)
         }
         .width('100%')

@@ -83,19 +83,21 @@ struct AddRuleSheetView: View {
     }
 
     var body: AnyView {
-        var rows: [AnyView] = [
-            flxV2(4, palette.u(localeStore, isEditing ? "rules.sheet_edit_title" : "rules.sheet_title", _fs(30, 2, 21)).flxTrack(-0.2), palette.u(localeStore, _Uk.rules_sheet_subtitle, _fs(24, 0, 22))),
+        let header = flxV2(4, palette.u(localeStore, isEditing ? "rules.sheet_edit_title" : "rules.sheet_title", _fs(30, 2, 21)).flxTrack(-0.2), palette.u(localeStore, _Uk.rules_sheet_subtitle, _fs(24, 0, 22)))
+        var bodyRows: [AnyView] = [
             flxV3(8, palette.u(localeStore, _Uk.rules_step1_label, _fs(23, 2, 22)), kindSelectorStrip, step1KindPanel),
             flxV2(8, palette.u(localeStore, _Uk.rules_step2_label, _fs(23, 2, 22)), outboundPickerButton)
         ]
         if let err = viewModel.lastRuleMutationError, !err.isEmpty {
-            rows.append(flxH2(6, palette.ic("xmark.circle.fill", _fs(23, 0, 30)), palette.t(err, _fs(23, 0, 30)).flxLineLimit(2).flxWrap()))
+            bodyRows.append(flxH2(6, palette.ic("xmark.circle.fill", _fs(23, 0, 30)), palette.t(err, _fs(23, 0, 30)).flxLineLimit(2).flxWrap()))
         }
-        rows.append(flxH3(8, flxSpacer(), AnyView(palette.ub(localeStore, _Uk.add_cancel, nil, _bf(32, 14, 24, false, false)) {
+        let footer = flxH3(8, flxSpacer(), AnyView(palette.ub(localeStore, _Uk.add_cancel, nil, _bf(32, 14, 24, false, false)) {
                 viewModel.pendingDroppedApp = nil; viewModel.editingRule = nil; viewModel.lastRuleMutationError = nil; dismiss()
-            }.keyboardShortcut(.cancelAction)), AnyView(palette.pbt(localeStore.ui(viewModel.isMutatingRule ? "rules.saving" : "rules.save_btn"), nil, _bf(32, 16, 25, false, !canSubmit)) { await saveRuleAndDismiss() }.keyboardShortcut(.defaultAction))).flxPad(.top, 2))
-        return flxVL(14, rows)
-            .flxPad(20).flxFrame(width: 508).flxFillBg(palette.stage).flxOnAppear(configureInitialState)
+            }.keyboardShortcut(.cancelAction)), AnyView(palette.pbt(localeStore.ui(viewModel.isMutatingRule ? "rules.saving" : "rules.save_btn"), nil, _bf(32, 16, 25, false, !canSubmit)) { await saveRuleAndDismiss() }.keyboardShortcut(.defaultAction))).flxPad(.top, 2)
+        let scrollBody = flxScroll(.vertical, indicators: false, flxVL(14, bodyRows))
+            .flxFlexFrame(maxHeight: 340)
+        return flxVL(12, [header, scrollBody, footer])
+            .flxPad(20).flxFrame(width: 508).flxFlexFrame(maxHeight: 460).flxFillBg(palette.stage).flxOnAppear(configureInitialState)
     }
 
     private var step1KindPanel: AnyView {
@@ -145,8 +147,7 @@ struct AddRuleSheetView: View {
         let isSelected = selectedKind == kind
         let shadowColor: Color = (isSelected && !palette.isDark) ? Color.black.opacity(0.06) : .clear
         return _flxPlainBtn(
-            flxText(localeStore.ui("rules.kind_\(kind.rawValue)"), 11, isSelected ? .semibold : .medium, isSelected ? palette.textPrimary : palette.textSecondary)
-                .flxLineLimit(1)
+            flxFitText(localeStore.ui("rules.kind_\(kind.rawValue)"), size: 11, weight: isSelected ? .semibold : .medium, color: isSelected ? palette.textPrimary : palette.textSecondary, minScale: 0.8)
                 .flxFlexFrame(maxWidth: .infinity).flxFrame(height: 26).flxPadH(6)
                 .craftBg(isSelected ? palette.cardSurface : .clear, radius: 6)
                 .flxShadow(color: shadowColor, radius: 1.5, y: 0.5)

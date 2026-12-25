@@ -56,22 +56,31 @@ struct AddNodeSheetView: View {
             rows.append(Label(err, systemImage: "xmark.circle.fill")
                 .flxSetFont(flxFont(12)).flxFg(palette.statusRed).flxWrap())
         }
-        var tools: [AnyView] = [
-            palette.ub(localeStore, _Uk.add_paste_clipboard, "doc.on.clipboard", _bf(30, 10, 24, false, false)) { pasteFromClipboardOrQrImage() },
-            palette.ub(localeStore, _Uk.add_choose_qr_image, "photo", _bf(30, 10, 24, false, false)) { chooseQrImageFile() }
-        ]
-        if hasCamera {
-            tools.append(palette.ub(localeStore, _Uk.add_scan_camera, "qrcode.viewfinder", _bf(30, 10, 24, false, false)) { isCameraSheetPresented = true })
-        }
-        tools.append(flxSpacer(4))
-        rows.append(flxHL(6, tools))
+        let pasteBtn = palette.ub(localeStore, _Uk.add_paste_clipboard, "doc.on.clipboard", _bf(30, 10, 24, false, false)) { pasteFromClipboardOrQrImage() }
+        let qrFileBtn = palette.ub(localeStore, _Uk.add_choose_qr_image, "photo", _bf(30, 10, 24, false, false)) { chooseQrImageFile() }
+        let camBtn: AnyView? = hasCamera
+            ? palette.ub(localeStore, _Uk.add_scan_camera, "qrcode.viewfinder", _bf(30, 10, 24, false, false)) { isCameraSheetPresented = true }
+            : nil
+        let toolsRow: AnyView = {
+            if let camBtn {
+                return flxFitH(
+                    flxH4(6, pasteBtn.flxNoWrap(), qrFileBtn.flxNoWrap(), camBtn.flxNoWrap(), flxSpacer(4)),
+                    flxV2(6, flxH3(6, pasteBtn, qrFileBtn, flxSpacer(0)), flxH2(6, camBtn, flxSpacer(0)))
+                )
+            }
+            return flxFitH(
+                flxH3(6, pasteBtn.flxNoWrap(), qrFileBtn.flxNoWrap(), flxSpacer(4)),
+                flxV2(6, pasteBtn, qrFileBtn)
+            )
+        }()
+        rows.append(toolsRow)
         let submitDisabled = viewModel.isAddingNodes || _flxTrim(viewModel.addInputText).isEmpty
-        rows.append(flxH3(8, flxSpacer(), AnyView(palette.ub(localeStore, _Uk.add_cancel, nil, _bf(32, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)), AnyView(palette.pbt(localeStore.ui(viewModel.isAddingNodes ? "add.adding" : "add.submit"), nil, _bf(32, 16, 25, false, submitDisabled)) {
+        let footer = flxH3(8, flxSpacer(), AnyView(palette.ub(localeStore, _Uk.add_cancel, nil, _bf(32, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)), AnyView(palette.pbt(localeStore.ui(viewModel.isAddingNodes ? "add.adding" : "add.submit"), nil, _bf(32, 16, 25, false, submitDisabled)) {
                     await viewModel.submitAddInput()
                     if viewModel.lastAddError == nil && !viewModel.isAddSheetPresented { dismiss() }
-                }.keyboardShortcut(.defaultAction))))
-        return flxVL(14, rows)
-            .flxPad(20).flxFrame(width: 472).flxFillBg(palette.stage)
+                }.keyboardShortcut(.defaultAction)))
+        return flxVL(12, [flxScroll(.vertical, indicators: false, flxVL(14, rows)).flxFlexFrame(maxHeight: 360), footer])
+            .flxPad(20).flxFrame(width: 472).flxFlexFrame(maxHeight: 460).flxFillBg(palette.stage)
             .flxSheet($isCameraSheetPresented) {
                 AnyView(QrCameraCaptureView(
                     palette: palette, localeStore: localeStore,

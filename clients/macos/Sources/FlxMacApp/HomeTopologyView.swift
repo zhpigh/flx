@@ -206,8 +206,6 @@ private struct _HomeTopologyInteractiveView: View {
             .position(directCenter)
         }
         .frame(width: stageW, height: stageH)
-        .scaleEffect(transform.scale)
-        .offset(x: transform.panOffset.width, y: transform.panOffset.height + 24)
 
         let legend = flxH4(10,
             flxSpacer(4),
@@ -241,26 +239,37 @@ private struct _HomeTopologyInteractiveView: View {
         .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 8, lineWidth: 0.5)
         .flxPad(16)
 
-        ZStack {
-            // Blank canvas pan surface
-            p.stage
-                .contentShape(Rectangle())
-                .flxCursor(panStart != nil ? .closedHand : .openHand)
-                .gesture(
-                    DragGesture(minimumDistance: 2)
-                        .onChanged { value in
-                            if panStart == nil { panStart = transform.panOffset }
-                            NSCursor.closedHand.set()
-                            transform.setPan(start: panStart ?? .zero, delta: value.translation)
-                        }
-                        .onEnded { _ in
-                            panStart = nil
-                        }
-                )
-            graphLayer
+        flxGeo { size in
+            let availW = max(1, size.width)
+            let availH = max(1, size.height)
+            let fitScale = min(1.0, max(0.55, (availW - 40) / stageW))
+            return AnyView(
+                ZStack {
+                    // Blank canvas pan surface
+                    p.stage
+                        .contentShape(Rectangle())
+                        .flxCursor(panStart != nil ? .closedHand : .openHand)
+                        .gesture(
+                            DragGesture(minimumDistance: 2)
+                                .onChanged { value in
+                                    if panStart == nil { panStart = transform.panOffset }
+                                    NSCursor.closedHand.set()
+                                    transform.setPan(start: panStart ?? .zero, delta: value.translation)
+                                }
+                                .onEnded { _ in
+                                    panStart = nil
+                                }
+                        )
+                    graphLayer
+                        .scaleEffect(fitScale * transform.scale)
+                        .offset(x: transform.panOffset.width, y: transform.panOffset.height + 24)
+                }
+                .frame(width: availW, height: availH)
+                .clipped()
+            )
         }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
         .clipped()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(
             FlxTopoWheelMonitor(
                 onWheelZoom: { dy in transform.zoomByWheelDelta(dy) },

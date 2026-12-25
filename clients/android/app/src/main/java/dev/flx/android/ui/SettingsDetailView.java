@@ -55,11 +55,9 @@ public final class SettingsDetailView {
         LinearLayout card1 = FlxUiKit.mobCard(ctx, p);
 
         LinearLayout appRow = new LinearLayout(ctx);
-        appRow.setOrientation(LinearLayout.HORIZONTAL);
-        appRow.setGravity(Gravity.CENTER_VERTICAL);
-        appRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
+        appRow.setOrientation(LinearLayout.VERTICAL);
+        appRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12));
         TextView appLbl = FlxUiKit.label(ctx, p, s.t("settings.theme"), 14, false);
-        appLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         appRow.addView(appLbl);
 
         LinearLayout seg = FlxUiKit.segmentedControl(
@@ -69,7 +67,11 @@ public final class SettingsDetailView {
             store.getThemeId(),
             cb::onSelectTheme
         );
-        seg.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 174), LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams segLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        segLp.topMargin = FlxUiKit.dp(ctx, 8);
+        seg.setLayoutParams(segLp);
         appRow.addView(seg);
         card1.addView(appRow);
 

@@ -316,14 +316,14 @@ struct FlxMainPage {
         circles: $circles, selectedCircleId: $selectedCircleId, outboundGroups: this.outboundGroups
       }).layoutWeight(1)
     } else if (this.activeTab === 'feedback') {
-      FlxV1ZeroTabFeedbackPanel({ palette: palette, draft: $feedbackDraft })
+      FlxV1ZeroTabFeedbackPanel({ palette: palette, draft: $feedbackDraft }).layoutWeight(1)
     } else {
       FlxV1SettingsPanel({
         palette: palette, scope: scope, locale: this.locale, themePreference: $themePreference, settingsTab: $settingsTab,
         virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
         openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets,
         onBack: () => { this.settingsOpen = false; }
-      })
+      }).layoutWeight(1)
     }
   }
 
@@ -386,5 +386,14 @@ struct FlxMainPage {
         }.width('100%').height('100%').backgroundColor(this.currentPalette().bgCanvas)
       }
     }.width('100%').height('100%')
+    .onAreaChange((_oldVal: Area, newVal: Area) => {
+      const w = Number(newVal.width);
+      if (w > 0) {
+        const next: HarmonyFormFactor = w < 600 ? 'phone' : (w < 840 ? 'tablet' : '2in1');
+        if (next !== this.formFactor) {
+          this.formFactor = next;
+        }
+      }
+    })
   }
 }

@@ -116,7 +116,9 @@ export struct FlxRulesPanel {
 
       Row({ space: 8 }) {
         Button(`Type: ${this.newConditionType}`)
+          .layoutWeight(1)
           .height(44)
+          .fontSize(12)
           .backgroundColor(this.palette.bgSubtle)
           .fontColor(this.palette.textSecondary)
           .onClick(() => {
@@ -128,6 +130,7 @@ export struct FlxRulesPanel {
 
         Button('Add Rule')
           .height(44)
+          .fontSize(12)
           .backgroundColor(this.palette.bgRaised)
           .fontColor(this.palette.textPrimary)
           .onClick(() => {
@@ -147,7 +150,7 @@ export struct FlxRulesPanel {
               }
             ];
           })
-      }
+      }.width('100%')
 
       List({ space: 8 }) {
         ForEach(this.rules, (rule: FlxUserRule) => {

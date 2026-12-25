@@ -85,7 +85,7 @@ struct MenuBarPopoverView: View {
                     .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 7, lineWidth: 0.5)
                     .flxPad(.bottom, 48)
             } ?? AnyView(EmptyView()))
-            .flxFrame(width: 304).flxFillBg(p.popoverSurface)
+            .flxFrame(width: 332).flxFillBg(p.popoverSurface)
             .environment(\.layoutDirection, layoutDir)
             .preferredColorScheme(themeController.preference.preferredColorScheme)
             .tint(p.accent)
@@ -187,15 +187,15 @@ struct MenuBarPopoverView: View {
 
             rows.append(p.div())
             rows.append(
-                flxH3(8,
-                    p.t(V1Copy.t(localeStore, "接管方式"), _fs(22, 1, 22)),
-                    flxSpacer(4),
+                flxV2(6,
+                    p.t(V1Copy.t(localeStore, "接管方式"), _fs(22, 1, 22)).flxLineLimit(1, trunc: .tail),
                     flxSegmented(
                         labels: [V1Copy.t(localeStore, "系统代理"), V1Copy.t(localeStore, "虚拟网卡")],
                         selected: takeoverIdx,
                         helps: [V1Copy.t(localeStore, "接管经过系统代理的应用流量"), V1Copy.t(localeStore, "接管全部包括不遵循系统代理的应用流量")],
                         palette: p,
-                        compact: true
+                        compact: true,
+                        equalWidth: true
                     ) { idx in
                         flxTask { await viewModel.setTrafficTakeoverMode(takeoverAll[idx]) }
                     }.flxOpacity(isConnected ? 1.0 : 0.5)

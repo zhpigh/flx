@@ -13,26 +13,42 @@
         </Grid.ColumnDefinitions>
 
         <!-- Full-bleed V1 3-nav Desktop Sidebar (Home / Proxy / Mesh + Footer Feedback / Settings) -->
-        <Grid Grid.Column="0" Background="{ThemeResource FlxBgSidebar}" Padding="8,12,8,10">
+        <Grid x:Name="SidebarPanel" Grid.Column="0" Background="{ThemeResource FlxBgSidebar}" Padding="8,12,8,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" Margin="8,4,8,12">
-                <TextBlock Text="flx" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-            </StackPanel>
+            <Grid Grid.Row="0" Margin="8,4,4,12" ColumnSpacing="6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="flx" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" VerticalAlignment="Center" />
+                <Button x:Name="SidebarCollapseBtn" Grid.Column="1" Width="26" Height="26" Padding="0" Content="‹"
+                        ToolTipService.ToolTip="Collapse Sidebar" AutomationProperties.Name="Collapse Sidebar" />
+            </Grid>
 
             <StackPanel Grid.Row="1" Spacing="2">
-                <Button x:Name="NavHomeBtn" Content="Home" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-                <Button x:Name="NavProxyBtn" Content="Proxy" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-                <Button x:Name="NavMeshBtn" Content="Mesh" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                <Button x:Name="NavHomeBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <TextBlock Text="Home" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </Button>
+                <Button x:Name="NavProxyBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <TextBlock Text="Proxy" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </Button>
+                <Button x:Name="NavMeshBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <TextBlock Text="Mesh" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </Button>
             </StackPanel>
 
             <StackPanel Grid.Row="2" Spacing="2">
-                <Button x:Name="NavFeedbackBtn" Content="Feedback" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
-                <Button x:Name="NavSettingsBtn" Content="Settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                <Button x:Name="NavFeedbackBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <TextBlock Text="Feedback" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </Button>
+                <Button x:Name="NavSettingsBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <TextBlock Text="Settings" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                </Button>
                 <!-- Approved frameless-above sidebar bottom quick theme switcher (zero horizontal divider line above it) -->
                 <Border x:Name="SidebarThemeSwitcher" Margin="0,6,0,0" Padding="2" CornerRadius="7"
                         Background="{ThemeResource FlxBgTrack}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5">
@@ -71,9 +87,14 @@
         <!-- Primary Stage: Home 4-Column 3-Line Summary + Desktop Takeover Switch + Pushed 6-Tab Settings -->
         <ScrollViewer Grid.Column="2" Padding="22,18,22,18">
             <StackPanel MaxWidth="720" Spacing="13">
-                <Grid>
-                    <TextBlock Text="flx" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="flx" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}"
+                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
                         <Button x:Name="TakeoverSysProxyBtn" Content="System Proxy" />
                         <Button x:Name="TakeoverTunBtn" Content="Virtual NIC (Wintun)" />
                         <Button x:Name="MasterToggleBtn" Content="Connect"
@@ -92,24 +113,24 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Padding="12" Spacing="3">
-                            <TextBlock Text="Proxy Mode" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
-                            <TextBlock x:Name="CellModeVal" Text="Rule" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-                            <TextBlock x:Name="CellModeSub" Text="Routing rules active" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                            <TextBlock Text="Proxy Mode" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellModeVal" Text="Rule" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellModeSub" Text="Routing rules active" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
-                            <TextBlock Text="Exit Scope" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
-                            <TextBlock x:Name="CellScopeVal" Text="All Nodes" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-                            <TextBlock x:Name="CellScopeSub" Text="Auto select pool" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                            <TextBlock Text="Exit Scope" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellScopeVal" Text="All Nodes" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellScopeSub" Text="Auto select pool" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
-                            <TextBlock Text="Node Strategy" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
-                            <TextBlock x:Name="CellStratVal" Text="Fastest" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-                            <TextBlock x:Name="CellStratSub" Text="Lowest RTT" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                            <TextBlock Text="Node Strategy" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellStratVal" Text="Fastest" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellStratSub" Text="Lowest RTT" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <StackPanel Grid.Column="3" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
-                            <TextBlock Text="Active Exit" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
-                            <TextBlock x:Name="CellExitVal" Text="Off" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-                            <TextBlock x:Name="CellExitSub" Text="Enable proxy to route" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                            <TextBlock Text="Active Exit" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellExitVal" Text="Off" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CellExitSub" Text="Enable proxy to route" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Grid>
                 </Border>

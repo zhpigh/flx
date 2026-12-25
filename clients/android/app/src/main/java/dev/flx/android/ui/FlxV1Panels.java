@@ -5,6 +5,7 @@ package dev.flx.android.ui;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Build;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -104,9 +105,16 @@ public final class FlxV1Panels {
             tv.setText(labels[i]);
             tv.setTextColor(color);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(FlxUiKit.dp(ctx, 2), 0, FlxUiKit.dp(ctx, 2), 0);
+            if (Build.VERSION.SDK_INT >= 26) {
+                tv.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
             if (active) tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             );
             tl.topMargin = FlxUiKit.dp(ctx, 2);
             tv.setLayoutParams(tl);

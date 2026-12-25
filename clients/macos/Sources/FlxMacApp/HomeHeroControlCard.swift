@@ -167,11 +167,13 @@ func HomeHeroControlCard(
              + Text(" ").font(.system(size: 11))
              + Text(Image(systemName: "chevron.down")).font(.system(size: 8.5, weight: .semibold)).foregroundColor(p.textTertiary))
                 .lineLimit(1)
-                .frame(height: 22, alignment: .leading)
+                .truncationMode(.tail)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
         )
         return flxV3(3,
             p.t(label, _fs(21, 0, 23, 1)),
-            flxMenu(items, label: menuLabel, fixed: true),
+            flxMenu(items, label: menuLabel, fixed: false),
             p.n(sub, _fs(21, 0, 23, 1))
         )
         .flxFillWLead().flxPad(14, 11).flxOpacity(dimmed ? 0.78 : 1.0)
@@ -188,18 +190,19 @@ func HomeHeroControlCard(
         if isConnected { viewModel.openProxySubTab(.subs) }
     }
 
+    let c1 = menuCell(label: L("代理模式"), value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected)
+    let c2 = menuCell(label: L("出口范围"), value: scopeTitle, sub: scopeSub, items: scopeItems, dimmed: !isConnected)
+    let c3 = isSingleNode
+        ? flxV3(3, p.t(L("节点策略"), _fs(21, 0, 23, 1)), p.t(stratTitle, _fs(25, 2, 21, 1)).flxFrame(height: 22, alignment: .leading), p.t(stratSub, _fs(21, 0, 23, 1))).flxFillWLead().flxPad(14, 11).flxOpacity(isConnected ? 1.0 : 0.78)
+        : menuCell(label: L("节点策略"), value: stratTitle, sub: stratSub, items: stratItems, dimmed: !isConnected)
     let vSep = flxVDivider(p.hairline)
-    let strip = flxHL(0, [
-        menuCell(label: L("代理模式"), value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected),
-        vSep,
-        menuCell(label: L("出口范围"), value: scopeTitle, sub: scopeSub, items: scopeItems, dimmed: !isConnected),
-        vSep,
-        isSingleNode
-            ? flxV3(3, p.t(L("节点策略"), _fs(21, 0, 23, 1)), p.t(stratTitle, _fs(25, 2, 21, 1)).flxFrame(height: 22, alignment: .leading), p.t(stratSub, _fs(21, 0, 23, 1))).flxFillWLead().flxPad(14, 11).flxOpacity(isConnected ? 1.0 : 0.78)
-            : menuCell(label: L("节点策略"), value: stratTitle, sub: stratSub, items: stratItems, dimmed: !isConnected),
-        vSep,
-        exitCell
-    ]).flxFrame(height: 74)
+    let fourColStrip = flxHL(0, [c1, vSep, c2, vSep, c3, vSep, exitCell]).flxFrame(height: 74)
+    let twoByTwoStrip = flxV3(0,
+        flxHL(0, [c1, vSep, c2]).flxFrame(height: 72),
+        p.div(),
+        flxHL(0, [c3, vSep, exitCell]).flxFrame(height: 72)
+    )
+    let strip = flxFitH(fourColStrip.flxFlexFrame(minWidth: 500), twoByTwoStrip)
 
     cardRows.append(p.div())
     cardRows.append(strip)

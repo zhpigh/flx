@@ -201,7 +201,7 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         import gi  # type: ignore
 
         gi.require_version("Gtk", "4.0")
-        from gi.repository import Gdk, Gtk  # type: ignore
+        from gi.repository import Gdk, Gtk, Pango  # type: ignore
     except Exception as exc:
         print(f"GTK4 runtime unavailable ({exc}); use --headless for CLI mode.", file=sys.stderr)
         return 1
@@ -219,34 +219,39 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         win = Gtk.ApplicationWindow(application=application, title="flx")
         win.set_icon_name(BRAND_ICON_NAME)
         win.set_default_size(860, 600)
+        win.set_size_request(780, 520)
 
         shell = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sidebar.add_css_class("flx-sidebar")
         sidebar.set_size_request(156, -1)
-        sidebar.set_margin_top(10)
-        sidebar.set_margin_bottom(10)
-        sidebar.set_margin_start(8)
-        sidebar.set_margin_end(8)
+        for edge, px in (("top", 10), ("bottom", 10), ("start", 8), ("end", 8)):
+            getattr(sidebar, f"set_margin_{edge}")(px)
 
         stack = Gtk.Stack()
+        stack.set_hexpand(True)
+        stack.set_vexpand(True)
+        collapsed, nav_labels = [False], []
+
+        def _make_nav_button(target: str, text: str) -> Any:
+            lbl = Gtk.Label(label=text, xalign=0.0, hexpand=True)
+            lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            nav_labels.append((lbl, text))
+            btn = Gtk.Button(child=lbl)
+            btn.add_css_class("flx-nav-item")
+            btn.connect("clicked", lambda _b, n=target: stack.set_visible_child_name(n))
+            return btn
+
+        collapse_btn = Gtk.Button(label="‹")
+        collapse_btn.add_css_class("flx-nav-item")
+        collapse_btn.set_tooltip_text("Collapse Sidebar")
+        sidebar.append(collapse_btn)
         for nav_id, label in (("home", "Home"), ("proxy", "Proxy"), ("mesh", "Mesh")):
-            btn = Gtk.Button(label=label)
-            btn.add_css_class("flx-nav-item")
-            btn.connect("clicked", lambda _b, n=nav_id: stack.set_visible_child_name(n))
-            sidebar.append(btn)
-
-        spacer = Gtk.Box()
-        spacer.set_vexpand(True)
-        sidebar.append(spacer)
-
+            sidebar.append(_make_nav_button(nav_id, label))
+        sidebar.append(Gtk.Box(vexpand=True))
         for foot_id, label in (("feedback", "Feedback"), ("settings", "Settings")):
-            btn = Gtk.Button(label=label)
-            btn.add_css_class("flx-nav-item")
-            btn.connect("clicked", lambda _b, n=foot_id: stack.set_visible_child_name(n))
-            sidebar.append(btn)
+            sidebar.append(_make_nav_button(foot_id, label))
 
-        # Frameless-above sidebar bottom quick theme switcher (zero horizontal divider line above it)
         icon_map = {"system": "video-display-symbolic", "light": "weather-clear-symbolic", "dark": "weather-clear-night-symbolic"}
         active_theme = [theme_id]
         theme_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
@@ -254,6 +259,18 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         cycle_btn = Gtk.Button.new_from_icon_name(icon_map.get(theme_id, "video-display-symbolic"))
         cycle_btn.set_tooltip_text(theme_tooltip(theme_id, locale))
         cycle_btn.set_visible(False)
+
+        def _toggle_sidebar(_btn: Any) -> None:
+            collapsed[0] = not collapsed[0]
+            sidebar.set_size_request(72 if collapsed[0] else 156, -1)
+            collapse_btn.set_label("›" if collapsed[0] else "‹")
+            theme_row.set_visible(not collapsed[0])
+            cycle_btn.set_visible(collapsed[0])
+            for lbl, full_txt in nav_labels:
+                lbl.set_label(full_txt[:1] if collapsed[0] else full_txt)
+
+        collapse_btn.connect("clicked", _toggle_sidebar)
+
         def _apply_theme(tid: str) -> None:
             active_theme[0] = tid
             provider.load_from_data(build_gtk_css(tid).encode("utf-8"))
@@ -269,30 +286,36 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         sidebar.append(theme_row)
         sidebar.append(cycle_btn)
 
-        home_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        home_box.set_margin_top(18)
-        home_box.set_margin_bottom(18)
-        home_box.set_margin_start(22)
-        home_box.set_margin_end(22)
-        mode_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        home_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, hexpand=True, margin_top=18, margin_bottom=18, margin_start=22, margin_end=22)
+
+        def _flow_box() -> Any:
+            return Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=6, row_spacing=6)
+
+        mode_row = _flow_box()
         mode_row.add_css_class("flx-track")
         for m in UI_ROUTING_MODES:
             b = Gtk.Button(label="Rule" if m == "rule" else "Global")
             b.connect("clicked", lambda _b, mv=m: rpc.set_routing_mode(mv, locale=locale))
             mode_row.append(b)
         home_box.append(mode_row)
-        takeover_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        takeover_row = _flow_box()
         takeover_row.append(Gtk.Button(label="System Proxy"))
         takeover_row.append(Gtk.Button(label="Virtual NIC (/dev/net/tun)"))
         home_box.append(takeover_row)
         stack.add_named(home_box, "home")
-        stack.add_named(Gtk.Label(label="Proxy · Nodes, Subs & Rules (Rule DB / Remote Rule-Sets)"), "proxy")
-        stack.add_named(Gtk.Label(label="Mesh · Private Circles, Stealth Mode, Exit Node & Local Subnets"), "mesh")
-        stack.add_named(Gtk.Label(label="Feedback · Zero-Tab Modal (Diagnostics Preview & Redaction)"), "feedback")
-        stack.add_named(Gtk.Label(label="Settings · General / Open Access / Permissions / Logs / Advanced / About"), "settings")
 
+        for pid, txt in (
+            ("proxy", "Proxy · Nodes, Subs & Rules (Rule DB / Remote Rule-Sets)"),
+            ("mesh", "Mesh · Private Circles, Stealth Mode, Exit Node & Local Subnets"),
+            ("feedback", "Feedback · Zero-Tab Modal (Diagnostics Preview & Redaction)"),
+            ("settings", "Settings · General / Open Access / Permissions / Logs / Advanced / About"),
+        ):
+            stack.add_named(Gtk.Label(label=txt, wrap=True, xalign=0.0, margin_top=18, margin_start=22, margin_end=22), pid)
+
+        scrolled = Gtk.ScrolledWindow(hexpand=True, vexpand=True, child=stack)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         shell.append(sidebar)
-        shell.append(stack)
+        shell.append(scrolled)
         win.set_child(shell)
         win.present()
 
