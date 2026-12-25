@@ -5,27 +5,32 @@ package dev.flx.android.ui;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.text.TextUtils;
+import android.os.Build;
+import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * Unified filter bar, grouped action pill, and themed bottom sheet container
- * split from `FlxUiKit` to keep every file strictly under the 400-line ceiling.
+ * Unified filter bar, grouped action pill, monochrome spinner, and zero-cutoff
+ * WindowInsets-aware bottom sheet container (maxHeight <= 82%, scrollable body, sticky footer).
  */
 final class FlxUiBars {
     private FlxUiBars() { }
@@ -48,6 +53,43 @@ final class FlxUiBars {
             pill.addView(cell);
         }
         return pill;
+    }
+
+    static View monochromeSpinner(Context ctx, FlxPalette p, int sizeDp) {
+        ProgressBar pb = new ProgressBar(ctx, null, android.R.attr.progressBarStyleSmall);
+        pb.setIndeterminate(true);
+        pb.setIndeterminateTintList(ColorStateList.valueOf(p.textSecondary));
+        int sz = FlxUiKit.dp(ctx, sizeDp);
+        pb.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
+        return pb;
+    }
+
+    static View iconTextButton(
+        Context ctx, FlxPalette p, FlxIcons.Kind icon, String label, boolean primary, View.OnClickListener onClick
+    ) {
+        LinearLayout btn = new LinearLayout(ctx);
+        btn.setOrientation(LinearLayout.HORIZONTAL);
+        btn.setGravity(Gravity.CENTER);
+        btn.setMinimumHeight(FlxUiKit.dp(ctx, 36));
+        btn.setBackground(FlxUiKit.roundedRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 9));
+        btn.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 6));
+        btn.setOnClickListener(onClick);
+        int fg = primary ? p.accentContrast : p.textPrimary;
+        if (icon != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setImageDrawable(FlxIcons.create(icon, fg, FlxUiKit.dp(ctx, 14)));
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14));
+            ilp.setMarginEnd(FlxUiKit.dp(ctx, 6));
+            iv.setLayoutParams(ilp);
+            btn.addView(iv);
+        }
+        TextView tv = new TextView(ctx);
+        tv.setText(label);
+        tv.setTextColor(fg);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setSingleLine(true);
+        btn.addView(tv);
+        return btn;
     }
 
     static View unifiedFilterBar(
@@ -139,15 +181,34 @@ final class FlxUiBars {
     }
 
     static Dialog showBottomSheet(Activity activity, FlxPalette p, String title, View contentView, boolean cardSurface) {
+        return showBottomSheet(activity, p, title, null, contentView, null, cardSurface);
+    }
+
+    static Dialog showBottomSheet(
+        Activity activity,
+        FlxPalette p,
+        String title,
+        View headerRightView,
+        View contentView,
+        View footerView,
+        boolean cardSurface
+    ) {
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(true);
         dialog.setCanceledOnTouchOutside(true);
 
-        LinearLayout sheet = new LinearLayout(activity);
+        int screenH = computeVisibleHeightPx(activity);
+        int maxSheetH = (int) (screenH * 0.82f);
+        int navBarFallback = getNavBarHeightPx(activity);
+        int surfaceColor = cardSurface ? p.bgCard : p.bgCanvas;
+        int sidePad = FlxUiKit.dp(activity, 16);
+        int baseBottomPad = FlxUiKit.dp(activity, 24);
+
+        MaxHeightLinearLayout sheet = new MaxHeightLinearLayout(activity, maxSheetH);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(FlxUiKit.topRoundedRect(activity, cardSurface ? p.bgCard : p.bgCanvas, p.borderStrong, 20));
-        sheet.setPadding(FlxUiKit.dp(activity, 16), FlxUiKit.dp(activity, 10), FlxUiKit.dp(activity, 16), FlxUiKit.dp(activity, 24));
+        sheet.setBackground(FlxUiKit.topRoundedRect(activity, surfaceColor, p.borderStrong, 20));
+        sheet.setPadding(sidePad, FlxUiKit.dp(activity, 10), sidePad, baseBottomPad + navBarFallback);
 
         View grab = new View(activity);
         grab.setBackground(FlxUiKit.roundedRect(activity, p.borderStrong, 0, 2));
@@ -166,9 +227,19 @@ final class FlxUiBars {
             );
             tLp.bottomMargin = FlxUiKit.dp(activity, 12);
             titleRow.setLayoutParams(tLp);
+
             TextView tv = FlxUiKit.heading(activity, p, title, 15);
             tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             titleRow.addView(tv);
+
+            if (headerRightView != null) {
+                LinearLayout.LayoutParams hrLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                hrLp.setMarginEnd(FlxUiKit.dp(activity, 6));
+                headerRightView.setLayoutParams(hrLp);
+                titleRow.addView(headerRightView);
+            }
 
             FrameLayout closeBtn = new FrameLayout(activity);
             closeBtn.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(activity, 36), FlxUiKit.dp(activity, 36)));
@@ -181,31 +252,106 @@ final class FlxUiBars {
             sheet.addView(titleRow);
         }
 
-        final int maxBodyPx = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.72f);
-        ScrollView sv = new ScrollView(activity) {
-            @Override
-            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                int capped = MeasureSpec.makeMeasureSpec(maxBodyPx, MeasureSpec.AT_MOST);
-                super.onMeasure(widthMeasureSpec, capped);
-            }
-        };
-        sv.addView(contentView);
+        int reservedHeaderFooter = FlxUiKit.dp(activity, footerView != null ? 156 : 96);
+        int maxBodyH = Math.max(FlxUiKit.dp(activity, 140), maxSheetH - reservedHeaderFooter - navBarFallback);
+        MaxHeightScrollView sv = new MaxHeightScrollView(activity, maxBodyH);
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        sv.addView(contentView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+        ));
         sheet.addView(sv, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ));
+
+        if (footerView != null) {
+            View sep = FlxUiKit.hairline(activity, p, 0);
+            LinearLayout.LayoutParams sLp = (LinearLayout.LayoutParams) sep.getLayoutParams();
+            sLp.topMargin = FlxUiKit.dp(activity, 10);
+            sLp.bottomMargin = FlxUiKit.dp(activity, 10);
+            sheet.addView(sep);
+            sheet.addView(footerView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ));
+        }
+
+        sheet.setOnApplyWindowInsetsListener((v, insets) -> {
+            int insetBottom;
+            if (Build.VERSION.SDK_INT >= 30) {
+                insetBottom = insets.getInsets(WindowInsets.Type.navigationBars() | WindowInsets.Type.ime()).bottom;
+            } else {
+                @SuppressWarnings("deprecation")
+                int sysBot = insets.getSystemWindowInsetBottom();
+                insetBottom = Math.max(sysBot, navBarFallback);
+            }
+            v.setPadding(sidePad, FlxUiKit.dp(activity, 10), sidePad, baseBottomPad + insetBottom);
+            sv.setMaxHeight(Math.max(FlxUiKit.dp(activity, 120), maxSheetH - reservedHeaderFooter - insetBottom));
+            return insets;
+        });
+
         dialog.setContentView(sheet);
         Window w = dialog.getWindow();
         if (w != null) {
+            w.getDecorView().setPadding(0, 0, 0, 0);
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            w.setNavigationBarColor(surfaceColor);
+            if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.gravity = Gravity.BOTTOM;
             lp.dimAmount = p.isLightSurface ? 0.36f : 0.56f;
             w.setAttributes(lp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            if (Build.VERSION.SDK_INT >= 30) {
+                View decor = w.getDecorView();
+                if (decor != null) {
+                    decor.post(() -> {
+                        try {
+                            WindowInsetsController ctrl = decor.getWindowInsetsController();
+                            if (ctrl != null) {
+                                int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                                ctrl.setSystemBarsAppearance(p.isLightSurface ? mask : 0, mask);
+                            }
+                        } catch (Throwable ignored) { }
+                    });
+                }
+            }
         }
         dialog.show();
+        sheet.requestApplyInsets();
         return dialog;
+    }
+
+    static int computeVisibleHeightPx(Activity act) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                return act.getWindowManager().getCurrentWindowMetrics().getBounds().height();
+            }
+        } catch (Throwable ignored) { }
+        DisplayMetrics dm = act.getResources().getDisplayMetrics();
+        return dm != null ? dm.heightPixels : 2000;
+    }
+
+    static int getNavBarHeightPx(Context ctx) {
+        int id = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        if (id > 0) return ctx.getResources().getDimensionPixelSize(id);
+        return FlxUiKit.dp(ctx, 24);
+    }
+
+    private static final class MaxHeightLinearLayout extends LinearLayout {
+        private final int maxH;
+        MaxHeightLinearLayout(Context ctx, int maxH) { super(ctx); this.maxH = maxH; }
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST));
+        }
+    }
+
+    private static final class MaxHeightScrollView extends ScrollView {
+        private int maxH;
+        MaxHeightScrollView(Context ctx, int maxH) { super(ctx); this.maxH = maxH; }
+        void setMaxHeight(int h) { if (this.maxH != h) { this.maxH = h; requestLayout(); } }
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST));
+        }
     }
 }

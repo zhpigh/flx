@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -16,7 +17,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Settings -> About subpage (`flx-design.html` 5-row About card + frameless brand logo).
+ * Settings -> About subpage (`flx-design.html` 5-row About card + frameless brand logo)
+ * with crisp single-row alignment on 320-360dp phones.
  */
 final class SettingsAboutView {
     private SettingsAboutView() { }
@@ -60,18 +62,8 @@ final class SettingsAboutView {
 
         LinearLayout card = FlxUiKit.mobCard(act, p);
 
-        LinearLayout vRow = new LinearLayout(act);
-        vRow.setOrientation(LinearLayout.HORIZONTAL);
-        vRow.setGravity(Gravity.CENTER_VERTICAL);
-        vRow.setMinimumHeight(FlxUiKit.dp(act, 52));
-        vRow.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
-        LinearLayout vLeft = new LinearLayout(act);
-        vLeft.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams vlLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        vlLp.setMarginEnd(FlxUiKit.dp(act, 8));
-        vLeft.setLayoutParams(vlLp);
-        vLeft.addView(FlxUiKit.label(act, p, s.t("set.about_ver"), 13, true));
-        TextView ver = FlxUiKit.muted(act, p, "v1.0.1 (Android arm64)", 11);
+        LinearLayout vRow = rowBase(act, p, s.t("set.about_ver"));
+        TextView ver = FlxUiKit.muted(act, p, "v1.0.1", 12);
         ver.setTypeface(Typeface.MONOSPACE);
         vLeft.addView(ver);
         vRow.addView(vLeft);
@@ -81,17 +73,11 @@ final class SettingsAboutView {
         card.addView(vRow);
         card.addView(FlxUiKit.hairline(act, p, 0));
 
-        LinearLayout pRow = new LinearLayout(act);
-        pRow.setOrientation(LinearLayout.VERTICAL);
-        pRow.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
-        pRow.addView(FlxUiKit.label(act, p, s.t("set.about_privacy"), 13, true));
-        TextView pVal = FlxUiKit.label(act, p, s.t("set.about_privacy_val"), 12, false);
-        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        pvLp.topMargin = FlxUiKit.dp(act, 2);
-        pVal.setLayoutParams(pvLp);
-        pRow.addView(pVal);
+        LinearLayout pRow = rowBase(act, p, s.t("set.about_privacy"));
+        TextView pv = FlxUiKit.label(act, p, s.t("set.about_privacy_val"), 12, false);
+        pv.setSingleLine(true);
+        pv.setEllipsize(TextUtils.TruncateAt.END);
+        pRow.addView(pv);
         card.addView(pRow);
         card.addView(FlxUiKit.hairline(act, p, 0));
 
@@ -126,6 +112,7 @@ final class SettingsAboutView {
         row.setMinimumHeight(FlxUiKit.dp(act, 46));
         row.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
         TextView kt = FlxUiKit.label(act, p, label, 13, true);
+        kt.setSingleLine(true);
         kt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(kt);
         return row;

@@ -2,11 +2,14 @@
 
 package dev.flx.android.ui;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
@@ -16,19 +19,27 @@ import android.widget.Toast;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
+import dev.flx.android.qr.FlxQrDecoder;
 import dev.flx.android.vpn.FlxVpnService;
+import java.io.InputStream;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Consumer;
 
 /**
- * Activity side-effect helpers (VPN toggle, SAF picker, QR scan, subscription import, RTT ping,
- * permission grant intents, and log export) split out of `FlxMainActivity`.
+ * Activity side-effect helpers: VPN toggle, native QR scanner (`FlxQrScannerActivity`),
+ * gallery QR decoding (`FlxQrDecoder`), SAF pickers, real runtime permission requests,
+ * subscription import, RTT ping, and sanitized log export.
  */
 final class FlxActivityActions {
     static final int REQ_VPN_PREPARE = 1001;
     static final int REQ_SCAN_QR = 1003;
     static final int REQ_SAF_EXPORT = 1004;
     static final int REQ_SAF_IMPORT = 1005;
+    static final int REQ_PICK_QR_PROXY = 1006;
+    static final int REQ_PICK_QR_PAIR = 1007;
+    static final int REQ_PICK_FB_IMG = 1008;
+    static final int REQ_PERM_RUNTIME = 1009;
 
     private FlxActivityActions() { }
 
@@ -58,6 +69,26 @@ final class FlxActivityActions {
             else refresh.run();
             return;
         }
+        if ("camera".equals(permKey)) {
+            act.requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERM_RUNTIME);
+            return;
+        }
+        if ("notify".equals(permKey) && Build.VERSION.SDK_INT >= 33) {
+            act.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_PERM_RUNTIME);
+            return;
+        }
+        if ("bg".equals(permKey)) {
+            try {
+                act.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                return;
+            } catch (Exception ignored) { }
+        }
+        if ("local_net".equals(permKey)) {
+            try {
+                act.startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+                return;
+            } catch (Exception ignored) { }
+        }
         try {
             act.startActivity(new Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -82,12 +113,36 @@ final class FlxActivityActions {
         } catch (Exception e) { Toast.makeText(act, s.t("common.unavailable"), Toast.LENGTH_SHORT).show(); }
     }
 
-    static void launchQrScanner(Activity act, FlxStrings s) {
-        try {
-            Intent scan = new Intent("com.google.zxing.client.android.SCAN");
-            scan.putExtra("SCAN_MODE", "QR_CODE_MODE");
-            act.startActivityForResult(scan, REQ_SCAN_QR);
-        } catch (Exception e) { Toast.makeText(act, s.t("nodes.qr_hint"), Toast.LENGTH_LONG).show(); }
+    /** Launches built-in pure Apache-2.0 `FlxQrScannerActivity` (never delegates externally). */
+    static void launchQrScanner(Activity act, String mode) {
+        Intent scan = new Intent(act, FlxQrScannerActivity.class);
+        scan.putExtra(FlxQrScannerActivity.EXTRA_MODE, mode == null ? "any" : mode);
+        act.startActivityForResult(scan, REQ_SCAN_QR);
+    }
+
+    static void decodeQrFromImageUri(
+        Activity act, Uri uri, FlxStrings s, ExecutorService io, Handler main, Consumer<String> onDecoded
+    ) {
+        io.submit(() -> {
+            String decoded = null;
+            try (InputStream is = act.getContentResolver().openInputStream(uri)) {
+                Bitmap bmp = BitmapFactory.decodeStream(is);
+                if (bmp != null) {
+                    decoded = FlxQrDecoder.decodeBitmap(bmp);
+                    bmp.recycle();
+                }
+            } catch (Throwable ignored) { }
+            final String hit = decoded;
+            main.post(() -> {
+                if (hit != null && !hit.trim().isEmpty()) {
+                    onDecoded.accept(hit.trim());
+                } else {
+                    Toast.makeText(act,
+                        s.isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found",
+                        Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
     }
 
     static void importNodesOrSubscription(

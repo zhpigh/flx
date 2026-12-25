@@ -24,7 +24,7 @@ OWNED_ROOTS = ("packaging", "clients/ios", "clients/android", "clients/harmonyos
 ANDROID_ALLOWED_PERMISSIONS = {
     "android.permission.INTERNET", "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_SPECIAL_USE", "android.permission.RECEIVE_BOOT_COMPLETED",
-    "android.permission.POST_NOTIFICATIONS",
+    "android.permission.POST_NOTIFICATIONS", "android.permission.CAMERA",
 }
 ALLOWED_SYSTEMD_CAPS = {"CAP_NET_ADMIN", "CAP_NET_BIND_SERVICE"}
 REQUIRED_THEME_IDS = ("system", "light", "dark")

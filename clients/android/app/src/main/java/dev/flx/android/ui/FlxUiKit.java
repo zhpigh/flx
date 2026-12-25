@@ -33,7 +33,8 @@ public final class FlxUiKit {
         ));
     }
 
-    public static int hairlinePx(Context ctx) { return Math.max(1, dp(ctx, 1)); }
+    /** True 1 physical hardware pixel for razor-delicate Retina/HiDPI hairlines (NEVER dp(1)). */
+    public static int hairlinePx(Context ctx) { return 1; }
 
     public static GradientDrawable roundedRect(Context ctx, int fillColor, int strokeColor, int radiusDp) {
         GradientDrawable d = new GradientDrawable();
@@ -311,7 +312,7 @@ public final class FlxUiKit {
             tab.setSingleLine(true);
             tab.setEllipsize(TextUtils.TruncateAt.END);
             tab.setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0);
-            tab.setMinHeight(dp(ctx, 34));
+            tab.setMinHeight(dp(ctx, 30));
             tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             if (Build.VERSION.SDK_INT >= 26) {
                 tab.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);

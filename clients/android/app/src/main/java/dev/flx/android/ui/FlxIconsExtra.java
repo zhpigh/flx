@@ -39,6 +39,9 @@ final class FlxIconsExtra {
             case USER: drawUser(c, stroke, ox, oy, s); break;
             case AI_SPARK: drawSpark(c, stroke, ox, oy, s); break;
             case WARN: drawWarn(c, stroke, fill, ox, oy, s); break;
+            case CLIPBOARD: drawClipboard(c, stroke, ox, oy, s); break;
+            case IMAGE: drawImage(c, stroke, fill, ox, oy, s); break;
+            case HISTORY: drawHistory(c, stroke, ox, oy, s); break;
             default: break;
         }
     }
@@ -229,5 +232,30 @@ final class FlxIconsExtra {
         c.drawPath(p, stroke);
         c.drawLine(ox + s * 0.50f, oy + s * 0.42f, ox + s * 0.50f, oy + s * 0.58f, stroke);
         c.drawCircle(ox + s * 0.50f, oy + s * 0.69f, Math.max(1.5f, s * 0.035f), fill);
+    }
+
+    private static void drawClipboard(Canvas c, Paint stroke, float ox, float oy, float s) {
+        c.drawRoundRect(new RectF(ox + s * 0.22f, oy + s * 0.22f, ox + s * 0.78f, oy + s * 0.86f), s * 0.08f, s * 0.08f, stroke);
+        c.drawRoundRect(new RectF(ox + s * 0.36f, oy + s * 0.14f, ox + s * 0.64f, oy + s * 0.28f), s * 0.05f, s * 0.05f, stroke);
+    }
+
+    private static void drawImage(Canvas c, Paint stroke, Paint fill, float ox, float oy, float s) {
+        c.drawRoundRect(new RectF(ox + s * 0.16f, oy + s * 0.20f, ox + s * 0.84f, oy + s * 0.80f), s * 0.09f, s * 0.09f, stroke);
+        c.drawCircle(ox + s * 0.36f, oy + s * 0.38f, Math.max(2f, s * 0.055f), fill);
+        Path m = new Path();
+        m.moveTo(ox + s * 0.22f, oy + s * 0.72f);
+        m.lineTo(ox + s * 0.46f, oy + s * 0.48f);
+        m.lineTo(ox + s * 0.60f, oy + s * 0.62f);
+        m.lineTo(ox + s * 0.70f, oy + s * 0.52f);
+        m.lineTo(ox + s * 0.80f, oy + s * 0.72f);
+        c.drawPath(m, stroke);
+    }
+
+    private static void drawHistory(Canvas c, Paint stroke, float ox, float oy, float s) {
+        c.drawArc(new RectF(ox + s * 0.18f, oy + s * 0.18f, ox + s * 0.82f, oy + s * 0.82f), -135f, 300f, false, stroke);
+        c.drawLine(ox + s * 0.18f, oy + s * 0.22f, ox + s * 0.18f, oy + s * 0.42f, stroke);
+        c.drawLine(ox + s * 0.18f, oy + s * 0.42f, ox + s * 0.38f, oy + s * 0.42f, stroke);
+        c.drawLine(ox + s * 0.50f, oy + s * 0.34f, ox + s * 0.50f, oy + s * 0.52f, stroke);
+        c.drawLine(ox + s * 0.50f, oy + s * 0.52f, ox + s * 0.64f, oy + s * 0.60f, stroke);
     }
 }

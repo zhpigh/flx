@@ -83,7 +83,8 @@ public final class HomeTabView {
         masterMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         masterMeta.addView(FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 15));
         String statusDesc = connected
-            ? ("global".equals(mode) ? s.t("home.mode_global_desc") : s.t("home.mode_rule_desc"))
+            ? ("global".equals(mode) ? s.t("home.mode_global_desc")
+                : ("direct".equals(mode) ? s.t("home.mode_direct_desc") : s.t("home.mode_rule_desc")))
             : s.t("home.proxy_off_desc");
         TextView descTv = FlxUiKit.muted(ctx, p, statusDesc, 11);
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
@@ -94,21 +95,41 @@ public final class HomeTabView {
         masterMeta.addView(descTv);
         masterRow.addView(masterMeta);
 
-        int modeTint = "global".equals(mode) ? p.statusBlue : p.statusSuccess;
-        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, modeTint, v -> cb.onToggleVpn());
+        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, p.statusSuccess, v -> cb.onToggleVpn());
         ((LinearLayout.LayoutParams) sw.getLayoutParams()).setMarginStart(FlxUiKit.dp(ctx, 10));
         masterRow.addView(sw);
         proxyCard.addView(masterRow);
         proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
-        // 4-cell Uniform 3-Line Grid
-        String modeVal = "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule_full");
-        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc") : (ruleCount + s.t("home.rules_suffix"));
-        String scopeVal = autoSelect ? s.t("home.all_nodes")
-            : (active != null ? ("Default".equals(active.group) ? s.t("nodes.default_sub") : active.group) : s.t("home.all_nodes"));
+        // 4-cell Uniform 3-Line Grid (3 modes: rule | global | direct; 4 strategies)
+        String rgName = "cn_lite".equals(store.getRuleGroupId())
+            ? (s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split") : s.t("rules.group_default");
+        String modeVal = "global".equals(mode) ? s.t("home.mode_global")
+            : ("direct".equals(mode) ? s.t("home.mode_direct") : (s.t("home.mode_rule") + " \u00B7 " + rgName));
+        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc")
+            : ("direct".equals(mode) ? s.t("home.mode_direct_desc") : (ruleCount + s.t("home.rules_suffix")));
+
+        String scopeId = store.getExitScope();
+        String scopeVal = s.t("home.all_nodes");
+        if (scopeId.startsWith("sub:")) {
+            String gn = scopeId.substring(4);
+            scopeVal = "Default".equals(gn) ? s.t("nodes.default_sub") : gn;
+        } else if (scopeId.startsWith("country:") || scopeId.startsWith("proto:")) {
+            scopeVal = scopeId.substring(scopeId.indexOf(':') + 1);
+        } else if (scopeId.startsWith("node:") && active != null) {
+            scopeVal = active.name;
+        }
         String scopeSub = s.t("home.nodes_prefix") + allNodes.size() + s.t("home.nodes_suffix");
-        String stratVal = autoSelect ? s.t("home.strat_fastest") : s.t("home.strat_manual");
-        String stratSub = autoSelect ? s.t("home.strat_fastest_desc") : s.t("home.strat_manual_desc");
+
+        String strat = store.getExitStrategy();
+        boolean isSingleNode = !autoSelect || "manual".equals(strat);
+        String stratVal = isSingleNode ? s.t("home.strat_manual")
+            : ("order".equals(strat) ? s.t("home.strat_order")
+                : ("random".equals(strat) ? s.t("home.strat_random") : s.t("home.strat_fastest")));
+        String stratSub = isSingleNode ? s.t("home.strat_manual_desc")
+            : ("order".equals(strat) ? s.t("home.strat_order_desc")
+                : ("random".equals(strat) ? s.t("home.strat_random_desc") : s.t("home.strat_fastest_desc")));
+
         String exitVal = (connected && active != null) ? (active.iso + " " + active.name) : s.t("home.off_short");
         String exitSub = (connected && active != null)
             ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase(Locale.US))
@@ -117,7 +138,7 @@ public final class HomeTabView {
         boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
         View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenModeSheet());
         View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenScopeSheet());
-        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, autoSelect, connected ? 1f : 0.80f, v -> cb.onOpenStrategySheet());
+        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, true, connected ? 1f : 0.80f, v -> cb.onOpenStrategySheet());
         View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, v -> cb.onOpenExitSheet());
 
         if (isTablet) {

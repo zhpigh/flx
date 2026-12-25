@@ -4,7 +4,6 @@ package dev.flx.android.ui;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
@@ -13,9 +12,11 @@ import android.widget.TextView;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
+import dev.flx.android.ui.FlxOpenAccessCatalog.OpenAccessState;
+import java.util.Set;
 
 /**
- * Pixel-faithful `flx-design.html` Mobile Settings (`设置`, `L16750-L16866`) root grouped cards
+ * Pixel-faithful `flx-design.html` Mobile Settings root grouped cards
  * + subpage dispatcher (`general | open_access | permissions | logs | advanced | about`).
  */
 public final class SettingsTabView {
@@ -43,28 +44,33 @@ public final class SettingsTabView {
         String activeSub,
         String logFilter,
         String logSearch,
+        Set<Integer> expandedLogs,
+        Set<Integer> undoneLogs,
         V1RuntimeState v1State,
+        OpenAccessState oaState,
+        Set<String> expandedCaps,
+        FlxOpenAccessView.Callbacks oaCb,
         FlxV1Panels.V1Callbacks v1Cb,
         Callbacks cb
     ) {
         if (activeSub != null && !activeSub.isEmpty()) {
             if ("general".equals(activeSub) || "open_access".equals(activeSub) || "permissions".equals(activeSub)) {
-                return SettingsDetailView.build(act, p, s, store, activeSub, v1State, v1Cb, cb);
+                return SettingsDetailView.build(act, p, s, store, activeSub, v1State, oaState, expandedCaps, oaCb, cb);
             }
-            return SettingsSubViews.build(act, p, s, store, rulesStore, activeSub, logFilter, logSearch, v1State, v1Cb, cb);
+            return SettingsSubViews.build(act, p, s, store, rulesStore, activeSub, logFilter, logSearch,
+                expandedLogs, undoneLogs, v1State, v1Cb, cb);
         }
 
         LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
 
         String themeId = store.getThemeId();
-        String locId = store.getLocaleId();
+        String locId = FlxStrings.normalizePreferenceCode(store.getLocaleId());
+        boolean langLoading = FlxStringsExtra.isLoadingLanguagePack();
         String themeLbl = "light".equals(themeId) ? s.t("settings.theme_light")
             : ("dark".equals(themeId) ? s.t("settings.theme_dark") : s.t("settings.theme_system"));
-        String langLbl = s.localeDisplayName(locId);
-        boolean langLoading = FlxStringsExtra.isLoadingLanguagePack();
-        String genSummary = langLoading
-            ? s.t("settings.lang_loading_short")
+        String langLbl = langLoading ? s.t("settings.lang_loading_short") : s.localeDisplayName(locId);
+        String genSummary = langLoading ? langLbl
             : (("system".equals(themeId) && "system".equals(locId))
                 ? s.t("settings.theme_system")
                 : (themeLbl + " \u00B7 " + langLbl));
@@ -72,26 +78,26 @@ public final class SettingsTabView {
         boolean mcpOn = v1State != null && v1State.openAccessHttpEnabled;
         int permGranted = SettingsDetailView.countGrantedPermissions(act);
         int logCount = rulesStore != null ? rulesStore.getLogs().size() : 0;
-        String advSummary = "7890".equals(store.getMixedPort()) && "auto".equals(store.getDnsMode()) && !store.isAllowLanShare()
-            ? s.t("common.default")
-            : store.getMixedPort();
+        boolean zh = s.isZh();
+        String permText = permGranted + "/5 " + s.t("set.perm_granted");
+        String oaText = mcpOn ? (zh ? "HTTP \u5DF2\u5F00\u542F" : "HTTP On") : (zh ? "\u672A\u5F00\u542F" : "Off");
+        String logsText = zh ? (logCount + " \u6761") : String.valueOf(logCount);
+        String advText = (zh ? "\u7AEF\u53E3 " : "Port ") + store.getMixedPort();
 
         // Card 1: General, Open Access, Permissions
         LinearLayout g1 = FlxUiKit.mobCard(act, p);
         g1.addView(navRow(act, p, FlxIcons.Kind.SLIDERS, s.t("settings.general"), genSummary, false, langLoading, v -> cb.onOpenSubPage("general")));
         g1.addView(FlxUiKit.hairline(act, p, 0));
-        g1.addView(navRow(act, p, FlxIcons.Kind.TERMINAL, s.t("settings.open_access"),
-            mcpOn ? s.t("common.enabled") : s.t("common.disabled"), mcpOn, false, v -> cb.onOpenSubPage("open_access")));
+        g1.addView(navRow(act, p, FlxIcons.Kind.TERMINAL, s.t("settings.open_access"), oaText, false, false, v -> cb.onOpenSubPage("open_access")));
         g1.addView(FlxUiKit.hairline(act, p, 0));
-        g1.addView(navRow(act, p, FlxIcons.Kind.SHIELD, s.t("settings.permissions"),
-            permGranted + "/5", permGranted == 5, false, v -> cb.onOpenSubPage("permissions")));
+        g1.addView(navRow(act, p, FlxIcons.Kind.SHIELD, s.t("settings.permissions"), permText, permGranted == 5, false, v -> cb.onOpenSubPage("permissions")));
         root.addView(g1);
 
         // Card 2: Activity Logs, Advanced, About
         LinearLayout g2 = FlxUiKit.mobCard(act, p);
-        g2.addView(navRow(act, p, FlxIcons.Kind.LOG, s.t("settings.logs"), String.valueOf(logCount), false, false, v -> cb.onOpenSubPage("logs")));
+        g2.addView(navRow(act, p, FlxIcons.Kind.LOG, s.t("settings.logs"), logsText, false, false, v -> cb.onOpenSubPage("logs")));
         g2.addView(FlxUiKit.hairline(act, p, 0));
-        g2.addView(navRow(act, p, FlxIcons.Kind.CODE, s.t("settings.advanced"), advSummary, false, false, v -> cb.onOpenSubPage("advanced")));
+        g2.addView(navRow(act, p, FlxIcons.Kind.CODE, s.t("settings.advanced"), advText, false, false, v -> cb.onOpenSubPage("advanced")));
         g2.addView(FlxUiKit.hairline(act, p, 0));
         g2.addView(navRow(act, p, FlxIcons.Kind.INFO, s.t("settings.about"), "v1.0.1", false, false, v -> cb.onOpenSubPage("about")));
         root.addView(g2);
@@ -122,7 +128,7 @@ public final class SettingsTabView {
         row.addView(label);
 
         if (showSpinner) {
-            View sp = SettingsDetailView.createMonochromeSpinner(ctx, p, 11);
+            View sp = FlxUiBars.monochromeSpinner(ctx, p, 14);
             ((LinearLayout.LayoutParams) sp.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 5));
             row.addView(sp);
         }

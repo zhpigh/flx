@@ -27,7 +27,11 @@ public final class FlxStateStore {
     private static final String KEY_PEER_TAG = "peer_tag";
     private static final String KEY_PEER_STATE = "peer_lifecycle_state";
     private static final String KEY_AUTO_SELECT = "auto_select_exit";
-    private static final String KEY_AUTOSTART = "boot_autostart";
+    private static final String KEY_EXIT_STRATEGY = "exit_strategy";
+    private static final String KEY_EXIT_SCOPE = "exit_scope";
+    private static final String KEY_RULE_GROUP = "rule_group_id";
+    private static final String KEY_BG_KEEPALIVE = "bg_keepalive_connect";
+    private static final String KEY_SEAMLESS_ROAM = "seamless_net_roam";
     private static final String KEY_AUTOUPDATE = "auto_check_update";
     private static final String KEY_DNS_MODE = "dns_mode";
     private static final String KEY_MIXED_PORT = "mixed_port";
@@ -81,8 +85,36 @@ public final class FlxStateStore {
         }
     }
 
-    public String getRoutingMode() { return "global".equals(prefs.getString(KEY_MODE, "rule")) ? "global" : "rule"; }
-    public void setRoutingMode(String mode) { prefs.edit().putString(KEY_MODE, "global".equals(mode) ? "global" : "rule").apply(); }
+    public String getRoutingMode() {
+        String m = prefs.getString(KEY_MODE, "rule");
+        if ("global".equals(m) || "direct".equals(m)) return m;
+        return "rule";
+    }
+
+    public void setRoutingMode(String mode) {
+        String norm = ("global".equals(mode) || "direct".equals(mode)) ? mode : "rule";
+        prefs.edit().putString(KEY_MODE, norm).apply();
+    }
+
+    public String getRuleGroupId() { return prefs.getString(KEY_RULE_GROUP, "default"); }
+    public void setRuleGroupId(String id) { prefs.edit().putString(KEY_RULE_GROUP, (id == null || id.isEmpty()) ? "default" : id).apply(); }
+
+    public String getExitScope() { return prefs.getString(KEY_EXIT_SCOPE, "auto"); }
+    public void setExitScope(String scope) { prefs.edit().putString(KEY_EXIT_SCOPE, (scope == null || scope.isEmpty()) ? "auto" : scope).apply(); }
+
+    public String getExitStrategy() {
+        String s = prefs.getString(KEY_EXIT_STRATEGY, "fastest");
+        if ("order".equals(s) || "random".equals(s) || "manual".equals(s)) return s;
+        return "fastest";
+    }
+
+    public void setExitStrategy(String strategy) {
+        String norm = ("order".equals(strategy) || "random".equals(strategy) || "manual".equals(strategy)) ? strategy : "fastest";
+        prefs.edit()
+            .putString(KEY_EXIT_STRATEGY, norm)
+            .putBoolean(KEY_AUTO_SELECT, !"manual".equals(norm))
+            .apply();
+    }
 
     public String getThemeId() { return prefs.getString(KEY_THEME, "system"); }
     public void setThemeId(String themeId) { prefs.edit().putString(KEY_THEME, themeId == null ? "system" : themeId).apply(); }
@@ -90,8 +122,11 @@ public final class FlxStateStore {
     public String getLocaleId() { return prefs.getString(KEY_LOCALE, "system"); }
     public void setLocaleId(String localeId) { prefs.edit().putString(KEY_LOCALE, localeId == null ? "system" : localeId).apply(); }
 
-    public boolean isAutostartEnabled() { return prefs.getBoolean(KEY_AUTOSTART, true); }
-    public void setAutostartEnabled(boolean on) { prefs.edit().putBoolean(KEY_AUTOSTART, on).apply(); }
+    public boolean isBgKeepAliveEnabled() { return prefs.getBoolean(KEY_BG_KEEPALIVE, true); }
+    public void setBgKeepAliveEnabled(boolean on) { prefs.edit().putBoolean(KEY_BG_KEEPALIVE, on).apply(); }
+
+    public boolean isSeamlessRoamEnabled() { return prefs.getBoolean(KEY_SEAMLESS_ROAM, true); }
+    public void setSeamlessRoamEnabled(boolean on) { prefs.edit().putBoolean(KEY_SEAMLESS_ROAM, on).apply(); }
 
     public boolean isAutoUpdateEnabled() { return prefs.getBoolean(KEY_AUTOUPDATE, true); }
     public void setAutoUpdateEnabled(boolean on) { prefs.edit().putBoolean(KEY_AUTOUPDATE, on).apply(); }

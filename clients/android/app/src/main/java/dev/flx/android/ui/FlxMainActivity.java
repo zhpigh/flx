@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Toast;
@@ -24,6 +25,7 @@ import dev.flx.android.model.FlxStateStore;
 import dev.flx.android.model.FlxV1Models;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
 import dev.flx.android.model.FlxWave3031Store;
+import dev.flx.android.ui.FlxOpenAccessCatalog.OpenAccessState;
 import dev.flx.android.vpn.FlxRoutingEngine.UserRule;
 import dev.flx.android.vpn.FlxVpnService;
 import java.io.File;
@@ -32,7 +34,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Pixel-faithful `flx-design.html` Mobile Activity (`dev.flx.android`). */
+/** Pixel-faithful confirmed `flx-design.html` Mobile Activity (`dev.flx.android`). */
 public final class FlxMainActivity extends Activity {
     private static final String TAG = "flx";
 
@@ -42,13 +44,16 @@ public final class FlxMainActivity extends Activity {
     private FlxMeshController meshController;
     private FlxWave3031Controller wave3031Controller;
     private final V1RuntimeState v1State = new V1RuntimeState();
+    private final OpenAccessState openAccessState = new OpenAccessState();
     private final ExecutorService io = Executors.newCachedThreadPool();
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable pendingSheetTask;
 
-    private int currentTab = 0; // 0=home, 1=proxy, 2=mesh, 4=settings (3=feedback)
+    private int currentTab = 0; // 0=home, 1=proxy, 2=mesh, 4=settings (Feedback via floating bubble + modal)
     private String proxySubTab = "nodes";
     private String settingsSubPage = "";
+    private final int[] feedbackFabTranslationPx = {0, 0};
+    private boolean reopenFeedbackAfterImagePick = false;
     private String nodeSearchQuery = "", nodeGroupFilter = "all", nodeSortMode = "default";
     private String ruleProbeQuery = "", ruleActionFilter = "all";
     private String meshSearchQuery = "", meshStatusFilter = "all";
@@ -56,6 +61,9 @@ public final class FlxMainActivity extends Activity {
     private boolean meshCircleEnabled = true;
     private final Set<String> collapsedNodeGroups = new HashSet<>();
     private final Set<String> expandedRuleIds = new HashSet<>();
+    private final Set<String> expandedCapGroups = new HashSet<>();
+    private final Set<Integer> expandedLogIndices = new HashSet<>();
+    private final Set<Integer> undoneLogIndices = new HashSet<>();
 
     private final BroadcastReceiver vpnReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) { renderUi(); }
@@ -67,6 +75,9 @@ public final class FlxMainActivity extends Activity {
         FlxStringsExtra.initCacheDir(new File(getFilesDir(), "i18n"));
         store = new FlxStateStore(this);
         rulesStore = new FlxRulesAuditStore(this);
+        v1State.openAccessHttpEnabled = true;
+        v1State.openAccessTimeoutSec = 15;
+        if (!v1State.openAccessLanCircles.contains("default")) v1State.openAccessLanCircles.add("default");
 
         FlxFfiBridge.ProbeResult ffi = FlxFfiBridge.probe();
         Log.i(TAG, "flx-ffi probe: nativeLoaded=" + ffi.nativeLoaded + " backend=" + ffi.backend);
@@ -82,31 +93,22 @@ public final class FlxMainActivity extends Activity {
         renderUi();
     }
 
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        cancelPendingSheet();
-        FlxSheets.dismissActive();
-        setIntent(intent);
-        handleIncomingIntent(intent);
-        renderUi();
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent); cancelPendingSheet(); FlxSheets.dismissActive();
+        setIntent(intent); handleIncomingIntent(intent); renderUi();
     }
 
-    @Override
-    protected void onStart() {
+    @Override protected void onStart() {
         super.onStart();
-        IntentFilter filter = new IntentFilter(FlxVpnService.ACTION_STATE_CHANGED);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(vpnReceiver, filter);
+        IntentFilter f = new IntentFilter(FlxVpnService.ACTION_STATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(vpnReceiver, f);
     }
-
+    @Override protected void onResume() { super.onResume(); if ("permissions".equals(settingsSubPage)) renderUi(); }
     @Override protected void onPause() { super.onPause(); cancelPendingSheet(); }
     @Override protected void onStop() { super.onStop(); try { unregisterReceiver(vpnReceiver); } catch (Exception ignored) { } }
-    @Override protected void onDestroy() { cancelPendingSheet(); FlxSheets.dismissActive(); if (localServer != null) localServer.stop(); io.shutdownNow(); super.onDestroy(); }
-
-    private void cancelPendingSheet() {
-        if (pendingSheetTask != null) { main.removeCallbacks(pendingSheetTask); pendingSheetTask = null; }
-    }
+    @Override protected void onDestroy() { cancelPendingSheet(); FlxSheets.bindFabView(null); FlxSheets.dismissActive(); if (localServer != null) localServer.stop(); io.shutdownNow(); super.onDestroy(); }
+    private void cancelPendingSheet() { if (pendingSheetTask != null) { main.removeCallbacks(pendingSheetTask); pendingSheetTask = null; } }
 
     private void handleIncomingIntent(Intent intent) {
         if (intent == null) return;
@@ -116,63 +118,80 @@ public final class FlxMainActivity extends Activity {
         else if ("rules".equals(tab)) { currentTab = 1; proxySubTab = "rules"; settingsSubPage = ""; }
         else if ("mesh".equals(tab)) { currentTab = 2; settingsSubPage = ""; }
         else if ("settings".equals(tab)) { currentTab = 4; settingsSubPage = ""; }
+        else if ("feedback".equals(tab)) postDebugSheet("feedback");
         String sub = intent.getStringExtra("settings_sub");
         if (sub != null && !sub.isEmpty()) { currentTab = 4; settingsSubPage = sub; }
+        String oaTab = intent.getStringExtra("open_access_tab");
+        if ("connect".equals(oaTab) || "caps".equals(oaTab) || "perms".equals(oaTab)) openAccessState.activeTab = oaTab;
         String themeArg = intent.getStringExtra("theme");
         if ("light".equals(themeArg) || "dark".equals(themeArg) || "system".equals(themeArg)) store.setThemeId(themeArg);
         String localeArg = intent.getStringExtra("locale");
         if (localeArg != null && !localeArg.isEmpty()) store.setLocaleId(localeArg);
         String probeArg = intent.getStringExtra("rule_probe");
         if (probeArg != null) ruleProbeQuery = probeArg;
-        if ("feedback".equals(tab)) {
-            cancelPendingSheet();
-            pendingSheetTask = () -> {
-                pendingSheetTask = null;
-                FlxSheets.showFeedbackModal(this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), v1State, v1Callbacks());
-            };
-            main.post(pendingSheetTask);
-        }
+        String sheetArg = intent.getStringExtra("sheet");
+        if (sheetArg != null && !sheetArg.isEmpty()) postDebugSheet(sheetArg);
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
             String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
-            if (shared != null && !shared.trim().isEmpty()) {
-                if (shared.trim().startsWith("flx://pair?")) { currentTab = 2; meshController.probeAndPair(shared.trim(), ""); }
-                else { currentTab = 1; FlxActivityActions.importNodesOrSubscription(this, store, rulesStore, io, main, shared.trim(), this::renderUi); }
-            }
+            if (shared != null && !shared.trim().isEmpty()) handleScannedOrSharedPayload(shared.trim(), "any");
         }
+    }
+
+    private void postDebugSheet(String sheet) {
+        cancelPendingSheet();
+        pendingSheetTask = () -> { pendingSheetTask = null; openDebugSheet(sheet); };
+        main.post(pendingSheetTask);
+    }
+
+    private void openDebugSheet(String sheet) {
+        FlxPalette p = resolvePalette();
+        FlxStrings s = FlxStrings.resolve(store.getLocaleId());
+        if ("mode".equals(sheet)) FlxSheets.showModeSheet(this, p, s, store, rulesStore, this::renderUi);
+        else if ("exit".equals(sheet)) FlxSheets.showExitNodeSheet(this, p, s, store, () -> FlxActivityActions.pingNodes(store, io, main, this::renderUi), this::renderUi);
+        else if ("strategy".equals(sheet)) FlxSheets.showStrategySheet(this, p, s, store, this::renderUi);
+        else if ("addSub".equals(sheet)) FlxSheets.showAddNodeSheet(this, p, s, nodeCallbacks(p, s));
+        else if ("pairGen".equals(sheet)) FlxSheets.showPairSheet(this, p, s, localServer, "gen", "", meshCallbacks(p, s));
+        else if ("pairIn".equals(sheet)) FlxSheets.showPairSheet(this, p, s, localServer, "input", "", meshCallbacks(p, s));
+        else if ("ruleDb".equals(sheet)) FlxSheets.showRuleDbSheet(this, p, s, v1State);
+        else if ("lang".equals(sheet)) FlxSheets.showLanguageSheet(this, p, s, store, settingsCallbacks(p, s));
+        else if ("feedback".equals(sheet)) FlxSheets.showFeedbackModal(this, p, s, store, v1State, v1Callbacks());
     }
 
     private FlxPalette resolvePalette() { return FlxPalette.resolve(store.getThemeId(), FlxPalette.isSystemDark(this)); }
     private boolean isTabletLayout() { return getResources().getConfiguration().smallestScreenWidthDp >= 600; }
 
     private void onSelectNavTab(int idx) {
-        cancelPendingSheet();
-        FlxSheets.dismissActive();
-        if (idx == 3) {
-            FlxSheets.showFeedbackModal(this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), v1State, v1Callbacks());
-            return;
-        }
+        cancelPendingSheet(); FlxSheets.dismissActive();
         if (idx == 4 && currentTab == 4) settingsSubPage = "";
-        currentTab = idx;
-        renderUi();
+        currentTab = idx; renderUi();
     }
 
+    private void openFeedbackModal() { FlxSheets.showFeedbackModal(this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), store, v1State, v1Callbacks()); }
+
     private void renderUi() {
-        FlxPalette p = resolvePalette();
-        FlxStrings s = FlxStrings.resolve(store.getLocaleId());
-        LinearLayout root = new LinearLayout(this);
-        root.setBackgroundColor(p.bgCanvas);
+        FlxPalette p = resolvePalette(); FlxStrings s = FlxStrings.resolve(store.getLocaleId());
         if (isTabletLayout()) {
-            root.setOrientation(LinearLayout.HORIZONTAL);
-            root.addView(FlxV1Panels.buildTabletSidebar(this, p, s, currentTab, this::onSelectNavTab));
-            root.addView(FlxUiKit.vHairline(this, p));
-            root.addView(buildMainPane(p, s, true));
+            LinearLayout root = new LinearLayout(this);
+            root.setBackgroundColor(p.bgCanvas); root.setOrientation(LinearLayout.HORIZONTAL);
+            root.addView(FlxV1Panels.buildTabletSidebar(this, p, s, currentTab, this::onSelectNavTab, this::openFeedbackModal));
+            root.addView(FlxUiKit.vHairline(this, p)); root.addView(buildMainPane(p, s, true));
+            FlxSheets.bindFabView(null);
+            setContentView(root);
         } else {
+            FrameLayout overlay = new FrameLayout(this);
+            overlay.setBackgroundColor(p.bgCanvas);
+            LinearLayout root = new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL);
+            root.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             root.addView(buildMainPane(p, s, false));
             root.addView(FlxUiKit.hairline(this, p, 0));
             root.addView(FlxV1Panels.buildPhoneBottomNav(this, p, s, currentTab, this::onSelectNavTab));
+            overlay.addView(root);
+            View fab = FlxV1Panels.buildDraggableFeedbackFab(this, p, s, feedbackFabTranslationPx, this::openFeedbackModal);
+            overlay.addView(fab);
+            FlxSheets.bindFabView(fab);
+            setContentView(overlay);
         }
-        setContentView(root);
         FlxPalette.syncSystemBars(this, p);
     }
 
@@ -182,21 +201,19 @@ public final class FlxMainActivity extends Activity {
         col.setLayoutParams(tablet
             ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
             : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
         boolean hasPeer = !store.getPeerName().isEmpty();
         int totalDevs = hasPeer ? 2 : 1;
         int onlineDevs = meshCircleEnabled ? (hasPeer && "CONNECTED".equals(store.getPeerLifecycleState()) ? 2 : 1) : 0;
         String meshBadge = onlineDevs + "/" + totalDevs + " " + s.t("common.online");
-
-        col.addView(FlxSheets.buildNavHeader(this, p, s, currentTab, proxySubTab, settingsSubPage, meshBadge, headerActions(p, s)));
+        col.addView(FlxNavHeader.build(this, p, s, currentTab, proxySubTab, settingsSubPage,
+            openAccessState.activeTab, logActorFilter, logSearchQuery, meshBadge, headerActions(p, s)));
         col.addView(FlxUiKit.hairline(this, p, 0));
-
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(FlxUiKit.dp(this, 14), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 14), FlxUiKit.dp(this, 20));
+        wrap.setPadding(FlxUiKit.dp(this, 14), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 14), FlxUiKit.dp(this, 24));
         wrap.addView(buildCurrentTab(p, s));
         scroll.addView(wrap);
         col.addView(scroll);
@@ -205,22 +222,22 @@ public final class FlxMainActivity extends Activity {
 
     private FlxSheets.HeaderActions headerActions(FlxPalette p, FlxStrings s) {
         return new FlxSheets.HeaderActions() {
-            @Override public void onScan() { FlxActivityActions.launchQrScanner(FlxMainActivity.this, s); }
+            @Override public void onScan(String mode) { FlxActivityActions.launchQrScanner(FlxMainActivity.this, mode); }
             @Override public void onAddNode() { FlxSheets.showAddNodeSheet(FlxMainActivity.this, p, s, nodeCallbacks(p, s)); }
             @Override public void onAddRule() { FlxSheets.showAddRuleSheet(FlxMainActivity.this, p, s, "", proxyRuleCallbacks(p, s)); }
             @Override public void onPingAll() { FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi); }
             @Override public void onRefreshAll() { Toast.makeText(FlxMainActivity.this, s.t("nodes.refresh_all"), Toast.LENGTH_SHORT).show(); }
-            @Override public void onProxyMore() {
-                if ("rules".equals(proxySubTab)) onAddRule();
-                else FlxSheets.showActionMenu(FlxMainActivity.this, p, s.t("tab.nodes"),
-                    new String[]{s.t("nodes.ping_all"), s.t("nodes.refresh_all")},
-                    new Runnable[]{this::onPingAll, this::onRefreshAll});
-            }
-            @Override public void onOpenPairSheet() { FlxSheets.showPairGenerateSheet(FlxMainActivity.this, p, s, localServer, meshCallbacks(p, s)); }
+            @Override public void onProxyMore() { if ("rules".equals(proxySubTab)) onAddRule(); else FlxSheets.showActionMenu(FlxMainActivity.this, p, s.t("tab.nodes"), new String[]{s.t("nodes.ping_all"), s.t("nodes.refresh_all")}, new Runnable[]{this::onPingAll, this::onRefreshAll}); }
+            @Override public void onOpenPairSheet() { FlxSheets.showPairSheet(FlxMainActivity.this, p, s, localServer, "gen", "", meshCallbacks(p, s)); }
             @Override public void onSelectProxySub(String sub) { proxySubTab = sub; renderUi(); }
             @Override public void onSettingsBack() { FlxSheets.dismissActive(); settingsSubPage = ""; renderUi(); }
             @Override public void onRefreshPermissions() { renderUi(); Toast.makeText(FlxMainActivity.this, s.t("set.perm_refresh"), Toast.LENGTH_SHORT).show(); }
             @Override public void onExportLogs() { FlxActivityActions.exportLogs(FlxMainActivity.this, rulesStore, s); }
+            @Override public void onLogsMore() { boolean zh = s.isZh(); FlxSheets.showActionMenu(FlxMainActivity.this, p, s.t("settings.logs"), new String[]{zh ? "\u5BFC\u51FA\u8BCA\u65AD\u5305" : "Export Diagnostic Bundle", zh ? "\u6E05\u7A7A\u64CD\u4F5C\u65E5\u5FD7" : "Clear Activity Logs"}, new Runnable[]{() -> FlxActivityActions.exportLogs(FlxMainActivity.this, rulesStore, s), () -> { rulesStore.clearLogs(); renderUi(); }}); }
+            @Override public void onOpenAiLogs() { settingsSubPage = "logs"; logActorFilter = "ai"; renderUi(); }
+            @Override public void onSelectOpenAccessTab(String tab) { openAccessState.activeTab = tab; renderUi(); }
+            @Override public void onLogFilterCycle() { logActorFilter = "all".equals(logActorFilter) ? "me" : ("me".equals(logActorFilter) ? "ai" : ("ai".equals(logActorFilter) ? "error" : "all")); renderUi(); }
+            @Override public void onLogSearchChanged(String q) { logSearchQuery = q; renderUi(); }
         };
     }
 
@@ -230,15 +247,15 @@ public final class FlxMainActivity extends Activity {
                 meshCircleEnabled, new HomeTabView.Callbacks() {
                     @Override public void onToggleVpn() { FlxActivityActions.toggleVpn(FlxMainActivity.this, store); }
                     @Override public void onOpenModeSheet() { FlxSheets.showModeSheet(FlxMainActivity.this, p, s, store, rulesStore, FlxMainActivity.this::renderUi); }
-                    @Override public void onOpenScopeSheet() { FlxSheets.showExitNodeSheet(FlxMainActivity.this, p, s, store, "home.cell_scope", FlxMainActivity.this::renderUi); }
+                    @Override public void onOpenScopeSheet() { FlxSheets.showExitNodeSheet(FlxMainActivity.this, p, s, store, () -> FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi), FlxMainActivity.this::renderUi); }
                     @Override public void onOpenStrategySheet() { FlxSheets.showStrategySheet(FlxMainActivity.this, p, s, store, FlxMainActivity.this::renderUi); }
-                    @Override public void onOpenExitSheet() { FlxSheets.showExitNodeSheet(FlxMainActivity.this, p, s, store, "home.cell_exit", FlxMainActivity.this::renderUi); }
+                    @Override public void onOpenExitSheet() { FlxSheets.showExitNodeSheet(FlxMainActivity.this, p, s, store, () -> FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi), FlxMainActivity.this::renderUi); }
                     @Override public void onPingAll() { FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi); }
                     @Override public void onOpenProxyTab() { currentTab = 1; renderUi(); }
                     @Override public void onOpenMeshTab() { currentTab = 2; renderUi(); }
                     @Override public void onToggleCircleEnabled() { meshCircleEnabled = !meshCircleEnabled; renderUi(); }
                     @Override public void onTogglePeerConnected() { togglePeerLifecycle(); }
-                    @Override public void onOpenPairSheet() { FlxSheets.showPairGenerateSheet(FlxMainActivity.this, p, s, localServer, meshCallbacks(p, s)); }
+                    @Override public void onOpenPairSheet() { FlxSheets.showPairSheet(FlxMainActivity.this, p, s, localServer, "gen", "", meshCallbacks(p, s)); }
                 });
         }
         if (currentTab == 1) {
@@ -252,7 +269,11 @@ public final class FlxMainActivity extends Activity {
             return MeshTabView.build(this, p, s, store, meshSearchQuery, meshStatusFilter, meshCircleEnabled, meshCallbacks(p, s));
         }
         return SettingsTabView.build(this, p, s, store, rulesStore, settingsSubPage, logActorFilter, logSearchQuery,
-            v1State, v1Callbacks(), settingsCallbacks(p, s));
+            expandedLogIndices, undoneLogIndices, v1State, openAccessState, expandedCapGroups,
+            new FlxOpenAccessView.Callbacks() {
+                @Override public void onStateChanged() { renderUi(); }
+                @Override public void onJumpToAiLogs(String q) { settingsSubPage = "logs"; logActorFilter = "ai"; logSearchQuery = q; renderUi(); }
+            }, v1Callbacks(), settingsCallbacks(p, s));
     }
 
     private NodesTabView.Callbacks nodeCallbacks(FlxPalette p, FlxStrings s) {
@@ -263,20 +284,13 @@ public final class FlxMainActivity extends Activity {
             @Override public void onToggleGroupExpand(String g) { if (!collapsedNodeGroups.remove(g)) collapsedNodeGroups.add(g); renderUi(); }
             @Override public void onOpenAddSheet() { FlxSheets.showAddNodeSheet(FlxMainActivity.this, p, s, this); }
             @Override public void onImportInput(String raw) { FlxActivityActions.importNodesOrSubscription(FlxMainActivity.this, store, rulesStore, io, main, raw, FlxMainActivity.this::renderUi); }
-            @Override public void onScanQr() { FlxActivityActions.launchQrScanner(FlxMainActivity.this, s); }
+            @Override public void onScanQr() { FlxActivityActions.launchQrScanner(FlxMainActivity.this, "proxy"); }
+            @Override public void onPickQrImage() { FlxActivityActions.launchSaf(FlxMainActivity.this, s, Intent.ACTION_OPEN_DOCUMENT, "image/*", null, FlxActivityActions.REQ_PICK_QR_PROXY); }
             @Override public void onPingAll() { FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi); }
             @Override public void onRefreshSub(String g) { Toast.makeText(FlxMainActivity.this, s.t("nodes.refresh_all"), Toast.LENGTH_SHORT).show(); }
-            @Override public void onOpenSubMenu(String g) {
-                FlxSheets.showActionMenu(FlxMainActivity.this, p, "Default".equals(g) ? s.t("nodes.default_sub") : g,
-                    new String[]{s.t("nodes.ping_all"), s.t("nodes.refresh_all"), s.t("common.delete")},
-                    new Runnable[]{this::onPingAll, () -> {}, () -> { store.removeGroup(g); renderUi(); }});
-            }
-            @Override public void onOpenNodeMenu(FlxNode n) {
-                FlxSheets.showActionMenu(FlxMainActivity.this, p, n.name,
-                    new String[]{s.t("nodes.set_exit"), s.t("nodes.remove")},
-                    new Runnable[]{() -> onSelectNode(n.id), () -> onRemoveNode(n.id)});
-            }
-            @Override public void onSelectNode(String id) { store.setSelectedNodeId(id); store.setAutoSelectExit(false); rulesStore.appendLog("me", "node.select", id); renderUi(); }
+            @Override public void onOpenSubMenu(String g) { FlxSheets.showActionMenu(FlxMainActivity.this, p, "Default".equals(g) ? s.t("nodes.default_sub") : g, new String[]{s.t("nodes.ping_all"), s.t("nodes.refresh_all"), s.t("common.delete")}, new Runnable[]{this::onPingAll, () -> {}, () -> { store.removeGroup(g); renderUi(); }}); }
+            @Override public void onOpenNodeMenu(FlxNode n) { FlxSheets.showActionMenu(FlxMainActivity.this, p, n.name, new String[]{s.t("nodes.set_exit"), s.t("nodes.remove")}, new Runnable[]{() -> onSelectNode(n.id), () -> onRemoveNode(n.id)}); }
+            @Override public void onSelectNode(String id) { store.setSelectedNodeId(id); store.setExitScope("node:" + id); store.setExitStrategy("manual"); rulesStore.appendLog("me", "node.select", id); renderUi(); }
             @Override public void onRemoveNode(String id) { store.removeNode(id); rulesStore.appendLog("me", "node.remove", id); renderUi(); }
         };
     }
@@ -290,7 +304,7 @@ public final class FlxMainActivity extends Activity {
             @Override public void onOpenAddRuleWithDomain(String d) { FlxSheets.showAddRuleSheet(FlxMainActivity.this, p, s, d, this); }
             @Override public void onOpenRuleMenu(UserRule r) { FlxSheets.showRuleMenu(FlxMainActivity.this, p, s, r, this); }
             @Override public void onOpenFallbackMenu() { FlxSheets.showFallbackActionSheet(FlxMainActivity.this, p, s, rulesStore, FlxMainActivity.this::renderUi); }
-            @Override public void onOpenRuleDbSheet() { Toast.makeText(FlxMainActivity.this, s.t("rules.geo_footer"), Toast.LENGTH_SHORT).show(); }
+            @Override public void onOpenRuleDbSheet() { FlxSheets.showRuleDbSheet(FlxMainActivity.this, p, s, v1State); }
             @Override public void onAddRule(String mt, String val, String out) { rulesStore.addRule(mt, val, out); renderUi(); }
             @Override public void onToggleRule(String id) { rulesStore.toggleRule(id); renderUi(); }
             @Override public void onDeleteRule(String id) { rulesStore.deleteRule(id); renderUi(); }
@@ -303,8 +317,10 @@ public final class FlxMainActivity extends Activity {
             @Override public void onStatusFilterChanged(String f) { meshStatusFilter = f; renderUi(); }
             @Override public void onToggleCircleEnabled() { meshCircleEnabled = !meshCircleEnabled; renderUi(); }
             @Override public void onTogglePeerConnected() { togglePeerLifecycle(); }
-            @Override public void onOpenPairGenerateSheet() { FlxSheets.showPairGenerateSheet(FlxMainActivity.this, p, s, localServer, this); }
-            @Override public void onOpenPairInputSheet() { FlxSheets.showPairInputSheet(FlxMainActivity.this, p, s, this); }
+            @Override public void onOpenPairGenerateSheet() { FlxSheets.showPairSheet(FlxMainActivity.this, p, s, localServer, "gen", "", this); }
+            @Override public void onOpenPairInputSheet() { FlxSheets.showPairSheet(FlxMainActivity.this, p, s, localServer, "input", "", this); }
+            @Override public void onScanQrPair() { FlxActivityActions.launchQrScanner(FlxMainActivity.this, "pair"); }
+            @Override public void onPickQrImage() { FlxActivityActions.launchSaf(FlxMainActivity.this, s, Intent.ACTION_OPEN_DOCUMENT, "image/*", null, FlxActivityActions.REQ_PICK_QR_PAIR); }
             @Override public void onProbeAndPair(String in, String pin) { meshController.probeAndPair(in, pin); }
             @Override public void onGenerateLocalPair() { meshController.startLocalPairingServer(); }
             @Override public void onCopyLocalPair(String t) { meshController.copyToClipboard(t); }
@@ -317,21 +333,14 @@ public final class FlxMainActivity extends Activity {
             @Override public void onSelectLocale(String loc) {
                 store.setLocaleId(loc);
                 rulesStore.appendLog("me", "locale.set", loc);
-                boolean loading = FlxStringsExtra.ensurePackAsync(loc, io, main::post, () -> {
-                    FlxSheets.dismissActive();
-                    renderUi();
-                });
-                if (!loading) {
-                    FlxSheets.dismissActive();
-                    renderUi();
-                } else {
-                    FlxSheets.showLanguageSheet(FlxMainActivity.this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), store, this);
-                }
+                boolean loading = FlxStringsExtra.ensurePackAsync(loc, io, main::post, () -> { FlxSheets.dismissActive(); renderUi(); });
+                if (!loading) { FlxSheets.dismissActive(); renderUi(); }
+                else FlxSheets.showLanguageSheet(FlxMainActivity.this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), store, this);
             }
             @Override public void onOpenLanguageSheet() { FlxSheets.showLanguageSheet(FlxMainActivity.this, p, s, store, this); }
             @Override public void onOpenDnsSheet() { FlxSheets.showDnsSheet(FlxMainActivity.this, p, s, store, FlxMainActivity.this::renderUi); }
             @Override public void onSelectTheme(String th) { store.setThemeId(th); rulesStore.appendLog("me", "theme.set", th); renderUi(); }
-            @Override public void onOpenFeedback() { FlxSheets.showFeedbackModal(FlxMainActivity.this, p, s, v1State, v1Callbacks()); }
+            @Override public void onOpenFeedback() { openFeedbackModal(); }
             @Override public void onLogFilterChanged(String f) { logActorFilter = f; renderUi(); }
             @Override public void onLogSearchChanged(String q) { logSearchQuery = q; renderUi(); }
             @Override public void onExportLogs() { FlxActivityActions.exportLogs(FlxMainActivity.this, rulesStore, s); }
@@ -342,14 +351,12 @@ public final class FlxMainActivity extends Activity {
     }
 
     private FlxV1Panels.V1Callbacks v1Callbacks() {
+        FlxStrings ls = FlxStrings.resolve(store.getLocaleId());
         return new FlxV1Panels.V1Callbacks() {
-            @Override public void onExportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, FlxStrings.resolve(store.getLocaleId()), Intent.ACTION_CREATE_DOCUMENT, FlxV1Models.BACKUP_MIME_TYPE, "flx-backup." + FlxV1Models.BACKUP_EXTENSION, FlxActivityActions.REQ_SAF_EXPORT); }
-            @Override public void onImportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, FlxStrings.resolve(store.getLocaleId()), Intent.ACTION_OPEN_DOCUMENT, "*/*", null, FlxActivityActions.REQ_SAF_IMPORT); }
-            @Override public void onResetPreferences() {
-                store.setRoutingMode("rule"); store.setThemeId("system"); store.setDnsMode("auto");
-                store.setMixedPort("7890"); store.setAllowLanShare(false); store.setFallbackRelay("");
-                renderUi();
-            }
+            @Override public void onExportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, ls, Intent.ACTION_CREATE_DOCUMENT, FlxV1Models.BACKUP_MIME_TYPE, "flx-backup." + FlxV1Models.BACKUP_EXTENSION, FlxActivityActions.REQ_SAF_EXPORT); }
+            @Override public void onImportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, ls, Intent.ACTION_OPEN_DOCUMENT, "*/*", null, FlxActivityActions.REQ_SAF_IMPORT); }
+            @Override public void onResetPreferences() { store.setRoutingMode("rule"); store.setThemeId("system"); store.setDnsMode("auto"); store.setMixedPort("7890"); store.setAllowLanShare(false); store.setFallbackRelay(""); renderUi(); }
+            @Override public void onPickFeedbackImage() { reopenFeedbackAfterImagePick = true; FlxActivityActions.launchSaf(FlxMainActivity.this, ls, Intent.ACTION_OPEN_DOCUMENT, "image/*", null, FlxActivityActions.REQ_PICK_FB_IMG); }
             @Override public void onStateChanged() { renderUi(); }
         };
     }
@@ -359,19 +366,34 @@ public final class FlxMainActivity extends Activity {
         else meshController.reconnectSavedPeer();
     }
 
-    @Override
-    protected void onActivityResult(int req, int res, Intent data) {
+    private void handleScannedOrSharedPayload(String payload, String mode) {
+        if ("pair".equals(mode) || payload.startsWith("flx://pair") || payload.startsWith("flx://share")) {
+            currentTab = 2; meshController.probeAndPair(payload, "");
+        } else {
+            currentTab = 1; FlxActivityActions.importNodesOrSubscription(this, store, rulesStore, io, main, payload, this::renderUi);
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] results) { super.onRequestPermissionsResult(req, perms, results); renderUi(); }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == FlxActivityActions.REQ_VPN_PREPARE && res == RESULT_OK) FlxActivityActions.startVpnService(this, store);
-        else if (req == FlxActivityActions.REQ_SCAN_QR && res == RESULT_OK && data != null) {
-            String scanned = data.getStringExtra("SCAN_RESULT");
-            if (scanned != null && !scanned.trim().isEmpty()) FlxActivityActions.importNodesOrSubscription(this, store, rulesStore, io, main, scanned.trim(), this::renderUi);
-        } else if (req == FlxActivityActions.REQ_SAF_EXPORT && res == RESULT_OK && data != null && data.getData() != null) {
-            v1State.lastBackupStatus = FlxV1Models.buildBackupExportRpc(data.getData().toString());
-            renderUi();
-        } else if (req == FlxActivityActions.REQ_SAF_IMPORT && res == RESULT_OK && data != null && data.getData() != null) {
-            v1State.lastBackupStatus = FlxV1Models.buildBackupImportRpc(data.getData().toString());
-            renderUi();
+        if (res != RESULT_OK) { if (req == FlxActivityActions.REQ_PICK_FB_IMG && reopenFeedbackAfterImagePick) { reopenFeedbackAfterImagePick = false; openFeedbackModal(); } return; }
+        if (req == FlxActivityActions.REQ_VPN_PREPARE) { FlxActivityActions.startVpnService(this, store); return; }
+        if (data == null) return;
+        if (req == FlxActivityActions.REQ_SCAN_QR) {
+            String scanned = data.getStringExtra(FlxQrScannerActivity.EXTRA_RESULT);
+            String mode = data.getStringExtra(FlxQrScannerActivity.EXTRA_MODE);
+            if (scanned != null && !scanned.trim().isEmpty()) handleScannedOrSharedPayload(scanned.trim(), mode == null ? "any" : mode);
+        } else if (req == FlxActivityActions.REQ_PICK_QR_PROXY || req == FlxActivityActions.REQ_PICK_QR_PAIR) {
+            if (data.getData() != null) FlxActivityActions.decodeQrFromImageUri(this, data.getData(), FlxStrings.resolve(store.getLocaleId()), io, main, p -> handleScannedOrSharedPayload(p, req == FlxActivityActions.REQ_PICK_QR_PAIR ? "pair" : "proxy"));
+        } else if (req == FlxActivityActions.REQ_PICK_FB_IMG && data.getData() != null) {
+            if (v1State.feedbackScreenshots.size() < 4) v1State.feedbackScreenshots.add("IMG_" + (v1State.feedbackScreenshots.size() + 1) + ".png");
+            if (reopenFeedbackAfterImagePick) { reopenFeedbackAfterImagePick = false; openFeedbackModal(); }
+        } else if (req == FlxActivityActions.REQ_SAF_EXPORT && data.getData() != null) {
+            v1State.lastBackupStatus = FlxV1Models.buildBackupExportRpc(data.getData().toString()); renderUi();
+        } else if (req == FlxActivityActions.REQ_SAF_IMPORT && data.getData() != null) {
+            v1State.lastBackupStatus = FlxV1Models.buildBackupImportRpc(data.getData().toString()); renderUi();
         }
     }
 }

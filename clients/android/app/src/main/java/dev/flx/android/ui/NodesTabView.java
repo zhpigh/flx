@@ -8,7 +8,6 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -41,6 +40,7 @@ public final class NodesTabView {
         void onOpenAddSheet();
         void onImportInput(String rawInput);
         void onScanQr();
+        void onPickQrImage();
         void onPingAll();
         void onRefreshSub(String groupKey);
         void onOpenSubMenu(String groupKey);
@@ -329,37 +329,5 @@ public final class NodesTabView {
         } else if ("name".equals(mode)) {
             Collections.sort(list, Comparator.comparing(n -> n.name.toLowerCase(Locale.US)));
         }
-    }
-
-    public static View buildAddSubSheetContent(Context ctx, FlxPalette p, FlxStrings s, Callbacks cb, Runnable dismiss) {
-        LinearLayout box = new LinearLayout(ctx);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(FlxUiKit.muted(ctx, p, s.t("nodes.sub_desc"), 12));
-
-        EditText input = FlxUiKit.inputField(ctx, p, s.t("nodes.input_hint"), "");
-        LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        inLp.topMargin = FlxUiKit.dp(ctx, 10);
-        inLp.bottomMargin = FlxUiKit.dp(ctx, 12);
-        input.setLayoutParams(inLp);
-        box.addView(input);
-
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView imp = FlxUiKit.primaryButton(ctx, p, s.t("nodes.import"), v -> {
-            String raw = input.getText().toString().trim();
-            if (!raw.isEmpty()) { cb.onImportInput(raw); dismiss.run(); }
-        });
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        b1.setMarginEnd(FlxUiKit.dp(ctx, 8));
-        imp.setLayoutParams(b1);
-        row.addView(imp);
-
-        TextView qr = FlxUiKit.secondaryButton(ctx, p, s.t("nodes.scan_qr"), v -> { dismiss.run(); cb.onScanQr(); });
-        qr.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(qr);
-        box.addView(row);
-        return box;
     }
 }

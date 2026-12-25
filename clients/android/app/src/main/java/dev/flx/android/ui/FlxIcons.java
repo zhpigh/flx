@@ -21,7 +21,8 @@ public final class FlxIcons {
         POWER, CHECK, SCAN, PLUS, SPEED, REFRESH, MORE, PIN,
         CHEVRON_RIGHT, CHEVRON_DOWN, BACK, SEARCH,
         PHONE, LAPTOP, WIFI, BATTERY_BG, CAMERA, BELL,
-        CLOSE, COPY, USER, AI_SPARK, WARN
+        CLOSE, COPY, USER, AI_SPARK, WARN,
+        CLIPBOARD, IMAGE, HISTORY
     }
 
     public static Drawable create(Kind kind, int color, int sizePx) {
@@ -55,7 +56,7 @@ public final class FlxIcons {
             float s = Math.min(w, h);
             float ox = getBounds().left + (w - s) * 0.5f;
             float oy = getBounds().top + (h - s) * 0.5f;
-            stroke.setStrokeWidth(Math.max(2f, s * 0.072f));
+            stroke.setStrokeWidth(Math.max(1.5f, s * 0.062f));
 
             switch (kind) {
                 case HOME: drawHome(c, ox, oy, s); break;
