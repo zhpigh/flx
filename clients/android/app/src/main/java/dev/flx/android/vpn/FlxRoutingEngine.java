@@ -18,6 +18,7 @@ import java.util.Map;
 public final class FlxRoutingEngine {
     public static final String MODE_RULE = "rule";
     public static final String MODE_GLOBAL = "global";
+    public static final String MODE_DIRECT = "direct";
 
     public static final String LAYER_ANTI_SELF_LOCKOUT = "anti_self_lockout";
     public static final String LAYER_MESH_VIRTUAL_LAN = "mesh_virtual_lan";
@@ -126,7 +127,8 @@ public final class FlxRoutingEngine {
     public synchronized RouteDecision evaluate(String rawTarget, String mode, String activeExitName) {
         String host = extractHost(rawTarget);
         String exit = (activeExitName == null || activeExitName.isEmpty()) ? "proxy" : activeExitName;
-        String effectiveMode = MODE_GLOBAL.equals(mode) ? MODE_GLOBAL : MODE_RULE;
+        String effectiveMode = MODE_GLOBAL.equals(mode) ? MODE_GLOBAL
+            : (MODE_DIRECT.equals(mode) ? MODE_DIRECT : MODE_RULE);
 
         // Layer 1: Anti-self-lockout (loopback & local control plane always direct)
         if (isLoopbackTarget(host)) {
@@ -136,6 +138,10 @@ public final class FlxRoutingEngine {
         // Layer 2: 100.64.0.0/10 CGNAT virtual LAN & MagicDNS .flx suffix
         if (host.endsWith(".flx") || matchIpv4Cidr(host, "100.64.0.0/10")) {
             return new RouteDecision(host, LAYER_MESH_VIRTUAL_LAN, OUTBOUND_MESH_TUN, "cgnat-100.64/.flx");
+        }
+
+        if (MODE_DIRECT.equals(effectiveMode)) {
+            return new RouteDecision(host, LAYER_GLOBAL_DEFAULT, OUTBOUND_DIRECT, "direct_mode");
         }
 
         // Layer 3: Single-node policy override (directBypass / allowOnly / force_global)

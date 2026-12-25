@@ -33,10 +33,10 @@ import java.util.Locale;
 public final class HomeTabView {
     public interface Callbacks {
         void onToggleVpn();
-        void onOpenModeSheet();
-        void onOpenScopeSheet();
-        void onOpenStrategySheet();
-        void onOpenExitSheet();
+        void onOpenModePopover(View anchor);
+        void onOpenScopePopover(View anchor);
+        void onOpenStrategyPopover(View anchor);
+        void onOpenExitPopover(View anchor);
         void onPingAll();
         void onOpenProxyTab();
         void onOpenMeshTab();
@@ -46,14 +46,8 @@ public final class HomeTabView {
     }
 
     public static View build(
-        Context ctx,
-        FlxPalette p,
-        FlxStrings s,
-        FlxStateStore store,
-        FlxRulesAuditStore rulesStore,
-        List<CircleItem> circles,
-        boolean circleEnabled,
-        Callbacks cb
+        Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rulesStore,
+        List<CircleItem> circles, boolean circleEnabled, FlxTrafficMeter trafficMeter, Callbacks cb
     ) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -65,10 +59,10 @@ public final class HomeTabView {
         List<FlxNode> allNodes = store.getNodes();
         int ruleCount = rulesStore != null ? rulesStore.getRules().size() : 4;
 
-        // Section 1 Header: Proxy + Test All + Nodes & Rules >
+        // Section 1 Header: Proxy + Test All + Nodes & Rules
         LinearLayout proxyHdr = sectionHeader(ctx, p, s.t("home.proxy_sec"));
         proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.ping"), v -> cb.onPingAll()));
-        proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.nodes_rules") + " \u203A", v -> cb.onOpenProxyTab()));
+        proxyHdr.addView(chevronLink(ctx, p, s.t("home.nodes_rules"), v -> cb.onOpenProxyTab()));
         root.addView(proxyHdr);
 
         // Proxy Card
@@ -81,44 +75,79 @@ public final class HomeTabView {
         LinearLayout masterMeta = new LinearLayout(ctx);
         masterMeta.setOrientation(LinearLayout.VERTICAL);
         masterMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        masterMeta.addView(FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 15));
-        String statusDesc = connected
-            ? ("global".equals(mode) ? s.t("home.mode_global_desc") : s.t("home.mode_rule_desc"))
-            : s.t("home.proxy_off_desc");
-        TextView descTv = FlxUiKit.muted(ctx, p, statusDesc, 11);
-        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
+        TextView hdrTv = FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 14);
+        hdrTv.setSingleLine(true);
+        hdrTv.setEllipsize(TextUtils.TruncateAt.END);
+        masterMeta.addView(hdrTv);
+
+        // Fixed 2nd line (0px height delta between ON & OFF): live speed when ON, direct-traffic copy when OFF
+        TextView line2 = new TextView(ctx);
+        line2.setTextColor(p.textMuted);
+        line2.setSingleLine(true);
+        line2.setEllipsize(TextUtils.TruncateAt.END);
+        line2.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, FlxUiKit.dp(ctx, 18));
         dLp.topMargin = FlxUiKit.dp(ctx, 3);
-        descTv.setLayoutParams(dLp);
-        masterMeta.addView(descTv);
+        line2.setLayoutParams(dLp);
+        if (connected) {
+            line2.setText(trafficMeter != null ? trafficMeter.currentLabel() : FlxTrafficMeter.formatPair(0, 0));
+            line2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            line2.setTypeface(Typeface.MONOSPACE);
+            line2.setFontFeatureSettings("tnum");
+            line2.setContentDescription("flx_home_live_speed");
+            if (trafficMeter != null) trafficMeter.bindView(line2, true);
+        } else {
+            line2.setText(s.t("home.proxy_off_desc"));
+            line2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            if (trafficMeter != null) trafficMeter.bindView(null, false);
+        }
+        masterMeta.addView(line2);
         masterRow.addView(masterMeta);
 
-        int modeTint = "global".equals(mode) ? p.statusBlue : p.statusSuccess;
-        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, modeTint, v -> cb.onToggleVpn());
+        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, p.statusSuccess, v -> cb.onToggleVpn());
         ((LinearLayout.LayoutParams) sw.getLayoutParams()).setMarginStart(FlxUiKit.dp(ctx, 10));
         masterRow.addView(sw);
         proxyCard.addView(masterRow);
         proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
-        // 4-cell Uniform 3-Line Grid
-        String modeVal = "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule_full");
-        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc") : (ruleCount + s.t("home.rules_suffix"));
-        String scopeVal = autoSelect ? s.t("home.all_nodes")
-            : (active != null ? ("Default".equals(active.group) ? s.t("nodes.default_sub") : active.group) : s.t("home.all_nodes"));
+        // 4-cell Uniform 3-Line Grid (3 modes: rule | global | direct; 4 strategies)
+        String rgName = ProxyRulesView.resolveRuleGroupDisplay(s, store.getRuleGroupId());
+        String modeVal = "global".equals(mode) ? s.t("home.mode_global")
+            : ("direct".equals(mode) ? s.t("home.mode_direct") : (s.t("home.mode_rule") + " \u00B7 " + rgName));
+        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc")
+            : ("direct".equals(mode) ? s.t("home.mode_direct_desc") : (ruleCount + s.t("home.rules_suffix")));
+
+        String scopeId = store.getExitScope();
+        String scopeVal = s.t("home.all_nodes");
+        if (scopeId.startsWith("sub:")) {
+            String gn = scopeId.substring(4);
+            scopeVal = "Default".equals(gn) ? s.t("nodes.default_sub") : gn;
+        } else if (scopeId.startsWith("country:") || scopeId.startsWith("proto:")) {
+            scopeVal = scopeId.substring(scopeId.indexOf(':') + 1);
+        } else if (scopeId.startsWith("node:") && active != null) {
+            scopeVal = active.name;
+        }
         String scopeSub = s.t("home.nodes_prefix") + allNodes.size() + s.t("home.nodes_suffix");
-        String stratVal = autoSelect ? s.t("home.strat_fastest") : s.t("home.strat_manual");
-        String stratSub = autoSelect ? s.t("home.strat_fastest_desc") : s.t("home.strat_manual_desc");
+
+        String strat = store.getExitStrategy();
+        boolean isSingleNode = !autoSelect || "manual".equals(strat);
+        String stratVal = isSingleNode ? s.t("home.strat_manual")
+            : ("order".equals(strat) ? s.t("home.strat_order")
+                : ("random".equals(strat) ? s.t("home.strat_random") : s.t("home.strat_fastest")));
+        String stratSub = isSingleNode ? s.t("home.strat_manual_desc")
+            : ("order".equals(strat) ? s.t("home.strat_order_desc")
+                : ("random".equals(strat) ? s.t("home.strat_random_desc") : s.t("home.strat_fastest_desc")));
+
         String exitVal = (connected && active != null) ? (active.iso + " " + active.name) : s.t("home.off_short");
         String exitSub = (connected && active != null)
             ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase(Locale.US))
             : s.t("home.enable_to_route");
 
         boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenModeSheet());
-        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenScopeSheet());
-        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, autoSelect, connected ? 1f : 0.80f, v -> cb.onOpenStrategySheet());
-        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, v -> cb.onOpenExitSheet());
+        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, "flx_home_mode", cb::onOpenModePopover);
+        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, "flx_home_scope", cb::onOpenScopePopover);
+        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, true, connected ? 1f : 0.80f, "flx_home_strat", cb::onOpenStrategyPopover);
+        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, "flx_home_exit", cb::onOpenExitPopover);
 
         if (isTablet) {
             LinearLayout r = new LinearLayout(ctx);
@@ -151,7 +180,7 @@ public final class HomeTabView {
         meshCnt.setTypeface(Typeface.MONOSPACE);
         meshCnt.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
         meshHdr.addView(meshCnt);
-        meshHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.manage_mesh") + " \u203A", v -> cb.onOpenMeshTab()));
+        meshHdr.addView(chevronLink(ctx, p, s.t("home.manage_mesh"), v -> cb.onOpenMeshTab()));
         root.addView(meshHdr);
 
         // Mesh Card
@@ -232,15 +261,35 @@ public final class HomeTabView {
         return row;
     }
 
+    private static View chevronLink(Context ctx, FlxPalette p, String label, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4));
+        row.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
+        row.setOnClickListener(onClick);
+        row.addView(FlxUiKit.label(ctx, p, label, 12, true));
+        ImageView ch = new ImageView(ctx);
+        int sz = FlxUiKit.dp(ctx, 12);
+        ch.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, sz));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
+        lp.setMarginStart(FlxUiKit.dp(ctx, 2));
+        ch.setLayoutParams(lp);
+        row.addView(ch);
+        return row;
+    }
+
     private static View buildGridCell(
         Context ctx, FlxPalette p, String l1, String l2, String l3,
-        boolean showCaret, float alpha, View.OnClickListener onClick
+        boolean showCaret, float alpha, String debugId, View.OnClickListener onClick
     ) {
         LinearLayout cell = new LinearLayout(ctx);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         cell.setAlpha(alpha);
+        cell.setContentDescription(debugId);
+        cell.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
         cell.setOnClickListener(onClick);
 
         TextView t1 = FlxUiKit.muted(ctx, p, l1, 10);
@@ -250,11 +299,8 @@ public final class HomeTabView {
         LinearLayout vRow = new LinearLayout(ctx);
         vRow.setOrientation(LinearLayout.HORIZONTAL);
         vRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        vLp.topMargin = FlxUiKit.dp(ctx, 3);
-        vLp.bottomMargin = FlxUiKit.dp(ctx, 3);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vLp.topMargin = FlxUiKit.dp(ctx, 3); vLp.bottomMargin = FlxUiKit.dp(ctx, 3);
         vRow.setLayoutParams(vLp);
 
         TextView t2 = FlxUiKit.heading(ctx, p, l2, 13);
@@ -264,9 +310,11 @@ public final class HomeTabView {
         vRow.addView(t2);
         if (showCaret) {
             ImageView caret = new ImageView(ctx);
-            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_DOWN, p.textMuted, FlxUiKit.dp(ctx, 12)));
-            caret.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12)));
+            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, FlxUiKit.dp(ctx, 11)));
+            if (cell.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) caret.setRotation(180f);
+            caret.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 11)));
             vRow.addView(caret);
+            cell.setTag(caret);
         }
         cell.addView(vRow);
 
@@ -288,6 +336,7 @@ public final class HomeTabView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11));
         if (ipAddr != null && !ipAddr.isEmpty()) {
+            row.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
             row.setOnClickListener(v -> {
                 ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-ip", ipAddr));
@@ -320,9 +369,7 @@ public final class HomeTabView {
         }
         if (isSelf) {
             TextView selfBadge = FlxUiKit.tagBadge(ctx, p, s.t("common.self"), false);
-            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
+            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             sbLp.setMarginStart(FlxUiKit.dp(ctx, 6));
             selfBadge.setLayoutParams(sbLp);
             nameLine.addView(selfBadge);

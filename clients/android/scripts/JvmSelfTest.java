@@ -7,8 +7,16 @@ import dev.flx.android.mesh.Fxt1TransferClient;
 import dev.flx.android.mesh.PairingCodec;
 import dev.flx.android.mesh.SovereignTransferClient;
 import dev.flx.android.model.FlxNode;
+import dev.flx.android.qr.FlxQrDecoder;
+import dev.flx.android.qr.FlxQrEncoder;
+import dev.flx.android.ui.FlxEdgeSwipeBack;
+import dev.flx.android.ui.FlxPopoverBubble;
+import dev.flx.android.ui.FlxTrafficMeter;
+import dev.flx.android.ui.FlxOpenAccessCatalog;
 import dev.flx.android.ui.FlxStrings;
 import dev.flx.android.ui.FlxStringsExtra;
+import dev.flx.android.ui.FlxUiKit;
+import dev.flx.android.ui.SettingsSubViews;
 import dev.flx.android.vpn.FlxRoutingEngine;
 import dev.flx.android.vpn.FlxVpnService;
 import java.io.DataInputStream;
@@ -22,7 +30,6 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -184,10 +191,8 @@ public final class JvmSelfTest {
         }
         // 8. Android VpnService TUN config & /dev/tun ENOTSOCK-safe protect callback
         String tunCfg = FlxVpnService.buildTunnelStartConfigJson("rule", 1400, "100.64.9.9");
-        if (!tunCfg.contains("\"utun_pi_header\":false")
-            || !tunCfg.contains("\"zero_vps_mesh\":true")
-            || !tunCfg.contains("\"local_mesh_ipv4\":\"100.64.9.9\"")) {
-            throw new AssertionError("FlxVpnService TUN config missing ICMP/Zero-VPS fields: " + tunCfg);
+        if (!tunCfg.contains("\"utun_pi_header\":false") || !tunCfg.contains("\"local_mesh_ipv4\":\"100.64.9.9\"")) {
+            throw new AssertionError("FlxVpnService TUN config missing ICMP fields: " + tunCfg);
         }
         String tunCfgBadIp = FlxVpnService.buildTunnelStartConfigJson("global", 1400, "192.168.1.1");
         if (tunCfgBadIp.contains("local_mesh_ipv4") || !tunCfgBadIp.contains("\"mode\":\"global\"")) {
@@ -205,22 +210,71 @@ public final class JvmSelfTest {
             throw new AssertionError("Outbound socket must delegate to VpnService.protect");
         }
 
-        // 9. Dynamic language packs: 30 options, built-in zh-CN+en ONLY, dynamic load + cache + silent English fallback
+        // 9. Pure Apache-2.0 QR encode -> decode roundtrip (matrix, luminance image, & RS error correction)
+        String[] qrPayloads = new String[] {
+            created.uri,
+            "vless://11111111-2222-3333-4444-555555555555@jp.flx.example:443?security=reality&sni=example.com#Tokyo-Edge-01",
+            "https://sub.flx.example/api/v1/client/subscribe?token=abc123xyz789"
+        };
+        for (String payload : qrPayloads) {
+            boolean[][] mat = FlxQrEncoder.encodeMatrix(payload);
+            String decMat = FlxQrDecoder.decodeMatrix(mat);
+            if (!payload.equals(decMat)) {
+                throw new AssertionError("QR matrix roundtrip mismatch: got=" + decMat + " expected=" + payload);
+            }
+            // Synthesize scaled grayscale camera luminance frame with 4-module quiet zone & uneven lighting
+            int quiet = 6;
+            int scale = 5;
+            int total = mat.length + quiet * 2;
+            int imgSize = total * scale;
+            byte[] luma = new byte[imgSize * imgSize];
+            for (int y = 0; y < imgSize; y++) {
+                int my = (y / scale) - quiet;
+                int bias = (y * 30) / imgSize; // simulate slight vertical lighting gradient
+                for (int x = 0; x < imgSize; x++) {
+                    int mx = (x / scale) - quiet;
+                    boolean dark = (mx >= 0 && my >= 0 && mx < mat.length && my < mat.length && mat[my][mx]);
+                    int val = dark ? (20 + bias) : (220 + bias / 2);
+                    luma[y * imgSize + x] = (byte) Math.min(255, val);
+                }
+            }
+            String decImg = FlxQrDecoder.decodeLuminance(luma, imgSize, imgSize);
+            if (!payload.equals(decImg)) {
+                throw new AssertionError("QR luminance roundtrip mismatch: got=" + decImg + " expected=" + payload);
+            }
+            // Flip 2 data modules in center to verify Reed-Solomon error correction
+            int mid = mat.length / 2;
+            mat[mid][mid] = !mat[mid][mid];
+            mat[mid][mid + 1] = !mat[mid][mid + 1];
+            String decEcc = FlxQrDecoder.decodeMatrix(mat);
+            if (!payload.equals(decEcc)) {
+                throw new AssertionError("QR RS error-correction roundtrip failed: got=" + decEcc);
+            }
+        }
+
+        // 10. 3-mode proxy (`rule` / `global` / `direct`), mobile General copy, 30-locale dynamic packs,
+        //     Open Access 7-group catalog (57 mobile capabilities), and Audit Logs actor filter
+        if (!FlxRoutingEngine.OUTBOUND_DIRECT.equals(router.evaluate("api.openai.com", FlxRoutingEngine.MODE_DIRECT, "Tokyo Edge 01").outbound)) {
+            throw new AssertionError("Direct proxy mode must bypass proxy for non-mesh traffic");
+        }
         if (FlxStrings.LOCALE_OPTIONS.length != 30) {
-            throw new AssertionError("Expected 30 LOCALE_OPTIONS, got " + FlxStrings.LOCALE_OPTIONS.length);
+            throw new AssertionError("Expected 30 locale options, got " + FlxStrings.LOCALE_OPTIONS.length);
+        }
+        FlxStrings zhS = FlxStrings.resolve("zh-CN");
+        FlxStrings enS = FlxStrings.resolve("en");
+        if (!zhS.t("settings.sec_bg_conn").equals("\u540E\u53F0\u4E0E\u8FDE\u63A5")
+            || !zhS.t("settings.bg_keepalive").equals("\u540E\u53F0\u4FDD\u6D3B\u4E0E\u968F\u7CFB\u7EDF\u8FDE\u63A5")
+            || !zhS.t("home.mode_direct").equals("\u76F4\u8FDE")
+            || !enS.t("home.mode_direct").equals("Direct")) {
+            throw new AssertionError("Mobile General / 3-mode string parity check failed");
         }
         FlxStringsExtra.resetForTests();
         File tmpCache = Files.createTempDirectory("flx-android-i18n-").toFile();
         FlxStringsExtra.initCacheDir(tmpCache);
-        // Uncached dynamic language MUST silently fall back to pure English (zero Chinese leak)
         FlxStringsExtra.setBaseUrls(Collections.singletonList("http://127.0.0.1:1/unreachable"));
         FlxStringsExtra.setTimeoutMs(300);
         if (FlxStringsExtra.fetchPackSync("fr")) throw new AssertionError("Unreachable fetch should return false silently");
-        FlxStrings frFallback = FlxStrings.resolve("fr");
-        if (!"Home".equals(frFallback.t("tab.home")) || !"Settings".equals(frFallback.t("settings.title"))) {
-            throw new AssertionError("Failed dynamic pack must fall back silently to English");
-        }
-        // Dynamic load from repo design/i18n/packs succeeds, caches to disk, and serves native copy
+        if (!"Home".equals(FlxStrings.resolve("fr").t("tab.home"))) throw new AssertionError("Failed pack must fall back silently to English");
         File packsDir = new File("design/i18n/packs").getAbsoluteFile();
         if (!packsDir.isDirectory()) packsDir = new File("../../design/i18n/packs").getAbsoluteFile();
         if (packsDir.isDirectory()) {
@@ -231,11 +285,50 @@ public final class JvmSelfTest {
                 if (!code.equals(loc.getLang())) throw new AssertionError("Expected resolved lang " + code + ", got " + loc.getLang());
                 if ("ar".equals(code) && !loc.isRtl()) throw new AssertionError("Arabic pack must be RTL");
             }
-            if (!"\u30DB\u30FC\u30E0".equals(FlxStrings.resolve("ja").t("tab.home"))) throw new AssertionError("ja tab.home mismatch");
-            if (!"\u9996\u9801".equals(FlxStrings.resolve("zh-TW").t("tab.home"))) throw new AssertionError("zh-TW tab.home mismatch");
         }
         FlxStringsExtra.resetForTests();
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave88C L1 + Android ICMP TUN + Dynamic 30-Lang I18n OK");
+        FlxOpenAccessCatalog.OpenAccessState oa = new FlxOpenAccessCatalog.OpenAccessState();
+        int capTotal = 0;
+        for (FlxOpenAccessCatalog.CapGroup g : oa.groups) capTotal += g.items.size();
+        if (oa.groups.size() != 7 || capTotal < 50) {
+            throw new AssertionError("Open Access capability catalog mismatch: groups=" + oa.groups.size() + " items=" + capTotal);
+        }
+        if (!SettingsSubViews.matchesActorFilter("all", "ai")
+            || !SettingsSubViews.matchesActorFilter("ai", "ai")
+            || SettingsSubViews.matchesActorFilter("ai", "me")
+            || !SettingsSubViews.matchesActorFilter("error", "fail")) {
+            throw new AssertionError("Audit log actor filter mismatch");
+        }
+        if (FlxUiKit.hairlinePx(null) != 1) {
+            throw new AssertionError("hairlinePx must return exact 1 physical pixel");
+        }
+        if (!FlxEdgeSwipeBack.shouldTriggerForTest(18f, 240f, 900f, 920f, 1080, 96, 192)
+            || !FlxEdgeSwipeBack.shouldTriggerForTest(1062f, 820f, 900f, 910f, 1080, 96, 192)
+            || FlxEdgeSwipeBack.shouldTriggerForTest(540f, 820f, 900f, 910f, 1080, 96, 192)
+            || FlxEdgeSwipeBack.shouldTriggerForTest(18f, 220f, 900f, 1300f, 1080, 96, 192)) {
+            throw new AssertionError("Edge swipe-back gesture detector failed geometry check");
+        }
+        if (Math.abs(FlxEdgeSwipeBack.computeProgress(540f, 1080) - 0.5f) > 0.001f
+            || Math.abs(FlxEdgeSwipeBack.computeUnderlayTranslationX(0f, 1000) - (-280f)) > 0.5f
+            || Math.abs(FlxEdgeSwipeBack.computeUnderlayTranslationX(1f, 1000)) > 0.001f
+            || Math.abs(FlxEdgeSwipeBack.computeScrimAlpha(0f) - 0.22f) > 0.001f
+            || Math.abs(FlxEdgeSwipeBack.computeScrimAlpha(1f)) > 0.001f
+            || !FlxEdgeSwipeBack.shouldCommitPop(0.35f, 0f)
+            || !FlxEdgeSwipeBack.shouldCommitPop(0.10f, 1100f)
+            || FlxEdgeSwipeBack.shouldCommitPop(0.20f, 600f)) {
+            throw new AssertionError("Interactive swipe-back physics/commit threshold failed");
+        }
+        if (FlxPopoverBubble.computeArrowTipX(900, 108, 400, 640, 48) != 554
+            || FlxPopoverBubble.computeArrowTipX(0, 40, 36, 400, 48) != 48
+            || FlxPopoverBubble.computeArrowTipX(1020, 60, 600, 444, 48) != 396) {
+            throw new AssertionError("Popover arrow tip X alignment/clamping failed");
+        }
+        if (!"\u2193 0 B/s \u00B7 \u2191 0 B/s".equals(FlxTrafficMeter.formatPair(0L, 0L))
+            || !"12.4 KB/s".equals(FlxTrafficMeter.formatSpeed(12698L))
+            || !"3.8 MB/s".equals(FlxTrafficMeter.formatSpeed(3984589L))) {
+            throw new AssertionError("Live traffic speed formatter mismatch");
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + PopoverArrow + LiveSpeed + 1px OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

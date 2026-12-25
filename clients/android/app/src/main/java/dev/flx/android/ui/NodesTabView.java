@@ -8,7 +8,6 @@ import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -41,10 +40,11 @@ public final class NodesTabView {
         void onOpenAddSheet();
         void onImportInput(String rawInput);
         void onScanQr();
+        void onPickQrImage();
         void onPingAll();
         void onRefreshSub(String groupKey);
-        void onOpenSubMenu(String groupKey);
-        void onOpenNodeMenu(FlxNode node);
+        void onOpenSubMenu(View anchor, String groupKey);
+        void onOpenNodeMenu(View anchor, FlxNode node);
         void onSelectNode(String nodeId);
         void onRemoveNode(String nodeId);
     }
@@ -98,22 +98,19 @@ public final class NodesTabView {
         }
 
         String curFilter = (groupFilter == null || groupFilter.isEmpty()) ? "all" : groupFilter;
-        String filterLabel = "all".equals(curFilter) ? s.t("nodes.filter_all") : displayGroupName(s, curFilter);
+        String filterLabel = "all".equals(curFilter) ? s.t("nodes.filter_all")
+            : (curFilter.startsWith("country:") || curFilter.startsWith("proto:")
+                ? curFilter.substring(curFilter.indexOf(':') + 1) : displayGroupName(s, curFilter));
         String curSort = (sortMode == null || sortMode.isEmpty()) ? "default" : sortMode;
-        String sortLabel = "rtt".equals(curSort) ? s.t("nodes.sort_rtt")
-            : ("name".equals(curSort) ? s.t("nodes.sort_name") : s.t("nodes.sort_default"));
-        String nextSort = "default".equals(curSort) ? "rtt" : ("rtt".equals(curSort) ? "name" : "default");
-
-        List<String> filterCycle = new ArrayList<>();
-        filterCycle.add("all");
-        filterCycle.addAll(rawGroups.keySet());
-        String nextFilter = filterCycle.get((filterCycle.indexOf(curFilter) + 1) % filterCycle.size());
+        String sortLabel = "rtt".equals(curSort) ? (s.isZh() ? "\u5EF6\u8FDF\u4F18\u5148" : "Lowest Latency")
+            : ("name".equals(curSort) ? s.t("nodes.sort_name")
+                : ("proto".equals(curSort) ? (s.isZh() ? "\u6309\u534F\u8BAE" : "By Protocol") : s.t("nodes.sort_default")));
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
-            filterLabel, v -> cb.onFilterChanged(nextFilter),
+            filterLabel, anchor -> FlxSearchPopovers.showNodeFilterPopover(anchor, p, s, allNodes, curFilter, cb::onFilterChanged, cb::onOpenAddSheet),
             s.t("nodes.search_hint"), searchQuery, cb::onSearchChanged,
-            sortLabel, v -> cb.onSortChanged(nextSort)
+            sortLabel, anchor -> FlxSearchPopovers.showNodeSortPopover(anchor, p, s, curSort, cb::onSortChanged)
         ));
 
         String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.US);
@@ -121,11 +118,13 @@ public final class NodesTabView {
 
         for (Map.Entry<String, List<FlxNode>> entry : rawGroups.entrySet()) {
             String grpKey = entry.getKey();
-            if (!"all".equals(curFilter) && !curFilter.equals(grpKey)) continue;
+            if (!"all".equals(curFilter) && !curFilter.startsWith("country:") && !curFilter.startsWith("proto:") && !curFilter.equals(grpKey)) continue;
             String dispName = displayGroupName(s, grpKey);
             boolean groupSelfMatch = q.isEmpty() || dispName.toLowerCase(Locale.US).contains(q);
             List<FlxNode> visible = new ArrayList<>();
             for (FlxNode n : entry.getValue()) {
+                if (curFilter.startsWith("country:") && !curFilter.substring(8).equalsIgnoreCase(n.iso == null ? "XX" : n.iso)) continue;
+                if (curFilter.startsWith("proto:") && !curFilter.substring(6).equalsIgnoreCase(formatProto(n.protocol))) continue;
                 if (groupSelfMatch) {
                     visible.add(n);
                 } else {
@@ -177,27 +176,38 @@ public final class NodesTabView {
         LinearLayout titleWrap = new LinearLayout(ctx);
         titleWrap.setOrientation(LinearLayout.HORIZONTAL);
         titleWrap.setGravity(Gravity.CENTER_VERTICAL);
-        titleWrap.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams twLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        twLp.setMarginEnd(FlxUiKit.dp(ctx, 8));
+        titleWrap.setLayoutParams(twLp);
+
+        LinearLayout innerRow = new LinearLayout(ctx);
+        innerRow.setOrientation(LinearLayout.HORIZONTAL);
+        innerRow.setGravity(Gravity.CENTER_VERTICAL);
+        innerRow.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
 
         TextView title = FlxUiKit.heading(ctx, p, dispName, 14);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        titleWrap.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+        innerRow.addView(title);
 
         TextView cnt = FlxUiKit.tagBadge(ctx, p, grpNodes.size() + s.t("nodes.count_suffix"), false);
         LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         cntLp.setMarginStart(FlxUiKit.dp(ctx, 6));
-        cntLp.setMarginEnd(FlxUiKit.dp(ctx, 4));
         cnt.setLayoutParams(cntLp);
-        titleWrap.addView(cnt);
+        innerRow.addView(cnt);
+        titleWrap.addView(innerRow);
         topRow.addView(titleWrap);
 
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.SPEED, v -> cb.onPingAll()));
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.REFRESH, v -> cb.onRefreshSub(grpKey)));
-        topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenSubMenu(grpKey)));
+        topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenSubMenu(v, grpKey)));
         hdrWrap.addView(topRow);
 
         // Sub-row: host + usage/expiry
@@ -247,7 +257,7 @@ public final class NodesTabView {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(selected ? p.bgExpand : p.bgCard);
+        row.setBackground(FlxUiKit.pressableRect(ctx, selected ? p.bgExpand : p.bgCard, 0, 0, !p.isLightSurface, false));
         row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
         row.setOnClickListener(v -> cb.onSelectNode(node.id));
 
@@ -256,11 +266,26 @@ public final class NodesTabView {
         ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 10));
         row.addView(dot);
 
+        LinearLayout leftWrap = new LinearLayout(ctx);
+        leftWrap.setOrientation(LinearLayout.HORIZONTAL);
+        leftWrap.setGravity(Gravity.CENTER_VERTICAL);
+        leftWrap.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout inner = new LinearLayout(ctx);
+        inner.setOrientation(LinearLayout.HORIZONTAL);
+        inner.setGravity(Gravity.CENTER_VERTICAL);
+        inner.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+
         TextView nm = FlxUiKit.label(ctx, p, node.name, 13, false);
         if (selected) nm.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         nm.setSingleLine(true);
         nm.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(nm);
+        nm.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+        inner.addView(nm);
 
         TextView proto = FlxUiKit.monoBadge(ctx, p, formatProto(node.protocol), p.bgSubtle, p.textSecondary);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
@@ -268,7 +293,7 @@ public final class NodesTabView {
         );
         pLp.setMarginStart(FlxUiKit.dp(ctx, 6));
         proto.setLayoutParams(pLp);
-        row.addView(proto);
+        inner.addView(proto);
 
         if (selected) {
             TextView exitTag = FlxUiKit.tagBadge(ctx, p, s.t("nodes.exit_tag"), true);
@@ -277,12 +302,10 @@ public final class NodesTabView {
             );
             eLp.setMarginStart(FlxUiKit.dp(ctx, 5));
             exitTag.setLayoutParams(eLp);
-            row.addView(exitTag);
+            inner.addView(exitTag);
         }
-
-        View sp = new View(ctx);
-        sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        row.addView(sp);
+        leftWrap.addView(inner);
+        row.addView(leftWrap);
 
         String rttStr = node.rttMs == -2 ? s.t("nodes.timeout") : FlxFfiBridge.formatLatencyMs(node.rttMs);
         TextView rtt = new TextView(ctx);
@@ -295,13 +318,14 @@ public final class NodesTabView {
         rtt.setPadding(FlxUiKit.dp(ctx, 6), 0, FlxUiKit.dp(ctx, 4), 0);
         row.addView(rtt);
 
-        row.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenNodeMenu(node)));
+        row.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenNodeMenu(v, node)));
         return row;
     }
 
     private static View miniIconBtn(Context ctx, FlxPalette p, FlxIcons.Kind kind, View.OnClickListener onClick) {
         FrameLayout f = new FrameLayout(ctx);
         f.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 28), FlxUiKit.dp(ctx, 28)));
+        f.setBackground(FlxUiKit.pressableOval(ctx, android.graphics.Color.TRANSPARENT, 0, !p.isLightSurface, false));
         ImageView iv = new ImageView(ctx);
         iv.setImageDrawable(FlxIcons.create(kind, p.textSecondary, FlxUiKit.dp(ctx, 14)));
         iv.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));
@@ -328,38 +352,8 @@ public final class NodesTabView {
             Collections.sort(list, Comparator.comparingInt(n -> n.rttMs <= 0 ? 99999 : n.rttMs));
         } else if ("name".equals(mode)) {
             Collections.sort(list, Comparator.comparing(n -> n.name.toLowerCase(Locale.US)));
+        } else if ("proto".equals(mode)) {
+            Collections.sort(list, Comparator.comparing(n -> formatProto(n.protocol).toLowerCase(Locale.US)));
         }
-    }
-
-    public static View buildAddSubSheetContent(Context ctx, FlxPalette p, FlxStrings s, Callbacks cb, Runnable dismiss) {
-        LinearLayout box = new LinearLayout(ctx);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(FlxUiKit.muted(ctx, p, s.t("nodes.sub_desc"), 12));
-
-        EditText input = FlxUiKit.inputField(ctx, p, s.t("nodes.input_hint"), "");
-        LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        inLp.topMargin = FlxUiKit.dp(ctx, 10);
-        inLp.bottomMargin = FlxUiKit.dp(ctx, 12);
-        input.setLayoutParams(inLp);
-        box.addView(input);
-
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView imp = FlxUiKit.primaryButton(ctx, p, s.t("nodes.import"), v -> {
-            String raw = input.getText().toString().trim();
-            if (!raw.isEmpty()) { cb.onImportInput(raw); dismiss.run(); }
-        });
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        b1.setMarginEnd(FlxUiKit.dp(ctx, 8));
-        imp.setLayoutParams(b1);
-        row.addView(imp);
-
-        TextView qr = FlxUiKit.secondaryButton(ctx, p, s.t("nodes.scan_qr"), v -> { dismiss.run(); cb.onScanQr(); });
-        qr.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(qr);
-        box.addView(row);
-        return box;
     }
 }
