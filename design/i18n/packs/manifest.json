@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "builtin_locales": [
     "zh-CN",
     "en"
@@ -44,351 +44,351 @@
       "file": "zh-TW.json",
       "dir": "ltr",
       "system_label": "系統",
-      "bytes": 109138,
-      "sha256": "77bb1312591a87c3ebf7198b3f97ddbfc24130d0dfc9f583a984b1689e9ef3bd",
+      "bytes": 179746,
+      "sha256": "a4786ec1884c9bffd665638f817d63f9a50946a8108470af064f14bcc70ebf4a",
       "counts": {
-        "v1": 559,
+        "v1": 1482,
         "ui": 1090,
-        "android": 232,
-        "harmony": 57
+        "android": 295,
+        "harmony": 105
       }
     },
     "ja": {
       "file": "ja.json",
       "dir": "ltr",
       "system_label": "システム",
-      "bytes": 124066,
-      "sha256": "061446e9970ae138191a19d4c2ec4e675e276715fa09f81fce736eddf85aeaf9",
+      "bytes": 198291,
+      "sha256": "ed264144676e852b9a1d82cfa22d247d9799893c265b258085ca2d35c553a3ab",
       "counts": {
-        "v1": 559,
+        "v1": 1482,
         "ui": 1090,
-        "android": 232,
-        "harmony": 57
+        "android": 295,
+        "harmony": 105
       }
     },
     "ko": {
       "file": "ko.json",
       "dir": "ltr",
       "system_label": "시스템",
-      "bytes": 89327,
-      "sha256": "f0980d577e078b04f7bd13d0d16d160995e8ab3f407a138fd52683b5e925b98d",
+      "bytes": 187244,
+      "sha256": "32280519eaab8631de65575a78d44af3e328889d0161776198cfe0e65e4f6483",
       "counts": {
-        "v1": 559,
-        "ui": 676,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "fr": {
       "file": "fr.json",
       "dir": "ltr",
       "system_label": "Système",
-      "bytes": 86252,
-      "sha256": "cafebae7dea7e3817e43f60c0fad57ac457793f44ada9c77a4749a18e520977b",
+      "bytes": 181123,
+      "sha256": "637b1722b29828a75c74e2d7a29d3e8a644536ea303609547e165f06994b6fbf",
       "counts": {
-        "v1": 559,
-        "ui": 676,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "de": {
       "file": "de.json",
       "dir": "ltr",
       "system_label": "System",
-      "bytes": 110624,
-      "sha256": "8fdf1c702cc6cc0b648c65612b85a61a4850f295119272e65a0e8a51f0401afc",
+      "bytes": 179632,
+      "sha256": "a80e38d24832d96963172baa41d44fbeb94af36c4f08866b756edce153d4d704",
       "counts": {
-        "v1": 559,
+        "v1": 1482,
         "ui": 1090,
-        "android": 232,
-        "harmony": 57
+        "android": 295,
+        "harmony": 105
       }
     },
     "es": {
       "file": "es.json",
       "dir": "ltr",
       "system_label": "Sistema",
-      "bytes": 84922,
-      "sha256": "6371e96a54e908fac7933fb290e1922aa547a35e000c933fcdb8ca98519ce764",
+      "bytes": 179689,
+      "sha256": "0ed53da35ba3a3174e5f37332b21735434db804f05a91fc648a6e3ff97d39f70",
       "counts": {
-        "v1": 559,
-        "ui": 676,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "pt": {
       "file": "pt.json",
       "dir": "ltr",
       "system_label": "Sistema",
-      "bytes": 84350,
-      "sha256": "7c13789bac2596e8ac9df6a2b28f75b213143b6892a4b42e420614c574dc0f84",
+      "bytes": 179040,
+      "sha256": "61f4ae278ae5ddb33a15d4aa4115b6461e443561820d6511e5340a021d79c506",
       "counts": {
-        "v1": 559,
-        "ui": 676,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "it": {
       "file": "it.json",
       "dir": "ltr",
       "system_label": "Sistema",
-      "bytes": 56736,
-      "sha256": "d946763df0110f8849c272d06f2962acffa9128cec6d5aaf9387143aa70ac62e",
+      "bytes": 177964,
+      "sha256": "d4f08692decd66ad44470b8d58a392fe8c0904f6523919c87a443d32272771df",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "nl": {
       "file": "nl.json",
       "dir": "ltr",
       "system_label": "Systeem",
-      "bytes": 56381,
-      "sha256": "acb76cdabbf0f0a07e11fb35daa71abc6bf4c762a500091f06204261ca2a028a",
+      "bytes": 177076,
+      "sha256": "d6a4c75e20d4a77775950555dbb04081a887f66564d6e3bac417e98ec7a90738",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "ru": {
       "file": "ru.json",
       "dir": "ltr",
       "system_label": "Система",
-      "bytes": 111212,
-      "sha256": "99a13a8999e8baf4eeb412ec164f3326f553b3949d229058d2af4f8ecb55891b",
+      "bytes": 219662,
+      "sha256": "12fc938a0ba8b54e68956bacbb1127c3e109defdea8f2db669ccb18a4a4c9832",
       "counts": {
-        "v1": 559,
-        "ui": 676,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "uk": {
       "file": "uk.json",
       "dir": "ltr",
       "system_label": "Система",
-      "bytes": 74802,
-      "sha256": "0d62e5415c9cd3fae2a822b72e6e83104ed11ab49bed053bbd99330082d9e6e1",
+      "bytes": 210555,
+      "sha256": "c824608be0ea4cd0d2e213c480a13ea8dd7a5a8390744b70c918eaa023abac48",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "pl": {
       "file": "pl.json",
       "dir": "ltr",
       "system_label": "System",
-      "bytes": 57575,
-      "sha256": "fe3098648a4874196d8b829100b8e79cba5d640aa9f6685e8adbe59beba6f391",
+      "bytes": 179320,
+      "sha256": "55eb3c8f588e3bec59051cfb88fd028aab7c21941f955827db7d3ccf2575eabc",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "tr": {
       "file": "tr.json",
       "dir": "ltr",
       "system_label": "Sistem",
-      "bytes": 58408,
-      "sha256": "1442de97e36c9772cc54f0f7335ce120464a1f02ce69066ca0e877e4264a1b4a",
+      "bytes": 180690,
+      "sha256": "9c38161ddde43ca133594ee6b5c3fe9403d9a0ba0bc2497f50dafdf4be086a5d",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "ar": {
       "file": "ar.json",
       "dir": "rtl",
       "system_label": "النظام",
-      "bytes": 137272,
-      "sha256": "43059b394be1d5e17c3331bbb9e6292742b03d08ae73d8691e21f11903ef9b34",
+      "bytes": 216775,
+      "sha256": "8179607e9e48907d1db99f757aea15975093bfba0e82f430469c867b793c884c",
       "counts": {
-        "v1": 559,
+        "v1": 1482,
         "ui": 1090,
-        "android": 232,
-        "harmony": 57
+        "android": 295,
+        "harmony": 105
       }
     },
     "fa": {
       "file": "fa.json",
       "dir": "rtl",
       "system_label": "سیستم",
-      "bytes": 70578,
-      "sha256": "7a1c46e197d4c35057ec21ae2eff85e0d7c44487463cf142336cdefc252b96b8",
+      "bytes": 203565,
+      "sha256": "91fdbb77359205303d78edeec6092fd2a38040562e5ca7e29eb31b3092a95917",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "he": {
       "file": "he.json",
       "dir": "rtl",
       "system_label": "מערכת",
-      "bytes": 63923,
-      "sha256": "f0f263cff31436566f3164196fe06c5a37392e8ab095dd0d5bca5d32a5c54c5b",
+      "bytes": 191622,
+      "sha256": "e4c69a742e141cccc1a903215f7266ad07cf9fd4f87d4de4cdb50b4ce26cf0a2",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "hi": {
       "file": "hi.json",
       "dir": "ltr",
       "system_label": "सिस्टम",
-      "bytes": 131430,
-      "sha256": "0f7391b1cec86476e7521bd924b76781aa45d2f378d354943be225dd0ede648b",
+      "bytes": 249790,
+      "sha256": "220060be482050ab53368df9965e12fa40dd008ddfad3dd158f879f0a6bd2e6a",
       "counts": {
-        "v1": 559,
-        "ui": 676,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "th": {
       "file": "th.json",
       "dir": "ltr",
       "system_label": "ระบบ",
-      "bytes": 90330,
-      "sha256": "3d11675d2266eedd2d0bb271d02f4d5ab92dbfd0f384a8629181415f19916e94",
+      "bytes": 239365,
+      "sha256": "2b476ef7fc5054d54058860540ac62231d81695722667e717f0aae80b9a5edab",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "vi": {
       "file": "vi.json",
       "dir": "ltr",
       "system_label": "Hệ thống",
-      "bytes": 62405,
-      "sha256": "040b961619f6eacc538f8ca29b633136a05b58db3c4d86502dfeef0f44b233de",
+      "bytes": 188204,
+      "sha256": "923159cfd4528f2fb2ebf9250d4bb3551305f181fba57208a151f5e9b564ee4f",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "id": {
       "file": "id.json",
       "dir": "ltr",
       "system_label": "Sistem",
-      "bytes": 55596,
-      "sha256": "932adf29752f29fe4faea9a6bbf5bcdbc3a14a41dfc5eaaef3045e09f1ec7b29",
+      "bytes": 176267,
+      "sha256": "374a2586742f9aa794662c3cc068a0689ed4b877608380c3d2571aeebca2f350",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "ms": {
       "file": "ms.json",
       "dir": "ltr",
       "system_label": "Sistem",
-      "bytes": 56153,
-      "sha256": "2f4b4ee999a29431785110f9c71b5007759937f629b489129b33558414d4134f",
+      "bytes": 177036,
+      "sha256": "9784cfe98705daee85bf55f71b8d2721104cc40d2678add74f4293d58f439cd5",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "sv": {
       "file": "sv.json",
       "dir": "ltr",
       "system_label": "System",
-      "bytes": 56181,
-      "sha256": "f5aecd5dab8995901452a80bfc3b2b07b6b984a488efd8b249cf31e327e1e4e5",
+      "bytes": 176626,
+      "sha256": "06d1302cfa564513a77fc50f8bd7f412c9fa890c4e6bcca831be66063d0369dc",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "da": {
       "file": "da.json",
       "dir": "ltr",
       "system_label": "System",
-      "bytes": 55013,
-      "sha256": "e7ad6b624c61ca42ec2270f230da185b8e0ee39979c94e7ad5588c6ddcfdc171",
+      "bytes": 175029,
+      "sha256": "6bef00d47c31471e677f025dfec499971a5929da3fb23e30983dda32d2a02994",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "nb": {
       "file": "nb.json",
       "dir": "ltr",
       "system_label": "System",
-      "bytes": 55336,
-      "sha256": "7eb3e183180514a20da31d050a48f68885e2c1f83ab940205f3bcdc8c7aa1de9",
+      "bytes": 175456,
+      "sha256": "75ac47bccf6ee99ff29cd71552c707ea983ecee940ac97d83b5d726c7bd3ed6f",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "fi": {
       "file": "fi.json",
       "dir": "ltr",
       "system_label": "Järjestelmä",
-      "bytes": 57770,
-      "sha256": "c54a644bc1498c0fea8b2be218bdaa5b1b4b09f940b8aef46c24923979ab83c9",
+      "bytes": 179557,
+      "sha256": "2a3edf0456860ae215e20611fd3da913c2a4b3ae2b3337d17a095819fe6fd80a",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "cs": {
       "file": "cs.json",
       "dir": "ltr",
       "system_label": "Systém",
-      "bytes": 58461,
-      "sha256": "f41fc9c3273a17433a1a7f7da79a208ef822a1cd79567bf48ea1f9d064db9f16",
+      "bytes": 180918,
+      "sha256": "63bab15e0e677e0bb108a16cfef7b0d1b62302ebcdb151e571198c845f369f5f",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     },
     "el": {
       "file": "el.json",
       "dir": "ltr",
       "system_label": "Σύστημα",
-      "bytes": 80273,
-      "sha256": "8f40aa76c14a0481692906fdc870913d49eb7605ed793ce6288fe95b06bfeaef",
+      "bytes": 221222,
+      "sha256": "1a5b771f453b23f42057c72d57a76995b31114421978145f98279e47e0cedb5a",
       "counts": {
-        "v1": 559,
-        "ui": 242,
-        "android": 232,
-        "harmony": 57
+        "v1": 1482,
+        "ui": 1090,
+        "android": 295,
+        "harmony": 105
       }
     }
   }

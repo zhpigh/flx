@@ -66,7 +66,7 @@ final class V1I18nAndCursorTests: XCTestCase {
             ("兜底规则", "Fallback Rule", "フォールバック"),
             // Mesh
             ("全部设备", "All Devices", "全デバイス"),
-            ("配对新设备", "Pair New Device", "デバイスをペアリング"),
+            ("默认局域网", "Default LAN", "デフォルトLAN"),
             ("隐身模式", "Stealth Mode", "ステルスモード"),
             // Feedback & Menubar
             ("反馈与建议", "Feedback & Suggestions", "フィードバックと提案"),
@@ -92,11 +92,18 @@ final class V1I18nAndCursorTests: XCTestCase {
         for check in screenChecks {
             XCTAssertEqual(V1Copy.t(store, check.zh), check.ja, "ja mismatch for \(check.zh)")
         }
+        // Wave 2A canonical Stage-1 terms dynamically served from design/i18n/packs/ja.json
+        XCTAssertEqual(V1Copy.t(store, "添加设备"), "デバイスを追加")
+        XCTAssertEqual(V1Copy.t(store, "尚未连接其他设备"), "接続済みデバイスなし")
+        XCTAssertEqual(V1Copy.t(store, "分享链接"), "リンクを共有")
+        XCTAssertEqual(V1Copy.t(store, "配对短码"), "ショートコード")
+        XCTAssertEqual(V1Copy.t(store, "连接设备"), "デバイスに接続")
 
         store.setPreference("zh-TW")
         XCTAssertEqual(store.activeCanonicalLanguageCode, "zh-TW")
         XCTAssertEqual(V1Copy.t(store, "首页"), "首頁")
         XCTAssertEqual(V1Copy.t(store, "设置"), "設定")
+        XCTAssertEqual(V1Copy.t(store, "添加设备"), "添加裝置")
 
         store.setPreference("zh-CN")
         XCTAssertEqual(store.activeCanonicalLanguageCode, "zh-CN")
