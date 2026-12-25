@@ -169,6 +169,33 @@ struct MainControlWindow: View {
             )
             .flxFillWLead()
             .flxPad(.top, 40).flxPad(.leading, 12).flxPad(.trailing, 8).flxPad(.bottom, 14)
+        let themeFooterItem: AnyView = {
+            let cur = themeController.preference
+            if isRailCollapsed {
+                let tip = flxThemeTooltip(cur, localeStore: localeStore)
+                let isHov = hoveredItem == "theme_cycle"
+                return _flxPlainBtn(
+                    flxThemeModeIcon(cur, size: 17, strokeWidth: 1.4, color: isHov ? palette.textPrimary : palette.textSecondary)
+                        .flxFlexFrame(maxWidth: .infinity, alignment: .center)
+                        .flxFrame(height: 36)
+                        .craftBg(isHov ? palette.rowHoverFill : .clear, radius: 7)
+                        .flxShapeRR(7)
+                ) {
+                    let next = flxNextThemePreference(themeController.preference)
+                    flxTask { await viewModel.setThemePreference(next) }
+                }
+                .flxA11yLabel(tip).flxHelp(tip)
+                .flxHover { hoveredItem = $0 ? "theme_cycle" : (hoveredItem == "theme_cycle" ? nil : hoveredItem) }
+            }
+            return flxThemeSegmentedPill(
+                selected: cur,
+                palette: palette,
+                localeStore: localeStore,
+                buttonHeight: 24
+            ) { pref in
+                flxTask { await viewModel.setThemePreference(pref) }
+            }.flxPad(.top, 6)
+        }()
         let bottomItems: [AnyView] = [
             railNavButton(
                 id: "feedback",
@@ -189,7 +216,8 @@ struct MainControlWindow: View {
                 badgeDot: (viewModel.releaseScope.showsBuiltinAi && viewModel.totalActiveAiGovernanceCount > 0) ? palette.statusAmber : nil
             ) {
                 viewModel.openSettings(section: viewModel.activeSettingsSection)
-            }
+            },
+            themeFooterItem
         ]
         return flxVList(alignment: isRailCollapsed ? .center : .leading, spacing: 0, [
             brandHdr,
@@ -204,9 +232,9 @@ struct MainControlWindow: View {
                     isSelected: isSelected,
                     badgeDot: nil
                 ) { viewModel.selectPage(page) }
-            }).flxPadH(isRailCollapsed ? 8 : 8),
+            }).flxPadH(8),
             flxSpacer(16),
-            flxVC(2, bottomItems).flxPadH(isRailCollapsed ? 8 : 8).flxPad(.bottom, 10)
+            flxVC(2, bottomItems).flxPadH(8).flxPad(.bottom, 8)
         ])
     }
 
@@ -245,45 +273,26 @@ struct MainControlWindow: View {
         case .home:
             return AnyView(HomeOverviewView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
         case .connect:
-            if viewModel.releaseScope == .v1 {
-                return ProxyWorkspaceView(
-                    viewModel: viewModel,
-                    themeController: themeController,
-                    localeStore: localeStore,
-                    middleColumnWidth: $middleColumnWidth,
-                    isRailCollapsed: $isRailCollapsed,
-                    initialDetailStripExpanded: initialDetailStripExpanded,
-                    initialInspectorPresented: initialInspectorPresented
-                )
+            #if !FLX_LEAN_RELEASE
+            if viewModel.releaseScope != .v1 {
+                return AnyView(ConnectView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth, isRailCollapsed: $isRailCollapsed, initialDetailStripExpanded: initialDetailStripExpanded, initialInspectorPresented: initialInspectorPresented))
             }
-            return AnyView(ConnectView(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore,
-                middleColumnWidth: $middleColumnWidth,
-                isRailCollapsed: $isRailCollapsed,
-                initialDetailStripExpanded: initialDetailStripExpanded,
-                initialInspectorPresented: initialInspectorPresented
-            ))
+            #endif
+            return ProxyWorkspaceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth, isRailCollapsed: $isRailCollapsed, initialDetailStripExpanded: initialDetailStripExpanded, initialInspectorPresented: initialInspectorPresented)
         case .rules:
-            if viewModel.releaseScope == .v1 {
-                return ProxyWorkspaceView(
-                    viewModel: viewModel,
-                    themeController: themeController,
-                    localeStore: localeStore,
-                    middleColumnWidth: $middleColumnWidth,
-                    isRailCollapsed: $isRailCollapsed,
-                    initialDetailStripExpanded: initialDetailStripExpanded,
-                    initialInspectorPresented: initialInspectorPresented,
-                    forceSubTab: .rules
-                )
+            #if !FLX_LEAN_RELEASE
+            if viewModel.releaseScope != .v1 {
+                return AnyView(RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
             }
-            return AnyView(RulesPageView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
+            #endif
+            return ProxyWorkspaceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth, isRailCollapsed: $isRailCollapsed, initialDetailStripExpanded: initialDetailStripExpanded, initialInspectorPresented: initialInspectorPresented, forceSubTab: .rules)
         case .devices:
-            if viewModel.releaseScope == .v1 {
-                return V1MeshView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
+            #if !FLX_LEAN_RELEASE
+            if viewModel.releaseScope != .v1 {
+                return AnyView(DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth))
             }
-            return AnyView(DevicesView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, middleColumnWidth: $middleColumnWidth))
+            #endif
+            return V1MeshView(viewModel: viewModel, themeController: themeController, localeStore: localeStore)
         #if !FLX_LEAN_RELEASE
         case .ai:
             return AnyView(AiGovernanceView(viewModel: viewModel, themeController: themeController, localeStore: localeStore))
