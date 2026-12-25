@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { FLX_THEME_IDS, FlxHarmonyPalette, FlxThemeId } from '../theme/FlxThemeTokens';
+import {
+  FLX_THEME_IDS,
+  FlxHarmonyPalette,
+  FlxThemeId,
+  themeLabel,
+  themeTooltip
+} from '../theme/FlxThemeTokens';
+import { resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
 import {
   FlxHarmonyPermissionItem,
   FlxHarmonyReleaseScope,
@@ -121,6 +128,7 @@ export struct FlxV1ZeroTabFeedbackPanel {
 export struct FlxV1SettingsPanel {
   @Prop palette: FlxHarmonyPalette;
   @Prop scope: FlxHarmonyReleaseScope;
+  @Prop locale: string = 'en';
   @Link themePreference: FlxThemeId;
   @Link settingsTab: FlxV1SettingsTab;
   @Link virtualNicEnabled: boolean;
@@ -157,14 +165,15 @@ export struct FlxV1SettingsPanel {
       }
 
       if (this.settingsTab === 'general') {
-        Text('Appearance (System | Light | Dark)').fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+        Text(resolveHarmonyCopy(this.locale).themeHeading).fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
         Row({ space: 6 }) {
           ForEach(FLX_THEME_IDS as FlxThemeId[], (tid: FlxThemeId) => {
-            Button(tid)
+            Button(themeLabel(tid, this.locale))
               .layoutWeight(1)
               .height(36)
               .fontColor(this.palette.textPrimary)
               .backgroundColor(this.themePreference === tid ? this.palette.bgSegActive : this.palette.bgTrack)
+              .accessibilityText(themeTooltip(tid, this.locale))
               .onClick(() => { this.themePreference = tid; })
           }, (tid: FlxThemeId) => tid)
         }.width('100%')

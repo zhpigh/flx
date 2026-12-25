@@ -53,6 +53,7 @@ public struct FlxIosHomeView: View {
 
     @State private var selectedTab: FlxIosTab = .home
     @State private var proxySubTab: Int = 0
+    @State private var isSidebarCollapsed: Bool = false
     @State private var settingsOpen: Bool = false
     @State private var settingsTab: FlxV1SettingsTab = .general
     @State private var showFeedbackModal: Bool = false
@@ -92,6 +93,7 @@ public struct FlxIosHomeView: View {
             }
         }
         .background(palette.bgCanvas.color.ignoresSafeArea())
+        .preferredColorScheme(themeStore.preferredColorScheme)
         .sheet(isPresented: $showFeedbackModal) {
             FlxIosZeroTabFeedbackModal(
                 v1Store: v1Store,
@@ -111,7 +113,8 @@ public struct FlxIosHomeView: View {
     // MARK: - iPadOS Landscape Split Sidebar + Pushed Full-Window Settings
 
     private var ipadDesktopLayout: some View {
-        Group {
+        VStack(spacing: 0) {
+            FlxIosIpadTopStatusChrome(palette: palette)
             if settingsOpen {
                 FlxIosPushedSettingsView(
                     themeStore: themeStore,
@@ -123,7 +126,14 @@ public struct FlxIosHomeView: View {
                 )
             } else {
                 HStack(spacing: 0) {
-                    ipadSidebar
+                    FlxIosIpadSidebar(
+                        themeStore: themeStore,
+                        palette: palette,
+                        selectedTab: $selectedTab,
+                        isCollapsed: $isSidebarCollapsed,
+                        onFeedback: { showFeedbackModal = true },
+                        onSettings: { settingsOpen = true }
+                    )
                     Rectangle()
                         .fill(palette.borderHairline.color)
                         .frame(width: FlxMobileMetrics.hairlinePt)
@@ -135,80 +145,52 @@ public struct FlxIosHomeView: View {
         }
     }
 
-    private var ipadSidebar: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                FlxIosBrandMark(size: 20, isDark: palette.isDark)
-                Text("flx")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(palette.textPrimary.color)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 14)
-
-            ForEach(FlxV1NavItem.desktopPrimary) { item in
-                let tab = mapNavToTab(item)
-                sidebarRow(title: navTitle(item), active: selectedTab == tab) {
-                    selectedTab = tab
-                }
-            }
-            Spacer()
-            sidebarRow(title: "Feedback", active: false) {
-                showFeedbackModal = true
-            }
-            sidebarRow(title: "Settings", active: false) {
-                settingsOpen = true
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.bottom, 12)
-        .frame(width: FlxMobileMetrics.ipadSidebarWidthPt)
-        .background(palette.bgSidebar.color)
-    }
-
-    private func sidebarRow(title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13, weight: active ? .semibold : .regular))
-                .foregroundColor(active ? palette.textPrimary.color : palette.textSecondary.color)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                .padding(.horizontal, 10)
-                .background(active ? palette.bgSidebarActive.color : Color.clear)
-                .clipShape(RoundedRectangle(cornerRadius: 7))
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - iPhone Bottom 5-Tab Shell
+    // MARK: - iPhone Top Chrome + Canvas + Bottom 5-Tab Bar
 
     private var iphoneMobileLayout: some View {
-        TabView(selection: $selectedTab) {
-            homeTab
-                .tabItem { Label("Home", systemImage: "house") }
-                .tag(FlxIosTab.home)
-            proxyTab
-                .tabItem { Label("Proxy", systemImage: "network") }
-                .tag(FlxIosTab.proxy)
-            meshTab
-                .tabItem { Label("Mesh", systemImage: "point.3.connected.trianglepath.dotted") }
-                .tag(FlxIosTab.mesh)
-            FlxIosZeroTabFeedbackModal(
-                v1Store: v1Store,
-                wave3031Store: wave3031Store,
-                knownHosts: viewModel.nodes.map(\.server),
+        VStack(spacing: 0) {
+            FlxIosMobileTopChromeBar(
+                title: selectedTab == .home ? "flx" : mobileTabTitle(selectedTab),
+                showBrand: selectedTab == .home,
                 palette: palette
-            )
-            .tabItem { Label("Feedback", systemImage: "bubble.left") }
-            .tag(FlxIosTab.feedback)
-            FlxIosSettingsMobileList(
-                themeStore: themeStore,
-                wave3031Store: wave3031Store,
-                v1Store: v1Store,
-                palette: palette,
-                selectedTab: $settingsTab
-            )
-            .tabItem { Label("Settings", systemImage: "slider.horizontal.3") }
-            .tag(FlxIosTab.settings)
+            ) {
+                if selectedTab == .home {
+                    Button(viewModel.connected ? "Connected" : "Off") { viewModel.connected.toggle() }
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 30)
+                        .background(viewModel.connected ? palette.accent.color : palette.bgTrack.color)
+                        .foregroundColor(viewModel.connected ? palette.accentContrast.color : palette.textPrimary.color)
+                        .clipShape(Capsule())
+                }
+            }
+
+            Group {
+                switch selectedTab {
+                case .home: homeTab
+                case .proxy: proxyTab
+                case .mesh: meshTab
+                case .feedback:
+                    FlxIosZeroTabFeedbackModal(
+                        v1Store: v1Store,
+                        wave3031Store: wave3031Store,
+                        knownHosts: viewModel.nodes.map(\.server),
+                        palette: palette
+                    )
+                case .settings:
+                    FlxIosSettingsMobileList(
+                        themeStore: themeStore,
+                        wave3031Store: wave3031Store,
+                        v1Store: v1Store,
+                        palette: palette,
+                        selectedTab: $settingsTab
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(palette.bgCanvas.color)
+
+            FlxIosMobileBottomTabBar(selectedTab: $selectedTab, palette: palette)
         }
     }
 
@@ -376,19 +358,9 @@ public struct FlxIosHomeView: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 
-    private func mapNavToTab(_ item: FlxV1NavItem) -> FlxIosTab {
-        switch item {
-        case .home: return .home
-        case .proxy: return .proxy
-        case .mesh: return .mesh
-        case .feedback: return .feedback
-        case .settings: return .settings
-        }
-    }
-
-    private func navTitle(_ item: FlxV1NavItem) -> String {
-        switch item {
-        case .home: return "Home"
+    private func mobileTabTitle(_ tab: FlxIosTab) -> String {
+        switch tab {
+        case .home: return "flx"
         case .proxy: return "Proxy"
         case .mesh: return "Mesh"
         case .feedback: return "Feedback"

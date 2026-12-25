@@ -9,6 +9,9 @@ export interface FlxHarmonyPalette {
   bgCanvas: string;
   bgSidebar: string;
   bgSidebarActive: string;
+  mobileChromeBg: string;
+  systemBarBg: string;
+  systemBarContent: string;
   bgSubtle: string;
   bgExpand: string;
   bgElevated: string;
@@ -46,6 +49,9 @@ export const FLX_PALETTES: FlxHarmonyPalettes = {
     bgCanvas: '#ECECEC',
     bgSidebar: '#F8F8F8',
     bgSidebarActive: '#E9E9E9',
+    mobileChromeBg: '#FFFFFF',
+    systemBarBg: '#FFFFFF',
+    systemBarContent: '#111111',
     bgSubtle: '#F5F5F5',
     bgExpand: '#F5F5F5',
     bgElevated: '#FFFFFF',
@@ -73,6 +79,9 @@ export const FLX_PALETTES: FlxHarmonyPalettes = {
     bgCanvas: '#0A0A0A',
     bgSidebar: '#131313',
     bgSidebarActive: '#222222',
+    mobileChromeBg: '#131313',
+    systemBarBg: '#131313',
+    systemBarContent: '#F5F5F5',
     bgSubtle: '#111111',
     bgExpand: '#111111',
     bgElevated: '#171717',
@@ -100,4 +109,82 @@ export function resolveHarmonyPalette(preference: FlxThemeId, systemDark: boolea
     return systemDark ? FLX_PALETTES.dark : FLX_PALETTES.light;
   }
   return preference === 'dark' ? FLX_PALETTES.dark : FLX_PALETTES.light;
+}
+
+export interface FlxWindowSystemBarSpec {
+  statusBarColor: string;
+  statusBarContentColor: string;
+  navigationBarColor: string;
+  navigationBarContentColor: string;
+}
+
+/**
+ * Builds HarmonyOS `setWindowSystemBarProperties` colors aligned with `design/tokens/tokens.json`:
+ * Light `#FFFFFF` (dark content `#111111`) / Dark `#131313` (light content `#F5F5F5`).
+ */
+export function buildSystemBarProperties(palette: FlxHarmonyPalette): FlxWindowSystemBarSpec {
+  return {
+    statusBarColor: palette.systemBarBg,
+    statusBarContentColor: palette.systemBarContent,
+    navigationBarColor: palette.mobileChromeBg,
+    navigationBarContentColor: palette.systemBarContent
+  };
+}
+
+/** Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.). */
+export function themeLabel(id: FlxThemeId, locale: string = 'en'): string {
+  const norm = locale.replace('_', '-').toLowerCase();
+  if (norm.startsWith('zh-hant') || norm.startsWith('zh-tw') || norm.startsWith('zh-hk')) {
+    return id === 'light' ? '淺色' : (id === 'dark' ? '深色' : '系統');
+  }
+  if (norm.startsWith('zh')) {
+    return id === 'light' ? '浅色' : (id === 'dark' ? '深色' : '系统');
+  }
+  if (norm.startsWith('ja')) {
+    return id === 'light' ? 'ライト' : (id === 'dark' ? 'ダーク' : 'システム');
+  }
+  if (norm.startsWith('ar')) {
+    return id === 'light' ? 'فاتح' : (id === 'dark' ? 'داكن' : 'النظام');
+  }
+  return id === 'light' ? 'Light' : (id === 'dark' ? 'Dark' : 'System');
+}
+
+/** Localized tooltip / accessibility label with localized prefix (zero Chinese leak in non-Chinese locales). */
+export function themeTooltip(id: FlxThemeId, locale: string = 'en'): string {
+  const norm = locale.replace('_', '-').toLowerCase();
+  const label = themeLabel(id, locale);
+  if (norm.startsWith('zh-hant') || norm.startsWith('zh-tw') || norm.startsWith('zh-hk')) {
+    return `主題：${label}`;
+  }
+  if (norm.startsWith('zh')) {
+    return `主题：${label}`;
+  }
+  if (norm.startsWith('ja')) {
+    return `テーマ：${label}`;
+  }
+  if (norm.startsWith('ar')) {
+    return `المظهر: ${label}`;
+  }
+  return `Theme: ${label}`;
+}
+
+/** Owner-approved theme labels strictly `系统 / 浅色 / 深色`. */
+export function themeLabelZh(id: FlxThemeId): string {
+  return themeLabel(id, 'zh-Hans');
+}
+
+/** Tooltip / accessibility label for zh-Hans (`主题：系统 / 浅色 / 深色`). */
+export function themeTooltipZh(id: FlxThemeId): string {
+  return themeTooltip(id, 'zh-Hans');
+}
+
+/** Deterministic theme cycle order for collapsed sidebar single-icon toggle. */
+export function nextThemeId(id: FlxThemeId): FlxThemeId {
+  if (id === 'system') {
+    return 'light';
+  }
+  if (id === 'light') {
+    return 'dark';
+  }
+  return 'system';
 }

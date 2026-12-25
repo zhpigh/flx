@@ -210,6 +210,41 @@ public struct FlxBackupSummary: Equatable, Sendable {
     public init() {}
 }
 
+/// Owner-approved V1 Mobile/Tablet chrome colors and sidebar theme-switcher contract.
+public enum FlxV1ThemeChromeContract {
+    public static let mobileChromeBgLight = "#FFFFFF"
+    public static let mobileChromeBgDark = "#131313"
+    public static let systemBarBgLight = "#FFFFFF"
+    public static let systemBarBgDark = "#131313"
+    public static let systemBarContentLight = "#111111"
+    public static let systemBarContentDark = "#F5F5F5"
+    public static let canvasBgLight = "#ECECEC"
+    public static let canvasBgDark = "#0A0A0A"
+    public static let themeLabelsZh = ["系统", "浅色", "深色"]
+    public static let themeTooltipsZh = ["主题：系统", "主题：浅色", "主题：深色"]
+    public static let themeLabelsEn = ["System", "Light", "Dark"]
+    public static let themeTooltipsEn = ["Theme: System", "Theme: Light", "Theme: Dark"]
+    public static let sidebarDividerAboveThemeSwitcher = false
+
+    public static func localizedThemeTooltip(themeId: String, locale: String) -> String {
+        let norm = locale.replacingOccurrences(of: "_", with: "-").lowercased()
+        if norm.hasPrefix("zh-hant") || norm.hasPrefix("zh-tw") || norm.hasPrefix("zh-hk") {
+            let lbl = themeId == "light" ? "淺色" : (themeId == "dark" ? "深色" : "系統")
+            return "主題：\(lbl)"
+        }
+        if norm.hasPrefix("zh") {
+            let lbl = themeId == "light" ? "浅色" : (themeId == "dark" ? "深色" : "系统")
+            return "主题：\(lbl)"
+        }
+        if norm.hasPrefix("ja") {
+            let lbl = themeId == "light" ? "ライト" : (themeId == "dark" ? "ダーク" : "システム")
+            return "テーマ：\(lbl)"
+        }
+        let lbl = themeId == "light" ? "Light" : (themeId == "dark" ? "Dark" : "System")
+        return "Theme: \(lbl)"
+    }
+}
+
 /// Consolidated V1 observable store for iOS & iPadOS.
 public final class FlxIosV1Store: ObservableObject {
     public let scope: FlxReleaseScope = .v1Ios

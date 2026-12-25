@@ -13,6 +13,52 @@ public enum FlxThemeId: String, Codable, CaseIterable, Equatable, Sendable, Iden
     case dark = "dark"
 
     public var id: String { rawValue }
+
+    /// Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.).
+    public func displayLabel(locale: String = Locale.preferredLanguages.first ?? "en") -> String {
+        let norm = locale.replacingOccurrences(of: "_", with: "-").lowercased()
+        if norm.hasPrefix("zh-hant") || norm.hasPrefix("zh-tw") || norm.hasPrefix("zh-hk") {
+            switch self { case .system: return "系統"; case .light: return "淺色"; case .dark: return "深色" }
+        }
+        if norm.hasPrefix("zh") {
+            switch self { case .system: return "系统"; case .light: return "浅色"; case .dark: return "深色" }
+        }
+        if norm.hasPrefix("ja") {
+            switch self { case .system: return "システム"; case .light: return "ライト"; case .dark: return "ダーク" }
+        }
+        if norm.hasPrefix("ko") {
+            switch self { case .system: return "시스템"; case .light: return "라이트"; case .dark: return "다크" }
+        }
+        if norm.hasPrefix("ar") {
+            switch self { case .system: return "النظام"; case .light: return "فاتح"; case .dark: return "داكن" }
+        }
+        switch self { case .system: return "System"; case .light: return "Light"; case .dark: return "Dark" }
+    }
+
+    /// Localized tooltip / accessibility label with localized prefix (zero Chinese leak in non-Chinese locales).
+    public func tooltip(locale: String = Locale.preferredLanguages.first ?? "en") -> String {
+        let norm = locale.replacingOccurrences(of: "_", with: "-").lowercased()
+        let label = displayLabel(locale: locale)
+        if norm.hasPrefix("zh-hant") || norm.hasPrefix("zh-tw") || norm.hasPrefix("zh-hk") { return "主題：\(label)" }
+        if norm.hasPrefix("zh") { return "主题：\(label)" }
+        if norm.hasPrefix("ja") { return "テーマ：\(label)" }
+        if norm.hasPrefix("ko") { return "테마: \(label)" }
+        if norm.hasPrefix("ar") { return "المظهر: \(label)" }
+        return "Theme: \(label)"
+    }
+
+    public var displayLabelZh: String { displayLabel(locale: "zh-Hans") }
+    public var displayLabelEn: String { displayLabel(locale: "en") }
+    public var tooltipZh: String { tooltip(locale: "zh-Hans") }
+
+    /// Deterministic cycle order for collapsed sidebar single-icon theme toggle.
+    public var next: FlxThemeId {
+        switch self {
+        case .system: return .light
+        case .light: return .dark
+        case .dark: return .system
+        }
+    }
 }
 
 /// Immutable sRGB color token with pure-neutral R===G===B verification helper.
@@ -51,6 +97,9 @@ public struct FlxIosPalette: Equatable, Sendable {
     public let bgCanvas: FlxColorToken
     public let bgSidebar: FlxColorToken
     public let bgSidebarActive: FlxColorToken
+    public let mobileChromeBg: FlxColorToken
+    public let systemBarBg: FlxColorToken
+    public let systemBarContent: FlxColorToken
     public let bgSubtle: FlxColorToken
     public let bgExpand: FlxColorToken
     public let bgElevated: FlxColorToken
@@ -76,6 +125,9 @@ public struct FlxIosPalette: Equatable, Sendable {
         bgCanvas: FlxColorToken("#ECECEC"),
         bgSidebar: FlxColorToken("#F8F8F8"),
         bgSidebarActive: FlxColorToken("#E9E9E9"),
+        mobileChromeBg: FlxColorToken("#FFFFFF"),
+        systemBarBg: FlxColorToken("#FFFFFF"),
+        systemBarContent: FlxColorToken("#111111"),
         bgSubtle: FlxColorToken("#F5F5F5"),
         bgExpand: FlxColorToken("#F5F5F5"),
         bgElevated: FlxColorToken("#FFFFFF"),
@@ -102,6 +154,9 @@ public struct FlxIosPalette: Equatable, Sendable {
         bgCanvas: FlxColorToken("#0A0A0A"),
         bgSidebar: FlxColorToken("#131313"),
         bgSidebarActive: FlxColorToken("#222222"),
+        mobileChromeBg: FlxColorToken("#131313"),
+        systemBarBg: FlxColorToken("#131313"),
+        systemBarContent: FlxColorToken("#F5F5F5"),
         bgSubtle: FlxColorToken("#111111"),
         bgExpand: FlxColorToken("#111111"),
         bgElevated: FlxColorToken("#171717"),
@@ -138,8 +193,10 @@ public enum FlxMobileMetrics {
     public static let headingFontPt: CGFloat = 22
     public static let stagePaddingPt: CGFloat = 16
     public static let hairlinePt: CGFloat = 0.5
+    public static let chromeHairlinePt: CGFloat = 1.0
     public static let shadowRadiusPt: CGFloat = 0
     public static let ipadSidebarWidthPt: CGFloat = 168
+    public static let ipadSidebarCollapsedWidthPt: CGFloat = 72
     public static let ipadSettingsSidebarWidthPt: CGFloat = 184
     public static let iconStrokeWidthPt: CGFloat = 1.5
     public static let extensionMemorySoftWatermarkBytes: UInt64 = 12 * 1024 * 1024
@@ -174,4 +231,20 @@ public final class FlxIosThemeStore: ObservableObject {
     public func palette(systemIsDark: Bool) -> FlxIosPalette {
         FlxIosPalette.resolve(preference, systemIsDark: systemIsDark)
     }
+
+    public func cycleTheme() {
+        select(preference.next)
+    }
+
+    #if canImport(SwiftUI)
+    /// Maps persisted preference to SwiftUI preferredColorScheme so iOS/iPadOS status bar
+    /// content stays dark on Light `#FFFFFF` chrome and light on Dark `#131313` chrome.
+    public var preferredColorScheme: ColorScheme? {
+        switch preference {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+    #endif
 }

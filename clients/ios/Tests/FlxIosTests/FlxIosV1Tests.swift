@@ -81,4 +81,24 @@ final class FlxIosV1Tests: XCTestCase {
         XCTAssertTrue(oaSet.contains("\"stdio_enabled\":false"))
         XCTAssertTrue(oaSet.contains("\"http_enabled\":true"))
     }
+
+    func testMobileChromeColorsAndThemeLabelsContract() {
+        XCTAssertEqual(FlxV1ThemeChromeContract.mobileChromeBgLight, "#FFFFFF")
+        XCTAssertEqual(FlxV1ThemeChromeContract.mobileChromeBgDark, "#131313")
+        XCTAssertEqual(FlxV1ThemeChromeContract.systemBarBgLight, "#FFFFFF")
+        XCTAssertEqual(FlxV1ThemeChromeContract.systemBarBgDark, "#131313")
+        XCTAssertEqual(FlxV1ThemeChromeContract.canvasBgLight, "#ECECEC")
+        XCTAssertEqual(FlxV1ThemeChromeContract.canvasBgDark, "#0A0A0A")
+        XCTAssertEqual(FlxV1ThemeChromeContract.themeLabelsZh, ["系统", "浅色", "深色"])
+        XCTAssertEqual(FlxV1ThemeChromeContract.themeTooltipsZh, ["主题：系统", "主题：浅色", "主题：深色"])
+        XCTAssertEqual(FlxV1ThemeChromeContract.themeLabelsEn, ["System", "Light", "Dark"])
+        XCTAssertEqual(FlxV1ThemeChromeContract.themeTooltipsEn, ["Theme: System", "Theme: Light", "Theme: Dark"])
+        XCTAssertEqual(FlxV1ThemeChromeContract.localizedThemeTooltip(themeId: "system", locale: "zh-Hans"), "主题：系统")
+        XCTAssertEqual(FlxV1ThemeChromeContract.localizedThemeTooltip(themeId: "system", locale: "en"), "Theme: System")
+        XCTAssertEqual(FlxV1ThemeChromeContract.localizedThemeTooltip(themeId: "light", locale: "en-US"), "Theme: Light")
+        XCTAssertEqual(FlxV1ThemeChromeContract.localizedThemeTooltip(themeId: "dark", locale: "ja"), "テーマ：ダーク")
+        XCTAssertFalse(FlxV1ThemeChromeContract.localizedThemeTooltip(themeId: "system", locale: "en").contains("主题："))
+        XCTAssertFalse(FlxV1ThemeChromeContract.themeLabelsZh.contains("跟随系统"))
+        XCTAssertFalse(FlxV1ThemeChromeContract.sidebarDividerAboveThemeSwitcher)
+    }
 }

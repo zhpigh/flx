@@ -4,12 +4,37 @@
 
 from __future__ import annotations
 
+import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from flx_rpc_client import FlxLinuxRpcClient
 from flx_wave18_models import AUTO_FASTEST_OUTBOUND, OutboundNode
 from flx_wave86_l1_models import format_latency_ms
+
+YOUKUN_MOTION_DURATION_MS = 420
+YOUKUN_MOTION_THROTTLE_S = 1.2
+
+
+class YoukunLinuxMotionController:
+    """SSOT 420ms Youkun click micro-motion for Wayland/X11/StatusNotifierItem tray."""
+
+    def __init__(self) -> None:
+        self._last_trigger_monotonic = -YOUKUN_MOTION_THROTTLE_S
+
+    @staticmethod
+    def is_reduce_motion_enabled() -> bool:
+        return os.environ.get("FLX_REDUCE_MOTION") == "1" or os.environ.get("GTK_ENABLE_ANIMATIONS") == "0"
+
+    def try_trigger(self, now: Optional[float] = None) -> bool:
+        if self.is_reduce_motion_enabled():
+            return False
+        ts = time.monotonic() if now is None else now
+        if (ts - self._last_trigger_monotonic) < YOUKUN_MOTION_THROTTLE_S:
+            return False
+        self._last_trigger_monotonic = ts
+        return True
 
 V1_RELEASE_SCOPE: Dict[str, bool] = {
     "show_builtin_ai": False,
@@ -32,6 +57,84 @@ V1_SETTINGS_TABS: Tuple[str, ...] = (
 SUB_FETCH_VIA_OPTIONS: Tuple[str, ...] = ("auto", "direct", "proxy")
 SUB_USER_AGENT_OPTIONS: Tuple[str, ...] = ("flx", "clash", "shadowrocket")
 BACKUP_FILE_EXTENSION = "flxbackup"
+
+THEME_LABELS_ZH: Dict[str, str] = {"system": "系统", "light": "浅色", "dark": "深色"}
+THEME_LABELS_EN: Dict[str, str] = {"system": "System", "light": "Light", "dark": "Dark"}
+THEME_ICON_KEYS: Dict[str, str] = {"system": "monitor", "light": "sun", "dark": "moon"}
+
+
+def theme_label(theme_id: str, locale: str = "en") -> str:
+    """Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.)."""
+    norm = (locale or "en").replace("_", "-").lower()
+    if norm.startswith(("zh-hant", "zh-tw", "zh-hk")):
+        return {"system": "系統", "light": "淺色", "dark": "深色"}.get(theme_id, "系統")
+    if norm.startswith("zh"):
+        return THEME_LABELS_ZH.get(theme_id, "系统")
+    if norm.startswith("ja"):
+        return {"system": "システム", "light": "ライト", "dark": "ダーク"}.get(theme_id, "システム")
+    if norm.startswith("ko"):
+        return {"system": "시스템", "light": "라이트", "dark": "다크"}.get(theme_id, "시스템")
+    if norm.startswith("ar"):
+        return {"system": "النظام", "light": "فاتح", "dark": "داكن"}.get(theme_id, "النظام")
+    return THEME_LABELS_EN.get(theme_id, "System")
+
+
+def theme_tooltip(theme_id: str, locale: str = "en") -> str:
+    """Localized theme tooltip with localized prefix (zero Chinese leak in non-Chinese locales)."""
+    norm = (locale or "en").replace("_", "-").lower()
+    lbl = theme_label(theme_id, locale)
+    if norm.startswith(("zh-hant", "zh-tw", "zh-hk")):
+        return f"主題：{lbl}"
+    if norm.startswith("zh"):
+        return f"主题：{lbl}"
+    if norm.startswith("ja"):
+        return f"テーマ：{lbl}"
+    if norm.startswith("ko"):
+        return f"테마: {lbl}"
+    if norm.startswith("ar"):
+        return f"المظهر: {lbl}"
+    return f"Theme: {lbl}"
+
+
+def theme_label_zh(theme_id: str) -> str:
+    return theme_label(theme_id, "zh-Hans")
+
+
+def theme_tooltip_zh(theme_id: str) -> str:
+    return theme_tooltip(theme_id, "zh-Hans")
+
+
+def next_theme_id(theme_id: str) -> str:
+    if theme_id == "system":
+        return "light"
+    if theme_id == "light":
+        return "dark"
+    return "system"
+
+
+def build_sidebar_theme_switcher_model(
+    theme_id: str = "system", sidebar_collapsed: bool = False, locale: str = "en"
+) -> Dict[str, Any]:
+    """Approved frameless-above sidebar bottom quick theme switcher (zero horizontal divider line)."""
+    active = theme_id if theme_id in THEME_LABELS_ZH else "system"
+    return {
+        "active_theme": active,
+        "active_tooltip": theme_tooltip(active, locale),
+        "next_theme": next_theme_id(active),
+        "collapsed": bool(sidebar_collapsed),
+        "mode": "cycle_icon" if sidebar_collapsed else "segmented_3",
+        "has_divider_above": False,
+        "items": [
+            {
+                "id": tid,
+                "icon": THEME_ICON_KEYS[tid],
+                "label": theme_label(tid, locale),
+                "tooltip": theme_tooltip(tid, locale),
+                "selected": tid == active,
+            }
+            for tid in ("system", "light", "dark")
+        ],
+    }
 
 
 @dataclass(frozen=True)

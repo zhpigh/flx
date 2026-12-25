@@ -40,6 +40,11 @@ export interface HarmonyCopyBundle {
   feedbackRouteRelay: string;
   feedbackRouteGithub: string;
   feedbackRouteMail: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
+  themeTooltipPrefix: string;
+  themeHeading: string;
 }
 
 const COPY_MAP: Record<string, HarmonyCopyBundle> = {
@@ -77,7 +82,12 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     feedbackConsentLabel: '我已核对上方脱敏内容，同意提交',
     feedbackRouteRelay: '1. 匿名直传',
     feedbackRouteGithub: '2. GitHub Issue',
-    feedbackRouteMail: '3. 复制邮件诊断包'
+    feedbackRouteMail: '3. 复制邮件诊断包',
+    themeSystem: '系统',
+    themeLight: '浅色',
+    themeDark: '深色',
+    themeTooltipPrefix: '主题：',
+    themeHeading: '主题（系统 / 浅色 / 深色）'
   },
   'en': {
     dir: 'ltr',
@@ -113,7 +123,12 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     feedbackConsentLabel: 'I reviewed the sanitized preview and consent to submit',
     feedbackRouteRelay: '1. Anonymous Relay',
     feedbackRouteGithub: '2. GitHub Issue',
-    feedbackRouteMail: '3. Copy Email Bundle'
+    feedbackRouteMail: '3. Copy Email Bundle',
+    themeSystem: 'System',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    themeTooltipPrefix: 'Theme: ',
+    themeHeading: 'Theme (System / Light / Dark)'
   },
   'ja': {
     dir: 'ltr',
@@ -149,7 +164,12 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     feedbackConsentLabel: '内容を確認し送信に同意します',
     feedbackRouteRelay: '1. 匿名リレー送信',
     feedbackRouteGithub: '2. GitHub Issue',
-    feedbackRouteMail: '3. メール束をコピー'
+    feedbackRouteMail: '3. メール束をコピー',
+    themeSystem: 'システム',
+    themeLight: 'ライト',
+    themeDark: 'ダーク',
+    themeTooltipPrefix: 'テーマ：',
+    themeHeading: 'テーマ（システム / ライト / ダーク）'
   },
   'ar': {
     dir: 'rtl',
@@ -185,7 +205,12 @@ const COPY_MAP: Record<string, HarmonyCopyBundle> = {
     feedbackConsentLabel: 'راجعت المعاينة المنقحة وأوافق على الإرسال',
     feedbackRouteRelay: '1. إرسال عبر المرحل المجهول',
     feedbackRouteGithub: '2. فتح GitHub Issue',
-    feedbackRouteMail: '3. نسخ حزمة البريد'
+    feedbackRouteMail: '3. نسخ حزمة البريد',
+    themeSystem: 'النظام',
+    themeLight: 'فاتح',
+    themeDark: 'داكن',
+    themeTooltipPrefix: 'المظهر: ',
+    themeHeading: 'المظهر (النظام / فاتح / داكن)'
   }
 };
 
