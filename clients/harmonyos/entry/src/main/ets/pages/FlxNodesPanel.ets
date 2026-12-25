@@ -63,10 +63,16 @@ export struct FlxNodesPanel {
     }
   }
 
-  build() {
+  private fastestSubtitle(): string {
     const fastest = resolveAutoFastest(this.nodes, this.policies);
-    const visible = filterAndSortNodes(this.nodes, this.filterScope, '', this.query, this.sortMode);
+    return fastest ? `Current: ${fastest.name} (${formatLatencyMs(fastest.lastRttMs)})` : 'Probing...';
+  }
 
+  private visibleNodes(): FlxOutboundNode[] {
+    return filterAndSortNodes(this.nodes, this.filterScope, '', this.query, this.sortMode);
+  }
+
+  build() {
     Column({ space: 12 }) {
       TextInput({ placeholder: 'Filter nodes / region / protocol', text: this.query })
         .fontSize(16)
@@ -101,7 +107,7 @@ export struct FlxNodesPanel {
             .fontSize(15)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.palette.textPrimary)
-          Text(fastest ? `Current: ${fastest.name} (${formatLatencyMs(fastest.lastRttMs)})` : 'Probing...')
+          Text(this.fastestSubtitle())
             .fontSize(12)
             .fontColor(this.palette.textSecondary)
         }
@@ -126,7 +132,7 @@ export struct FlxNodesPanel {
       })
 
       List({ space: 8 }) {
-        ForEach(visible, (node: FlxOutboundNode) => {
+        ForEach(this.visibleNodes(), (node: FlxOutboundNode) => {
           ListItem() {
             Row() {
               Text(node.regionIso)
@@ -154,7 +160,7 @@ export struct FlxNodesPanel {
             .bindContextMenu(this.nodeContextMenu(node.name), ResponseType.LongPress)
           }
           .swipeAction({ end: this.nodeSwipeActions(node.name) })
-        })
+        }, (node: FlxOutboundNode) => node.name)
       }
       .width('100%')
       .layoutWeight(1)

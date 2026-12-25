@@ -2,7 +2,13 @@
 
 import { vpnExtension, VpnExtensionAbility } from '@kit.NetworkKit';
 import { Want } from '@kit.AbilityKit';
-import * as flxNative from 'libflx_ohos_napi.so';
+import {
+  flx_engine_create,
+  flx_engine_destroy,
+  flx_tunnel_set_protect_callback,
+  flx_tunnel_start_with_fd,
+  flx_tunnel_stop
+} from 'libflx_ohos_napi.so';
 
 const FAKE_IP_GATEWAY = '198.18.0.1'; // +1
 const FAKE_IP_DNS = '198.18.0.2';     // +2
@@ -70,27 +76,40 @@ export default class FlxVpnExtensionAbility extends VpnExtensionAbility {
       isIPv6Accepted: true,
       isInternal: false,
       isBlocking: false,
-      blockedApplications: [this.context.abilityInfo.bundleName]
+      blockedApplications: [this.context.extensionAbilityInfo.bundleName]
     };
 
-    const tunFd = await connection.create(vpnConfig);
+    let tunFd = -1;
+    try {
+      tunFd = await connection.create(vpnConfig);
+    } catch {
+      return;
+    }
     if (tunFd < 0) {
       return;
     }
 
-    const handle = flxNative.flx_engine_create(configJson);
+    const handle = flx_engine_create(configJson);
     if (handle === 0n) {
-      await connection.destroy();
+      try {
+        await connection.destroy();
+      } catch {
+        // Ignore cleanup failure when engine creation fails.
+      }
       return;
     }
     this.engineHandle = handle;
 
-    flxNative.flx_tunnel_set_protect_callback(handle, (socketFd: number): number => {
-      connection.protect(socketFd);
-      return 0;
+    flx_tunnel_set_protect_callback(handle, (socketFd: number): number => {
+      try {
+        connection.protect(socketFd);
+        return 0;
+      } catch {
+        return -1;
+      }
     });
 
-    const rc = flxNative.flx_tunnel_start_with_fd(handle, tunFd, configJson);
+    const rc = flx_tunnel_start_with_fd(handle, tunFd, configJson);
     if (rc !== 0) {
       await this.teardown();
     }
@@ -102,12 +121,16 @@ export default class FlxVpnExtensionAbility extends VpnExtensionAbility {
 
   private async teardown(): Promise<void> {
     if (this.engineHandle !== 0n) {
-      flxNative.flx_tunnel_stop(this.engineHandle);
-      flxNative.flx_engine_destroy(this.engineHandle);
+      flx_tunnel_stop(this.engineHandle);
+      flx_engine_destroy(this.engineHandle);
       this.engineHandle = 0n;
     }
     if (this.vpnConnection !== null) {
-      await this.vpnConnection.destroy();
+      try {
+        await this.vpnConnection.destroy();
+      } catch {
+        // Ignore cleanup failure during teardown.
+      }
       this.vpnConnection = null;
     }
   }

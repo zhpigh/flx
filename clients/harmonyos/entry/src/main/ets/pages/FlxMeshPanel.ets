@@ -45,8 +45,21 @@ export struct FlxMeshPanel {
     return this.peers.filter((p) => (p.circleId ?? 'personal') === this.selectedCircleId);
   }
 
+  private updatePeerState(p: FlxMeshPeer, state: 'connected' | 'disconnected', rttMs: number | null): FlxMeshPeer {
+    return {
+      peerId: p.peerId,
+      displayName: p.displayName,
+      virtualIp: p.virtualIp,
+      medium: p.medium,
+      rttMs: rttMs,
+      lifecycleState: state,
+      ownership: p.ownership,
+      sharesEgress: p.sharesEgress,
+      circleId: p.circleId
+    };
+  }
+
   build() {
-    const visiblePeers = this.visibleCirclePeers();
     Scroll() {
       Column({ space: 16 }) {
         // Multi-Circle Hard Isolation (single-circle auto-hide + per-circle VPN share)
@@ -125,7 +138,7 @@ export struct FlxMeshPanel {
 
         // 3-State Device Lifecycle (strictly isolated by selectedCircleId)
         Column({ space: 8 }) {
-          if (visiblePeers.length === 0) {
+          if (this.visibleCirclePeers().length === 0) {
             Text(`0 peers in circle '${this.selectedCircleId}' (hard_isolated)`)
               .fontSize(12)
               .fontColor(this.palette.textSecondary)
@@ -134,7 +147,7 @@ export struct FlxMeshPanel {
               .backgroundColor(this.palette.bgSubtle)
               .borderRadius(10)
           }
-          ForEach(visiblePeers, (peer: FlxMeshPeer) => {
+          ForEach(this.visibleCirclePeers(), (peer: FlxMeshPeer) => {
             Column({ space: 8 }) {
               Row() {
                 Text(`${peer.displayName} (${peer.lifecycleState})`)
@@ -151,13 +164,13 @@ export struct FlxMeshPanel {
                 if (peer.lifecycleState === 'connected') {
                   Button(this.copy.disconnectKeep).height(40).onClick(() => {
                     this.peers = this.peers.map((p) =>
-                      p.peerId === peer.peerId ? { ...p, lifecycleState: 'disconnected', rttMs: null } : p
+                      p.peerId === peer.peerId ? this.updatePeerState(p, 'disconnected', null) : p
                     );
                   })
                 } else if (peer.lifecycleState === 'disconnected') {
                   Button(this.copy.reconnect).height(40).onClick(() => {
                     this.peers = this.peers.map((p) =>
-                      p.peerId === peer.peerId ? { ...p, lifecycleState: 'connected', rttMs: 14 } : p
+                      p.peerId === peer.peerId ? this.updatePeerState(p, 'connected', 14) : p
                     );
                   })
                   Button(this.copy.forgetDevice).height(40).onClick(() => {
@@ -166,7 +179,7 @@ export struct FlxMeshPanel {
                 } else {
                   Button('Approve').height(40).onClick(() => {
                     this.peers = this.peers.map((p) =>
-                      p.peerId === peer.peerId ? { ...p, lifecycleState: 'connected', rttMs: 12 } : p
+                      p.peerId === peer.peerId ? this.updatePeerState(p, 'connected', 12) : p
                     );
                   })
                   Button('Reject').height(40).onClick(() => {
@@ -180,7 +193,7 @@ export struct FlxMeshPanel {
             .backgroundColor(this.palette.bgSubtle)
             .borderRadius(10)
             .alignItems(HorizontalAlign.Start)
-          })
+          }, (peer: FlxMeshPeer) => peer.peerId)
         }
         .width('100%')
 
@@ -195,7 +208,7 @@ export struct FlxMeshPanel {
             Text(`${s.group} · ${s.nodeCount} nodes · ${s.regionTags.join(', ')} (URL Hidden)`)
               .fontSize(13)
               .fontColor(this.palette.textSecondary)
-          })
+          }, (s: FlxSubscriptionSummary) => s.group)
 
           ForEach(this.shareRequests, (req: FlxSubShareRequest) => {
             Row({ space: 8 }) {
@@ -203,7 +216,7 @@ export struct FlxMeshPanel {
               Button(this.copy.shareFull).height(40).onClick(() => { this.decideShare(req.requestId, 'full'); })
               Button(this.copy.shareReject).height(40).onClick(() => { this.decideShare(req.requestId, 'reject'); })
             }
-          })
+          }, (req: FlxSubShareRequest) => req.requestId)
         }
         .width('100%')
         .padding(14)
@@ -219,7 +232,7 @@ export struct FlxMeshPanel {
             .fontColor(this.palette.textPrimary)
           ForEach(HARMONY_NETWORK_GUIDE_STEPS as string[], (step: string) => {
             Text(step).fontSize(13).fontColor(this.palette.textSecondary)
-          })
+          }, (step: string) => step)
           Button(this.copy.retestConnectivity)
             .width('100%')
             .height(44)

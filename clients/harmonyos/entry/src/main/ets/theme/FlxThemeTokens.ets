@@ -32,8 +32,13 @@ export interface FlxHarmonyPalette {
 
 export const FLX_THEME_IDS: ReadonlyArray<FlxThemeId> = ['system', 'light', 'dark'];
 
+export interface FlxHarmonyPalettes {
+  light: FlxHarmonyPalette;
+  dark: FlxHarmonyPalette;
+}
+
 /** Pure-neutral R===G===B mirrored dual-theme aligned byte-for-byte with `design/tokens/tokens.json`. */
-export const FLX_PALETTES: Record<Exclude<FlxThemeId, 'system'>, FlxHarmonyPalette> = {
+export const FLX_PALETTES: FlxHarmonyPalettes = {
   light: {
     themeId: 'light',
     isDark: false,
@@ -94,5 +99,5 @@ export function resolveHarmonyPalette(preference: FlxThemeId, systemDark: boolea
   if (preference === 'system') {
     return systemDark ? FLX_PALETTES.dark : FLX_PALETTES.light;
   }
-  return FLX_PALETTES[preference];
+  return preference === 'dark' ? FLX_PALETTES.dark : FLX_PALETTES.light;
 }

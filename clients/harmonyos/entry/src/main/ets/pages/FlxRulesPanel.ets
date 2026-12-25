@@ -169,7 +169,7 @@ export struct FlxRulesPanel {
             .backgroundColor(this.palette.bgSubtle)
             .borderRadius(8)
           }
-        })
+        }, (rule: FlxUserRule) => rule.id)
       }
       .width('100%')
       .layoutWeight(1)

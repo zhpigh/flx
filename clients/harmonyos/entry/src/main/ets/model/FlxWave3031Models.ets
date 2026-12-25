@@ -171,10 +171,69 @@ export function resolveVpnShareTargetGroup(
   return groups.length > 0 ? groups[0].groupId : null;
 }
 
+export interface FlxSanitizeFeedbackResult {
+  text: string;
+  report: FlxRedactionSummary;
+}
+
+interface FlxFeedbackEnvPayload {
+  app_version: string;
+  os: string;
+  locale: string;
+}
+
+interface FlxFeedbackWirePayload {
+  schema: string;
+  id: string;
+  source: string;
+  product: string;
+  kind: FlxFeedbackKind;
+  summary: string;
+  env: FlxFeedbackEnvPayload;
+  redaction_verified: boolean;
+}
+
+export function cloneCircleWithVpnShare(
+  c: FlxCircle,
+  mode: FlxVpnShareMode,
+  targetGroupId: string
+): FlxCircle {
+  return {
+    circleId: c.circleId,
+    displayName: c.displayName,
+    enabled: c.enabled,
+    subnetSlot: c.subnetSlot,
+    subnetCidr: c.subnetCidr,
+    gatewayIp: c.gatewayIp,
+    dnsSuffix: c.dnsSuffix,
+    isolationPolicy: c.isolationPolicy,
+    vpnShareMode: mode,
+    vpnShareTargetGroupId: targetGroupId,
+    peerCount: c.peerCount
+  };
+}
+
+export function cloneGroupWithPolicy(
+  g: FlxOutboundGroup,
+  enabled: boolean,
+  outagePolicy: FlxOutagePolicy
+): FlxOutboundGroup {
+  return {
+    groupId: g.groupId,
+    name: g.name,
+    kind: g.kind,
+    enabled: enabled,
+    nodeIds: g.nodeIds,
+    strategy: g.strategy,
+    outagePolicy: outagePolicy,
+    bindings: g.bindings
+  };
+}
+
 export function clearCirclesForDeletedGroup(circles: ReadonlyArray<FlxCircle>, groupId: string): FlxCircle[] {
   return circles.map((c) =>
     c.vpnShareTargetGroupId === groupId
-      ? { ...c, vpnShareMode: 'disabled' as FlxVpnShareMode, vpnShareTargetGroupId: '' }
+      ? cloneCircleWithVpnShare(c, 'disabled', '')
       : c
   );
 }
@@ -216,7 +275,7 @@ export function sanitizeFeedbackText(
   input: string,
   knownHosts: ReadonlyArray<string> = [],
   maxChars: number = MAX_SUMMARY_CHARS
-): { text: string; report: FlxRedactionSummary } {
+): FlxSanitizeFeedbackResult {
   const counters: RedactionCounters = { urls: 0, secrets: 0, paths: 0, ips: 0 };
   const scanCap = Math.min(MAX_SANITIZE_INPUT_CHARS, Math.max(512, maxChars * 4));
   let text = stripControlCharsBounded(input, scanCap);
@@ -259,27 +318,30 @@ export function buildFeedbackPreview(
   const locRes = sanitizeFeedbackText(locale, knownHosts, 32);
 
   const id = `fb_${computeFnv64Hex(`${kind}:${sumRes.text}`)}`;
-  const verifyJson = JSON.stringify({
+  const envPayload: FlxFeedbackEnvPayload = { app_version: '0.1.0', os: 'harmonyos', locale: locRes.text };
+  const verifyPayload: FlxFeedbackWirePayload = {
     schema: FEEDBACK_SCHEMA_VERSION,
     id: id,
     source: 'in_app',
     product: 'flx',
     kind: kind,
     summary: sumRes.text,
-    env: { app_version: '0.1.0', os: 'harmonyos', locale: locRes.text },
+    env: envPayload,
     redaction_verified: false
-  });
+  };
+  const verifyJson = JSON.stringify(verifyPayload);
   const verified = verifyClean(verifyJson, knownHosts) === null;
-  const jsonText = JSON.stringify({
+  const finalPayload: FlxFeedbackWirePayload = {
     schema: FEEDBACK_SCHEMA_VERSION,
     id: id,
     source: 'in_app',
     product: 'flx',
     kind: kind,
     summary: sumRes.text,
-    env: { app_version: '0.1.0', os: 'harmonyos', locale: locRes.text },
+    env: envPayload,
     redaction_verified: verified
-  });
+  };
+  const jsonText = JSON.stringify(finalPayload);
   const md = `## [flx][${kind}] ${sumRes.text}\n\n- Schema: \`${FEEDBACK_SCHEMA_VERSION}\`\n- ID: \`${id}\`\n- Redaction Verified: \`${verified ? 'true' : 'false'}\`\n`;
   const ghUrl = trimTrailingIncompletePercent(
     `https://github.com/${DEFAULT_GITHUB_REPO}/issues/new?labels=${kind}&title=${encodeURIComponent(`[flx][${kind}] ${truncateCodePoints(sumRes.text, 80)}`)}&body=${encodeURIComponent(md)}`,

@@ -10,3 +10,16 @@
 .flx-tmp/
 __pycache__/
 *.py[cod]
+
+# HarmonyOS NEXT build & package artifacts (never commit .hap/.so or local caches)
+.hvigor/
+clients/harmonyos/.hvigor/
+clients/harmonyos/build/
+clients/harmonyos/oh_modules/
+clients/harmonyos/oh-package-lock.json5
+clients/harmonyos/entry/.cxx/
+clients/harmonyos/entry/build/
+clients/harmonyos/entry/oh_modules/
+clients/harmonyos/entry/oh-package-lock.json5
+clients/harmonyos/entry/libs/
+*.hap

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import * as flxNative from 'libflx_ohos_napi.so';
+import { flx_engine_handle_rpc } from 'libflx_ohos_napi.so';
 import {
   AUTO_FASTEST_OUTBOUND,
   FlxNodePolicy,
@@ -60,7 +60,7 @@ export class FlxHarmonyRpcClient {
     if (this.engineHandle === 0n) {
       return '{"ok":false,"code":"NOT_READY","facts":{}}';
     }
-    return flxNative.flx_engine_handle_rpc(this.engineHandle, reqJson);
+    return flx_engine_handle_rpc(this.engineHandle, reqJson);
   }
 
   setMode(mode: string, locale?: string): string {

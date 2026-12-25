@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "entry_desc",
+      "value": "flx HarmonyOS NEXT / PC / TV native VPN shell"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "flx"
+    },
+    {
+      "name": "reason_distributed_datasync",
+      "value": "Synchronize flx mesh profile and continuity state across your HarmonyOS devices"
+    }
+  ]
+}

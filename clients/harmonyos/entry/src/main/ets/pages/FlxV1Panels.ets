@@ -2,6 +2,7 @@
 
 import { FLX_THEME_IDS, FlxHarmonyPalette, FlxThemeId } from '../theme/FlxThemeTokens';
 import {
+  FlxHarmonyPermissionItem,
   FlxHarmonyReleaseScope,
   FlxMeshSelfDeviceConfig,
   FlxOpenAccessConfig,
@@ -152,7 +153,7 @@ export struct FlxV1SettingsPanel {
             .backgroundColor(this.settingsTab === tab ? this.palette.bgSegActive : this.palette.bgTrack)
             .borderRadius(6)
             .onClick(() => { this.settingsTab = tab; })
-        })
+        }, (tab: FlxV1SettingsTab) => tab)
       }
 
       if (this.settingsTab === 'general') {
@@ -165,7 +166,7 @@ export struct FlxV1SettingsPanel {
               .fontColor(this.palette.textPrimary)
               .backgroundColor(this.themePreference === tid ? this.palette.bgSegActive : this.palette.bgTrack)
               .onClick(() => { this.themePreference = tid; })
-          })
+          }, (tid: FlxThemeId) => tid)
         }.width('100%')
 
         Text(`Subscription Fetch: fetch_via=${this.subFetchVia} · user_agent=${this.subUserAgent}`)
@@ -177,7 +178,7 @@ export struct FlxV1SettingsPanel {
               .backgroundColor(this.subFetchVia === v ? this.palette.bgSegActive : this.palette.bgTrack)
               .fontColor(this.palette.textPrimary)
               .onClick(() => { this.subFetchVia = v; })
-          })
+          }, (v: FlxSubFetchVia) => v)
         }.width('100%')
         Row({ space: 6 }) {
           ForEach(['flx', 'clash', 'shadowrocket'] as FlxSubUserAgent[], (ua: FlxSubUserAgent) => {
@@ -185,7 +186,7 @@ export struct FlxV1SettingsPanel {
               .backgroundColor(this.subUserAgent === ua ? this.palette.bgSegActive : this.palette.bgTrack)
               .fontColor(this.palette.textPrimary)
               .onClick(() => { this.subUserAgent = ua; })
-          })
+          }, (ua: FlxSubUserAgent) => ua)
         }.width('100%')
       } else if (this.settingsTab === 'open_access') {
         Text(this.scope.openAccessHttpOnly ? 'Open Access (HTTP MCP Only · Sandbox)' : 'Open Access (stdio + HTTP + CLI)')
@@ -206,10 +207,10 @@ export struct FlxV1SettingsPanel {
         }.width('100%')
       } else if (this.settingsTab === 'permissions') {
         Text('HarmonyOS System Permissions').fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
-        ForEach(HARMONY_SYSTEM_PERMISSIONS as Array<Object>, (item: Object) => {
+        ForEach(Array.from(HARMONY_SYSTEM_PERMISSIONS), (item: FlxHarmonyPermissionItem) => {
           Column({ space: 2 }) {
-            Text(`${item['title']} (${item['technicalKey']})`).fontSize(13).fontColor(this.palette.textPrimary)
-            Text(`${item['detail']}`).fontSize(11).fontColor(this.palette.textSecondary)
+            Text(`${item.title} (${item.technicalKey})`).fontSize(13).fontColor(this.palette.textPrimary)
+            Text(item.detail).fontSize(11).fontColor(this.palette.textSecondary)
           }
           .width('100%')
           .padding(10)
@@ -218,7 +219,7 @@ export struct FlxV1SettingsPanel {
           .borderColor(this.palette.borderHairline)
           .borderRadius(8)
           .alignItems(HorizontalAlign.Start)
-        })
+        }, (item: FlxHarmonyPermissionItem) => item.id)
       } else if (this.settingsTab === 'logs') {
         Text('Audit Ledger').fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
         Text('Immutable human & AI state changes with privacy redaction.').fontSize(12).fontColor(this.palette.textSecondary)
