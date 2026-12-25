@@ -11,7 +11,7 @@ import org.json.JSONObject;
 
 /**
  * Local SharedPreferences persistence for routing mode (`rule`|`global`), nodes, subscriptions,
- * theme, locale, paired peer state, and verified file transfer history.
+ * theme, locale, startup/advanced preferences, paired peer state, and transfer history.
  */
 public final class FlxStateStore {
     private static final String PREFS_NAME = "flx_android_state_v1";
@@ -27,6 +27,12 @@ public final class FlxStateStore {
     private static final String KEY_PEER_TAG = "peer_tag";
     private static final String KEY_PEER_STATE = "peer_lifecycle_state";
     private static final String KEY_AUTO_SELECT = "auto_select_exit";
+    private static final String KEY_AUTOSTART = "boot_autostart";
+    private static final String KEY_AUTOUPDATE = "auto_check_update";
+    private static final String KEY_DNS_MODE = "dns_mode";
+    private static final String KEY_MIXED_PORT = "mixed_port";
+    private static final String KEY_ALLOW_LAN = "allow_lan_share";
+    private static final String KEY_RELAY_URL = "fallback_relay";
     private static final String KEY_DEVICE_FP = "device_pubkey_fp";
     private static final String KEY_PERM_CODE = "device_permanent_code";
     private static final String KEY_MESH_VIP = "device_mesh_vip";
@@ -43,14 +49,8 @@ public final class FlxStateStore {
         public final long timestampMs;
 
         public TransferRecord(
-            String direction,
-            String filename,
-            long sizeBytes,
-            String blake3Hex,
-            String sha256Hex,
-            String protocol,
-            boolean verified,
-            long timestampMs
+            String direction, String filename, long sizeBytes,
+            String blake3Hex, String sha256Hex, String protocol, boolean verified, long timestampMs
         ) {
             this.direction = direction;
             this.filename = filename;
@@ -81,68 +81,55 @@ public final class FlxStateStore {
         }
     }
 
-    public String getRoutingMode() {
-        String mode = prefs.getString(KEY_MODE, "rule");
-        return "global".equals(mode) ? "global" : "rule";
-    }
+    public String getRoutingMode() { return "global".equals(prefs.getString(KEY_MODE, "rule")) ? "global" : "rule"; }
+    public void setRoutingMode(String mode) { prefs.edit().putString(KEY_MODE, "global".equals(mode) ? "global" : "rule").apply(); }
 
-    public void setRoutingMode(String mode) {
-        prefs.edit().putString(KEY_MODE, "global".equals(mode) ? "global" : "rule").apply();
-    }
+    public String getThemeId() { return prefs.getString(KEY_THEME, "system"); }
+    public void setThemeId(String themeId) { prefs.edit().putString(KEY_THEME, themeId == null ? "system" : themeId).apply(); }
 
-    public String getThemeId() {
-        return prefs.getString(KEY_THEME, "system");
-    }
+    public String getLocaleId() { return prefs.getString(KEY_LOCALE, "system"); }
+    public void setLocaleId(String localeId) { prefs.edit().putString(KEY_LOCALE, localeId == null ? "system" : localeId).apply(); }
 
-    public void setThemeId(String themeId) {
-        prefs.edit().putString(KEY_THEME, themeId == null ? "system" : themeId).apply();
-    }
+    public boolean isAutostartEnabled() { return prefs.getBoolean(KEY_AUTOSTART, true); }
+    public void setAutostartEnabled(boolean on) { prefs.edit().putBoolean(KEY_AUTOSTART, on).apply(); }
 
-    public String getLocaleId() {
-        return prefs.getString(KEY_LOCALE, "system");
-    }
+    public boolean isAutoUpdateEnabled() { return prefs.getBoolean(KEY_AUTOUPDATE, true); }
+    public void setAutoUpdateEnabled(boolean on) { prefs.edit().putBoolean(KEY_AUTOUPDATE, on).apply(); }
 
-    public void setLocaleId(String localeId) {
-        prefs.edit().putString(KEY_LOCALE, localeId == null ? "system" : localeId).apply();
-    }
+    public String getDnsMode() { return prefs.getString(KEY_DNS_MODE, "auto"); }
+    public void setDnsMode(String m) { prefs.edit().putString(KEY_DNS_MODE, m == null ? "auto" : m).apply(); }
 
-    public String getSelectedNodeId() {
-        return prefs.getString(KEY_SELECTED_NODE, "jp-tokyo-01");
-    }
+    public String getMixedPort() { return prefs.getString(KEY_MIXED_PORT, "7890"); }
+    public void setMixedPort(String port) { prefs.edit().putString(KEY_MIXED_PORT, (port == null || port.isEmpty()) ? "7890" : port).apply(); }
 
-    public void setSelectedNodeId(String nodeId) {
-        prefs.edit().putString(KEY_SELECTED_NODE, nodeId).apply();
-    }
+    public boolean isAllowLanShare() { return prefs.getBoolean(KEY_ALLOW_LAN, false); }
+    public void setAllowLanShare(boolean on) { prefs.edit().putBoolean(KEY_ALLOW_LAN, on).apply(); }
+
+    public String getFallbackRelay() { return prefs.getString(KEY_RELAY_URL, ""); }
+    public void setFallbackRelay(String r) { prefs.edit().putString(KEY_RELAY_URL, r == null ? "" : r.trim()).apply(); }
+
+    public String getSelectedNodeId() { return prefs.getString(KEY_SELECTED_NODE, "jp-tokyo-01"); }
+    public void setSelectedNodeId(String nodeId) { prefs.edit().putString(KEY_SELECTED_NODE, nodeId).apply(); }
 
     public List<FlxNode> getNodes() {
         List<FlxNode> list = new ArrayList<>();
         try {
             JSONArray arr = new JSONArray(prefs.getString(KEY_NODES, "[]"));
-            for (int i = 0; i < arr.length(); i++) {
-                list.add(FlxNode.fromJson(arr.getJSONObject(i)));
-            }
-        } catch (Exception ignored) {
-            // Fallback empty list on malformed preferences.
-        }
+            for (int i = 0; i < arr.length(); i++) list.add(FlxNode.fromJson(arr.getJSONObject(i)));
+        } catch (Exception ignored) { }
         return list;
     }
 
     public FlxNode getSelectedNode() {
         List<FlxNode> nodes = getNodes();
         String id = getSelectedNodeId();
-        for (FlxNode n : nodes) {
-            if (n.id.equals(id)) {
-                return n;
-            }
-        }
+        for (FlxNode n : nodes) if (n.id.equals(id)) return n;
         return nodes.isEmpty() ? null : nodes.get(0);
     }
 
     public void saveNodes(List<FlxNode> nodes) {
         JSONArray arr = new JSONArray();
-        for (FlxNode n : nodes) {
-            arr.put(n.toJson());
-        }
+        for (FlxNode n : nodes) arr.put(n.toJson());
         prefs.edit().putString(KEY_NODES, arr.toString()).apply();
     }
 
@@ -153,30 +140,29 @@ public final class FlxStateStore {
             current.add(n);
         }
         saveNodes(current);
-        if (!incoming.isEmpty() && getSelectedNode() == null) {
-            setSelectedNodeId(incoming.get(0).id);
-        }
+        if (!incoming.isEmpty() && getSelectedNode() == null) setSelectedNodeId(incoming.get(0).id);
     }
 
     public void removeNode(String nodeId) {
         List<FlxNode> current = getNodes();
         current.removeIf(n -> n.id.equals(nodeId));
         saveNodes(current);
-        if (nodeId.equals(getSelectedNodeId()) && !current.isEmpty()) {
-            setSelectedNodeId(current.get(0).id);
-        }
+        if (nodeId.equals(getSelectedNodeId()) && !current.isEmpty()) setSelectedNodeId(current.get(0).id);
+    }
+
+    public void removeGroup(String groupName) {
+        List<FlxNode> current = getNodes();
+        current.removeIf(n -> groupName.equals((n.group == null || n.group.isEmpty()) ? "Default" : n.group));
+        saveNodes(current);
+        if (getSelectedNode() == null && !current.isEmpty()) setSelectedNodeId(current.get(0).id);
     }
 
     public List<String> getSubscriptions() {
         List<String> out = new ArrayList<>();
         try {
             JSONArray arr = new JSONArray(prefs.getString(KEY_SUBS, "[]"));
-            for (int i = 0; i < arr.length(); i++) {
-                out.add(arr.getString(i));
-            }
-        } catch (Exception ignored) {
-            // Empty list fallback.
-        }
+            for (int i = 0; i < arr.length(); i++) out.add(arr.getString(i));
+        } catch (Exception ignored) { }
         return out;
     }
 
@@ -185,68 +171,35 @@ public final class FlxStateStore {
         if (!subs.contains(url)) {
             subs.add(0, url);
             JSONArray arr = new JSONArray();
-            for (String s : subs) {
-                arr.put(s);
-            }
+            for (String s : subs) arr.put(s);
             prefs.edit().putString(KEY_SUBS, arr.toString()).apply();
         }
     }
 
-    public String getPeerEndpoint() {
-        return prefs.getString(KEY_PEER_ENDPOINT, "127.0.0.1:18443");
-    }
+    public String getPeerEndpoint() { return prefs.getString(KEY_PEER_ENDPOINT, ""); }
+    public String getPeerPin() { return prefs.getString(KEY_PEER_PIN, ""); }
+    public String getPeerName() { return prefs.getString(KEY_PEER_NAME, ""); }
+    public String getPeerTag() { return prefs.getString(KEY_PEER_TAG, ""); }
+    public String getPeerLifecycleState() { return prefs.getString(KEY_PEER_STATE, "CONNECTED"); }
+    public void setPeerLifecycleState(String state) { prefs.edit().putString(KEY_PEER_STATE, state == null ? "DISCONNECTED" : state).apply(); }
 
-    public String getPeerPin() {
-        return prefs.getString(KEY_PEER_PIN, "");
-    }
-
-    public String getPeerName() {
-        return prefs.getString(KEY_PEER_NAME, "");
-    }
-
-    public String getPeerTag() {
-        return prefs.getString(KEY_PEER_TAG, "");
-    }
-
-    public String getPeerLifecycleState() {
-        return prefs.getString(KEY_PEER_STATE, "CONNECTED");
-    }
-
-    public void setPeerLifecycleState(String state) {
-        prefs.edit().putString(KEY_PEER_STATE, state == null ? "DISCONNECTED" : state).apply();
-    }
-
-    public boolean isAutoSelectExit() {
-        return prefs.getBoolean(KEY_AUTO_SELECT, true);
-    }
-
-    public void setAutoSelectExit(boolean enabled) {
-        prefs.edit().putBoolean(KEY_AUTO_SELECT, enabled).apply();
-    }
+    public boolean isAutoSelectExit() { return prefs.getBoolean(KEY_AUTO_SELECT, true); }
+    public void setAutoSelectExit(boolean enabled) { prefs.edit().putBoolean(KEY_AUTO_SELECT, enabled).apply(); }
 
     public String getOrCreateDeviceFingerprint() {
         String existing = prefs.getString(KEY_DEVICE_FP, "");
-        if (existing != null && existing.length() >= 32) {
-            return existing;
-        }
+        if (existing != null && existing.length() >= 32) return existing;
         byte[] raw = new byte[16];
         new java.security.SecureRandom().nextBytes(raw);
         StringBuilder sb = new StringBuilder(32);
-        for (byte b : raw) {
-            sb.append(String.format(java.util.Locale.US, "%02x", b & 0xFF));
-        }
+        for (byte b : raw) sb.append(String.format(java.util.Locale.US, "%02x", b & 0xFF));
         String created = sb.toString();
         prefs.edit().putString(KEY_DEVICE_FP, created).apply();
         return created;
     }
 
-    public String getPermanentShortCode() {
-        return prefs.getString(KEY_PERM_CODE, "");
-    }
-
-    public String getMeshVirtualIp() {
-        return prefs.getString(KEY_MESH_VIP, "100.64.1.10");
-    }
+    public String getPermanentShortCode() { return prefs.getString(KEY_PERM_CODE, ""); }
+    public String getMeshVirtualIp() { return prefs.getString(KEY_MESH_VIP, "100.64.1.10"); }
 
     public void savePermanentIdentity(String fp, String shortCode, String virtualIp) {
         prefs.edit()
@@ -293,18 +246,14 @@ public final class FlxStateStore {
                     o.optLong("timestampMs", 0L)
                 ));
             }
-        } catch (Exception ignored) {
-            // Empty list fallback.
-        }
+        } catch (Exception ignored) { }
         return out;
     }
 
     public void addTransfer(TransferRecord rec) {
         List<TransferRecord> list = getTransfers();
         list.add(0, rec);
-        if (list.size() > 16) {
-            list = list.subList(0, 16);
-        }
+        if (list.size() > 16) list = list.subList(0, 16);
         JSONArray arr = new JSONArray();
         for (TransferRecord r : list) {
             JSONObject o = new JSONObject();
@@ -317,9 +266,7 @@ public final class FlxStateStore {
                 o.put("protocol", r.protocol);
                 o.put("verified", r.verified);
                 o.put("timestampMs", r.timestampMs);
-            } catch (Exception ignored) {
-                // Ignore JSON error.
-            }
+            } catch (Exception ignored) { }
             arr.put(o);
         }
         prefs.edit().putString(KEY_TRANSFERS, arr.toString()).apply();

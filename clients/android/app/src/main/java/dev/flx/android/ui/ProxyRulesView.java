@@ -9,9 +9,11 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
@@ -20,22 +22,29 @@ import dev.flx.android.vpn.FlxRoutingEngine.RouteDecision;
 import dev.flx.android.vpn.FlxRoutingEngine.UserRule;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
- * Pixel-faithful `flx-design.html` Mobile Proxy -> Rules sub-tab:
- * - Unified search / live domain hit-test preview (`FlxRoutingEngine.evaluate`)
- * - Custom rules CRUD (add / toggle / delete)
- * - Default-only `内置规则库` card
- * - Pinned `兜底规则` (`FINAL`) card
+ * Pixel-faithful `flx-design.html` Mobile Proxy -> Rules sub-tab (`L16471-L16516`):
+ * - Unified search/filter bar (`默认规则 v | 搜索规则、地址、应用或节点... | 全部 v`).
+ * - Live Domain Match Preview bar when typing a domain (e.g. `google.com`).
+ * - Single clean card with human-readable expandable rule rows (`• 直连` / `• 代理` / `• 拦截`)
+ *   + pinned bottom `兜底规则` row with locked ON switch.
+ * - Clean GeoSite/GeoIP footer row below the card.
  */
 public final class ProxyRulesView {
     public interface Callbacks {
         void onProbeDomainChanged(String query);
+        void onActionFilterChanged(String actionFilter);
+        void onToggleRuleExpand(String ruleId);
         void onOpenAddRuleSheet();
+        void onOpenAddRuleWithDomain(String domain);
+        void onOpenRuleMenu(UserRule rule);
+        void onOpenFallbackMenu();
+        void onOpenRuleDbSheet();
         void onAddRule(String matchType, String value, String outbound);
         void onToggleRule(String ruleId);
         void onDeleteRule(String ruleId);
-        void onToggleBuiltinCnDirect();
     }
 
     public static View build(
@@ -46,6 +55,8 @@ public final class ProxyRulesView {
         FlxRulesAuditStore rulesStore,
         FlxRoutingEngine router,
         String probeQuery,
+        String actionFilter,
+        Set<String> expandedRules,
         Callbacks cb
     ) {
         LinearLayout root = new LinearLayout(ctx);
@@ -55,197 +66,266 @@ public final class ProxyRulesView {
         String activeExit = active != null ? active.name : "proxy";
         rulesStore.syncToRouter(router, activeExit);
 
-        // Unified Search & Domain Hit-Test Bar
-        LinearLayout bar = new LinearLayout(ctx);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(FlxUiKit.roundedRect(ctx, p.bgCard, p.borderHairline, 10));
-        bar.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 2));
-        LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, FlxUiKit.dp(ctx, 38)
-        );
-        bLp.bottomMargin = FlxUiKit.dp(ctx, 10);
-        bar.setLayoutParams(bLp);
+        String curAction = (actionFilter == null || actionFilter.isEmpty()) ? "all" : actionFilter;
+        String nextAction = "all".equals(curAction) ? "proxy"
+            : ("proxy".equals(curAction) ? "direct" : ("direct".equals(curAction) ? "reject" : "all"));
+        String actionLabel = actionDisplay(s, curAction);
 
-        ImageView searchIc = new ImageView(ctx);
-        searchIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.SEARCH, p.textMuted, FlxUiKit.dp(ctx, 15)));
-        LinearLayout.LayoutParams siLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15));
-        siLp.setMarginEnd(FlxUiKit.dp(ctx, 8));
-        searchIc.setLayoutParams(siLp);
-        bar.addView(searchIc);
-
-        EditText qInput = new EditText(ctx);
-        qInput.setHint(s.t("rules.search_hint"));
-        qInput.setText(probeQuery == null ? "" : probeQuery);
-        qInput.setTextColor(p.textPrimary);
-        qInput.setHintTextColor(p.textMuted);
-        qInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        qInput.setSingleLine(true);
-        qInput.setBackground(null);
-        qInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
-        bar.addView(qInput);
-
-        bar.addView(FlxUiKit.ghostAction(ctx, p, s.t("rules.hit_preview"), v ->
-            cb.onProbeDomainChanged(qInput.getText().toString().trim())
+        root.addView(FlxUiKit.unifiedFilterBar(
+            ctx, p,
+            s.t("rules.group_default"), null,
+            s.t("rules.search_hint"), probeQuery, cb::onProbeDomainChanged,
+            actionLabel, v -> cb.onActionFilterChanged(nextAction)
         ));
-        root.addView(bar);
 
-        // Live Domain Hit-Test Preview Card (when user typed a target)
+        // Live Domain Match Preview bar when query looks like a domain or IP
         String cleanProbe = probeQuery == null ? "" : probeQuery.trim();
-        if (!cleanProbe.isEmpty() && cleanProbe.contains(".")) {
+        if (!cleanProbe.isEmpty() && cleanProbe.contains(".") && !cleanProbe.contains(" ")) {
             RouteDecision dec = router.evaluate(cleanProbe, store.getRoutingMode(), activeExit);
-            LinearLayout hitCard = FlxUiKit.mobCard(ctx, p);
-            LinearLayout hitRow = new LinearLayout(ctx);
-            hitRow.setOrientation(LinearLayout.HORIZONTAL);
-            hitRow.setGravity(Gravity.CENTER_VERTICAL);
-            hitRow.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
+            String hitAction = FlxRoutingEngine.OUTBOUND_DIRECT.equals(dec.outbound) ? "direct"
+                : ("reject".equalsIgnoreCase(dec.outbound) ? "reject" : "proxy");
+            LinearLayout preview = FlxUiKit.mobCard(ctx, p);
+            LinearLayout pr = new LinearLayout(ctx);
+            pr.setOrientation(LinearLayout.HORIZONTAL);
+            pr.setGravity(Gravity.CENTER_VERTICAL);
+            pr.setPadding(FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 9));
 
-            LinearLayout hm = new LinearLayout(ctx);
-            hm.setOrientation(LinearLayout.VERTICAL);
-            hm.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            TextView hostTv = FlxUiKit.heading(ctx, p, dec.canonicalTarget, 13);
-            hostTv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            hm.addView(hostTv);
-            hm.addView(FlxUiKit.muted(ctx, p, dec.matchedLayer + " \u00B7 " + dec.detail, 10));
-            hitRow.addView(hm);
+            LinearLayout left = new LinearLayout(ctx);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView l1 = FlxUiKit.muted(ctx, p, s.t("rules.hit_preview") + " \u00B7 " + cleanProbe, 11);
+            l1.setTypeface(Typeface.MONOSPACE);
+            l1.setSingleLine(true);
+            l1.setEllipsize(TextUtils.TruncateAt.END);
+            left.addView(l1);
 
-            boolean isDirect = FlxRoutingEngine.OUTBOUND_DIRECT.equals(dec.outbound);
-            hitRow.addView(FlxUiKit.tagBadge(ctx, p, dec.outbound, !isDirect));
-            hitCard.addView(hitRow);
-            root.addView(hitCard);
+            View pill = FlxUiKit.ruleActionPill(ctx, p, hitAction, s.t("rules.final_title") + " \u00B7 " + actionDisplay(s, hitAction), null);
+            LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            pLp.topMargin = FlxUiKit.dp(ctx, 4);
+            pill.setLayoutParams(pLp);
+            left.addView(pill);
+            pr.addView(left);
+
+            TextView addBtn = FlxUiKit.secondaryButton(ctx, p, s.t("rules.create_rule_short"), v -> cb.onOpenAddRuleWithDomain(cleanProbe));
+            addBtn.setMinHeight(FlxUiKit.dp(ctx, 28));
+            addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            addBtn.setPadding(FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 4));
+            pr.addView(addBtn);
+            preview.addView(pr);
+            root.addView(preview);
         }
 
-        // Custom Rules Card
-        LinearLayout customHdr = HomeTabView.sectionHeader(ctx, p, s.t("rules.custom_title"));
-        customHdr.addView(FlxUiKit.ghostAction(ctx, p, "+ " + s.t("rules.add_rule"), v -> cb.onOpenAddRuleSheet()));
-        root.addView(customHdr);
-
-        LinearLayout customCard = FlxUiKit.mobCard(ctx, p);
+        // Single Clean Rules Card (human-readable expandable rules + pinned bottom Fallback Rule)
+        LinearLayout card = FlxUiKit.mobCard(ctx, p);
         List<UserRule> rules = rulesStore.getRules();
         String qLower = cleanProbe.toLowerCase(Locale.US);
         int shown = 0;
+
         for (UserRule r : rules) {
-            if (!qLower.isEmpty() && !r.value.toLowerCase(Locale.US).contains(qLower)
-                && !r.outbound.toLowerCase(Locale.US).contains(qLower)) {
+            String act = normalizeAction(r.outbound);
+            if (!"all".equals(curAction) && !curAction.equals(act)) continue;
+            String humanTitle = humanRuleTitle(s, r);
+            if (!qLower.isEmpty() && !humanTitle.toLowerCase(Locale.US).contains(qLower)
+                && !r.value.toLowerCase(Locale.US).contains(qLower)) {
                 continue;
             }
-            if (shown > 0) customCard.addView(FlxUiKit.hairline(ctx, p, 0));
-            customCard.addView(buildRuleRow(ctx, p, s, r, cb));
+            if (shown > 0) card.addView(FlxUiKit.hairline(ctx, p, 0));
+            boolean exp = expandedRules != null && expandedRules.contains(r.id);
+            card.addView(buildHumanRuleRow(ctx, p, s, r, humanTitle, act, exp, cb));
             shown++;
         }
-        if (shown == 0) {
-            LinearLayout empty = new LinearLayout(ctx);
-            empty.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12));
-            empty.addView(FlxUiKit.muted(ctx, p, s.t("rules.add_rule"), 12));
-            customCard.addView(empty);
-        }
-        root.addView(customCard);
 
-        // Default-Only Built-in Rule Library Card (`内置规则库`)
-        root.addView(HomeTabView.sectionHeader(ctx, p, s.t("rules.builtin_title")));
-        LinearLayout builtinCard = FlxUiKit.mobCard(ctx, p);
-        boolean cnOn = rulesStore.isBuiltinCnDirectEnabled();
-        builtinCard.addView(buildBuiltinRow(ctx, p, s.t("rules.cn_title"), s.t("rules.cn_desc"), cnOn, v -> cb.onToggleBuiltinCnDirect()));
-        builtinCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        builtinCard.addView(buildStaticRuleRow(ctx, p, s.t("rules.mesh_title"), s.t("rules.out_mesh"), true));
-        builtinCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        builtinCard.addView(buildStaticRuleRow(ctx, p, s.t("rules.lockout_title"), s.t("rules.out_direct"), true));
-        root.addView(builtinCard);
+        if (shown > 0) card.addView(FlxUiKit.hairline(ctx, p, 0));
+        card.addView(buildFallbackRow(ctx, p, s, rulesStore.getFallbackAction(), cb));
+        root.addView(card);
 
-        // Pinned Fallback Rule Card (`兜底规则`)
-        root.addView(HomeTabView.sectionHeader(ctx, p, s.t("rules.final_title")));
-        LinearLayout finalCard = FlxUiKit.mobCard(ctx, p);
-        LinearLayout fRow = new LinearLayout(ctx);
-        fRow.setOrientation(LinearLayout.HORIZONTAL);
-        fRow.setGravity(Gravity.CENTER_VERTICAL);
-        fRow.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11));
+        // Built-in Rule Library Footer Row (ONLY when Default Rules selected)
+        LinearLayout footer = new LinearLayout(ctx);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 6));
 
-        LinearLayout fm = new LinearLayout(ctx);
-        fm.setOrientation(LinearLayout.VERTICAL);
-        fm.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        fm.addView(FlxUiKit.heading(ctx, p, s.t("rules.final_title"), 13));
-        String fallbackTarget = "global".equals(store.getRoutingMode())
-            ? (s.t("home.mode_global") + " \u00B7 " + activeExit)
-            : (s.t("home.mode_rule") + " \u00B7 " + activeExit);
-        TextView ft = FlxUiKit.muted(ctx, p, fallbackTarget, 11);
-        ft.setTypeface(Typeface.MONOSPACE);
-        fm.addView(ft);
-        fRow.addView(fm);
-        fRow.addView(FlxUiKit.tagBadge(ctx, p, s.t("rules.final_badge"), true));
-        finalCard.addView(fRow);
-        root.addView(finalCard);
+        TextView geoTv = FlxUiKit.muted(ctx, p, s.t("rules.geo_footer"), 11);
+        geoTv.setSingleLine(true);
+        geoTv.setEllipsize(TextUtils.TruncateAt.END);
+        geoTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        footer.addView(geoTv);
 
+        footer.addView(FlxUiKit.ghostAction(ctx, p, s.t("rules.manage"), v -> cb.onOpenRuleDbSheet()));
+        footer.addView(FlxUiKit.ghostAction(ctx, p, s.t("rules.check_update"), v ->
+            Toast.makeText(ctx, s.t("rules.updated_toast"), Toast.LENGTH_SHORT).show()
+        ));
+        root.addView(footer);
         return root;
     }
 
-    private static View buildRuleRow(Context ctx, FlxPalette p, FlxStrings s, UserRule r, Callbacks cb) {
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
-
-        LinearLayout col = new LinearLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        col.setAlpha(r.enabled ? 1f : 0.50f);
-
-        TextView val = FlxUiKit.heading(ctx, p, r.value, 13);
-        val.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        val.setSingleLine(true);
-        val.setEllipsize(TextUtils.TruncateAt.END);
-        col.addView(val);
-        String matchLbl = "ip_cidr".equals(r.matchType) ? s.t("rules.match_cidr") : s.t("rules.match_domain");
-        String outLbl = "direct".equals(r.outbound) ? s.t("rules.out_direct")
-            : ("reject".equals(r.outbound) ? s.t("rules.out_reject") : s.t("rules.out_proxy"));
-        col.addView(FlxUiKit.muted(ctx, p, matchLbl + " \u00B7 " + outLbl, 10));
-        row.addView(col);
-
-        TextView del = FlxUiKit.muted(ctx, p, s.t("common.delete"), 11);
-        del.setPadding(FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 4));
-        del.setOnClickListener(v -> cb.onDeleteRule(r.id));
-        row.addView(del);
-
-        row.addView(FlxUiKit.pillSwitch(ctx, p, r.enabled, true, 0, v -> cb.onToggleRule(r.id)));
-        return row;
-    }
-
-    private static View buildBuiltinRow(
-        Context ctx, FlxPalette p, String title, String desc, boolean on, View.OnClickListener onToggle
+    private static View buildHumanRuleRow(
+        Context ctx, FlxPalette p, FlxStrings s, UserRule r,
+        String humanTitle, String action, boolean expanded, Callbacks cb
     ) {
+        LinearLayout wrap = new LinearLayout(ctx);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
-        LinearLayout col = new LinearLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        col.addView(FlxUiKit.label(ctx, p, title, 13, false));
-        TextView d = FlxUiKit.muted(ctx, p, desc, 10);
-        d.setTypeface(Typeface.MONOSPACE);
-        col.addView(d);
-        row.addView(col);
-        row.addView(FlxUiKit.pillSwitch(ctx, p, on, true, 0, onToggle));
-        return row;
+        row.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
+        row.setOnClickListener(v -> cb.onToggleRuleExpand(r.id));
+
+        ImageView chev = new ImageView(ctx);
+        chev.setImageDrawable(FlxIcons.create(
+            expanded ? FlxIcons.Kind.CHEVRON_DOWN : FlxIcons.Kind.CHEVRON_RIGHT, p.textSecondary, FlxUiKit.dp(ctx, 14)
+        ));
+        LinearLayout.LayoutParams chLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14));
+        chLp.setMarginEnd(FlxUiKit.dp(ctx, 6));
+        chev.setLayoutParams(chLp);
+        row.addView(chev);
+
+        LinearLayout mid = new LinearLayout(ctx);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setAlpha(r.enabled ? 1f : 0.45f);
+        mid.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView title = FlxUiKit.label(ctx, p, humanTitle, 13, false);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        mid.addView(title);
+
+        String extra = "r-ai".equals(r.id) ? s.t("rules.auto_fast") : null;
+        View pill = FlxUiKit.ruleActionPill(ctx, p, action, actionDisplay(s, action), extra);
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        pLp.topMargin = FlxUiKit.dp(ctx, 4);
+        pill.setLayoutParams(pLp);
+        mid.addView(pill);
+        row.addView(mid);
+
+        View sw = FlxUiKit.pillSwitch(ctx, p, r.enabled, true, 0, v -> cb.onToggleRule(r.id));
+        ((LinearLayout.LayoutParams) sw.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 6));
+        row.addView(sw);
+
+        FrameLayout more = new FrameLayout(ctx);
+        more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 26), FlxUiKit.dp(ctx, 26)));
+        ImageView mIc = new ImageView(ctx);
+        mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 14)));
+        mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));
+        more.addView(mIc);
+        more.setOnClickListener(v -> cb.onOpenRuleMenu(r));
+        row.addView(more);
+        wrap.addView(row);
+
+        if (expanded) {
+            LinearLayout expBox = new LinearLayout(ctx);
+            expBox.setOrientation(LinearLayout.HORIZONTAL);
+            expBox.setGravity(Gravity.CENTER_VERTICAL);
+            expBox.setBackgroundColor(p.bgExpand);
+            expBox.setPadding(FlxUiKit.dp(ctx, 30), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 9));
+            TextView tag = FlxUiKit.tagBadge(ctx, p, s.t("rules.addr_tag"), false);
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            tLp.setMarginEnd(FlxUiKit.dp(ctx, 8));
+            tag.setLayoutParams(tLp);
+            expBox.addView(tag);
+
+            TextView val = FlxUiKit.monoBadge(ctx, p, ruleAddressSummary(r), p.bgCard, p.textPrimary);
+            val.setSingleLine(true);
+            val.setEllipsize(TextUtils.TruncateAt.END);
+            expBox.addView(val);
+            wrap.addView(expBox);
+        }
+        return wrap;
     }
 
-    private static View buildStaticRuleRow(Context ctx, FlxPalette p, String title, String badge, boolean accent) {
+    private static View buildFallbackRow(Context ctx, FlxPalette p, FlxStrings s, String fallbackAct, Callbacks cb) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
-        TextView t = FlxUiKit.label(ctx, p, title, 12, false);
-        t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(t);
-        row.addView(FlxUiKit.tagBadge(ctx, p, badge, accent));
+        row.setBackgroundColor(p.bgExpand);
+        row.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
+
+        ImageView pin = new ImageView(ctx);
+        pin.setImageDrawable(FlxIcons.create(FlxIcons.Kind.PIN, p.textMuted, FlxUiKit.dp(ctx, 15)));
+        LinearLayout.LayoutParams pinLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15));
+        pinLp.setMarginEnd(FlxUiKit.dp(ctx, 6));
+        pin.setLayoutParams(pinLp);
+        row.addView(pin);
+
+        TextView title = FlxUiKit.label(ctx, p, s.t("rules.final_title"), 13, false);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        row.addView(title);
+
+        String norm = normalizeAction(fallbackAct);
+        View pill = FlxUiKit.ruleActionPill(ctx, p, norm, actionDisplay(s, norm), null);
+        LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        pLp.setMarginStart(FlxUiKit.dp(ctx, 8));
+        pill.setLayoutParams(pLp);
+        row.addView(pill);
+
+        View sp = new View(ctx);
+        sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
+        row.addView(sp);
+
+        View lockedSw = FlxUiKit.pillSwitch(ctx, p, true, true, 0, null);
+        lockedSw.setAlpha(0.42f);
+        ((LinearLayout.LayoutParams) lockedSw.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 6));
+        row.addView(lockedSw);
+
+        FrameLayout more = new FrameLayout(ctx);
+        more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 26), FlxUiKit.dp(ctx, 26)));
+        ImageView mIc = new ImageView(ctx);
+        mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 14)));
+        mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));
+        more.addView(mIc);
+        more.setOnClickListener(v -> cb.onOpenFallbackMenu());
+        row.addView(more);
         return row;
     }
 
-    public static View buildAddRuleSheetContent(Context ctx, FlxPalette p, FlxStrings s, Callbacks cb, Runnable dismiss) {
+    public static String humanRuleTitle(FlxStrings s, UserRule r) {
+        if ("r-cn".equals(r.id) || "baidu.com".equalsIgnoreCase(r.value)) return s.t("rules.cn_title");
+        if ("r-lan".equals(r.id) || "192.168.0.0/16".equals(r.value)) return s.t("rules.sensitive_title");
+        if ("r-ai".equals(r.id) || "openai.com".equalsIgnoreCase(r.value)) return s.t("rules.ai_title");
+        if ("r-gh".equals(r.id) || "github.com".equalsIgnoreCase(r.value)) return s.t("rules.github_title");
+        return r.value;
+    }
+
+    private static String ruleAddressSummary(UserRule r) {
+        if ("r-cn".equals(r.id) || "baidu.com".equalsIgnoreCase(r.value)) return "baidu.com, qq.com, taobao.com, GeoSite:CN";
+        if ("r-lan".equals(r.id) || "192.168.0.0/16".equals(r.value)) return "192.168.0.0/16, 10.0.0.0/8, 127.0.0.0/8";
+        if ("r-ai".equals(r.id) || "openai.com".equalsIgnoreCase(r.value)) return "openai.com, claude.ai, anthropic.com";
+        if ("r-gh".equals(r.id) || "github.com".equalsIgnoreCase(r.value)) return "github.com, githubusercontent.com";
+        return r.value;
+    }
+
+    private static String normalizeAction(String out) {
+        if (out == null) return "proxy";
+        if ("direct".equalsIgnoreCase(out) || FlxRoutingEngine.OUTBOUND_DIRECT.equalsIgnoreCase(out)) return "direct";
+        if ("reject".equalsIgnoreCase(out) || "block".equalsIgnoreCase(out)) return "reject";
+        return "proxy";
+    }
+
+    private static String actionDisplay(FlxStrings s, String action) {
+        if ("direct".equals(action)) return s.t("rules.out_direct");
+        if ("reject".equals(action)) return s.t("rules.out_reject");
+        if ("proxy".equals(action)) return s.t("rules.out_proxy");
+        return s.t("rules.filter_all");
+    }
+
+    public static View buildAddRuleSheetContent(
+        Context ctx, FlxPalette p, FlxStrings s, String prefillDomain, Callbacks cb, Runnable dismiss
+    ) {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        final String[] state = {"domain_suffix", "proxy"};
+        final String[] out = {"proxy"};
 
-        EditText valIn = FlxUiKit.inputField(ctx, p, "openai.com / 10.0.0.0/8", "");
+        EditText valIn = FlxUiKit.inputField(ctx, p, s.t("rules.addr_hint"), prefillDomain == null ? "" : prefillDomain);
         LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -253,25 +333,25 @@ public final class ProxyRulesView {
         valIn.setLayoutParams(vLp);
         box.addView(valIn);
 
-        LinearLayout outRow = new LinearLayout(ctx);
-        outRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout outWrap = new LinearLayout(ctx);
+        outWrap.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams oLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         oLp.bottomMargin = FlxUiKit.dp(ctx, 12);
-        outRow.setLayoutParams(oLp);
-        outRow.addView(FlxUiKit.segmentedControl(
+        outWrap.setLayoutParams(oLp);
+        outWrap.addView(FlxUiKit.segmentedControl(
             ctx, p, new String[]{"proxy", "direct", "reject"},
             new String[]{s.t("rules.out_proxy"), s.t("rules.out_direct"), s.t("rules.out_reject")}, "proxy",
-            m -> state[1] = m
+            m -> out[0] = m
         ), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        box.addView(outRow);
+        box.addView(outWrap);
 
         box.addView(FlxUiKit.primaryButton(ctx, p, s.t("common.save"), v -> {
             String raw = valIn.getText().toString().trim();
             if (!raw.isEmpty()) {
                 String type = raw.contains("/") ? "ip_cidr" : "domain_suffix";
-                cb.onAddRule(type, raw, state[1]);
+                cb.onAddRule(type, raw, out[0]);
                 dismiss.run();
             }
         }));

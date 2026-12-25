@@ -2,6 +2,7 @@
 
 package dev.flx.android.ui;
 
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -11,93 +12,104 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
-import dev.flx.android.model.FlxV1Models;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
 
 /**
- * Pixel-faithful `flx-design.html` Mobile Settings (`设置`) root grouped cards
+ * Pixel-faithful `flx-design.html` Mobile Settings (`设置`, `L16750-L16866`) root grouped cards
  * + subpage dispatcher (`general | open_access | permissions | logs | advanced | about`).
  */
 public final class SettingsTabView {
     public interface Callbacks {
         void onOpenSubPage(String subId);
         void onSelectLocale(String localeId);
+        void onOpenLanguageSheet();
+        void onOpenDnsSheet();
         void onSelectTheme(String themeId);
-        void onClearLogs();
+        void onOpenFeedback();
+        void onLogFilterChanged(String filter);
+        void onLogSearchChanged(String query);
+        void onExportLogs();
+        void onRefreshPermissions();
+        void onOpenPermissionGrant(String permKey);
+        void onStateChanged();
     }
 
     public static View build(
-        Context ctx,
+        Activity act,
         FlxPalette p,
         FlxStrings s,
         FlxStateStore store,
         FlxRulesAuditStore rulesStore,
         String activeSub,
+        String logFilter,
+        String logSearch,
         V1RuntimeState v1State,
         FlxV1Panels.V1Callbacks v1Cb,
         Callbacks cb
     ) {
         if (activeSub != null && !activeSub.isEmpty()) {
-            return SettingsDetailView.build(ctx, p, s, store, rulesStore, activeSub, v1State, v1Cb, cb);
+            if ("general".equals(activeSub) || "open_access".equals(activeSub) || "permissions".equals(activeSub)) {
+                return SettingsDetailView.build(act, p, s, store, activeSub, v1State, v1Cb, cb);
+            }
+            return SettingsSubViews.build(act, p, s, store, rulesStore, activeSub, logFilter, logSearch, v1State, v1Cb, cb);
         }
 
-        LinearLayout root = new LinearLayout(ctx);
+        LinearLayout root = new LinearLayout(act);
         root.setOrientation(LinearLayout.VERTICAL);
 
         String themeId = store.getThemeId();
         String locId = store.getLocaleId();
         String themeLbl = "light".equals(themeId) ? s.t("settings.theme_light")
             : ("dark".equals(themeId) ? s.t("settings.theme_dark") : s.t("settings.theme_system"));
-        String langLbl = "system".equals(locId) ? s.t("settings.follow_system") : locId;
+        String langLbl = s.localeDisplayName(locId);
         String genSummary = ("system".equals(themeId) && "system".equals(locId))
             ? s.t("settings.theme_system")
             : (themeLbl + " \u00B7 " + langLbl);
 
         boolean mcpOn = v1State != null && v1State.openAccessHttpEnabled;
+        int permGranted = SettingsDetailView.countGrantedPermissions(act);
         int logCount = rulesStore != null ? rulesStore.getLogs().size() : 0;
+        String advSummary = "7890".equals(store.getMixedPort()) && "auto".equals(store.getDnsMode()) && !store.isAllowLanShare()
+            ? s.t("common.default")
+            : store.getMixedPort();
 
-        // Group 1: General, Open Access, Permissions
-        LinearLayout g1 = FlxUiKit.mobCard(ctx, p);
-        g1.addView(navRow(ctx, p, FlxIcons.Kind.SLIDERS, s.t("settings.general"), genSummary, false, v -> cb.onOpenSubPage("general")));
-        g1.addView(FlxUiKit.hairline(ctx, p, 0));
-        g1.addView(navRow(ctx, p, FlxIcons.Kind.TERMINAL, s.t("settings.open_access"),
-            mcpOn ? ("HTTP :" + v1State.openAccessHttpPort) : s.t("common.disabled"), mcpOn, v -> cb.onOpenSubPage("open_access")));
-        g1.addView(FlxUiKit.hairline(ctx, p, 0));
-        g1.addView(navRow(ctx, p, FlxIcons.Kind.SHIELD, s.t("settings.permissions"),
-            FlxV1Models.ANDROID_PERMISSIONS.size() + "/" + FlxV1Models.ANDROID_PERMISSIONS.size(), true, v -> cb.onOpenSubPage("permissions")));
+        // Card 1: General, Open Access, Permissions
+        LinearLayout g1 = FlxUiKit.mobCard(act, p);
+        g1.addView(navRow(act, p, FlxIcons.Kind.SLIDERS, s.t("settings.general"), genSummary, false, v -> cb.onOpenSubPage("general")));
+        g1.addView(FlxUiKit.hairline(act, p, 0));
+        g1.addView(navRow(act, p, FlxIcons.Kind.TERMINAL, s.t("settings.open_access"),
+            mcpOn ? s.t("common.enabled") : s.t("common.disabled"), mcpOn, v -> cb.onOpenSubPage("open_access")));
+        g1.addView(FlxUiKit.hairline(act, p, 0));
+        g1.addView(navRow(act, p, FlxIcons.Kind.SHIELD, s.t("settings.permissions"),
+            permGranted + "/5", permGranted == 5, v -> cb.onOpenSubPage("permissions")));
         root.addView(g1);
 
-        // Group 2: Audit Logs, Advanced, About
-        LinearLayout g2 = FlxUiKit.mobCard(ctx, p);
-        g2.addView(navRow(ctx, p, FlxIcons.Kind.LOG, s.t("settings.logs"), String.valueOf(logCount), false, v -> cb.onOpenSubPage("logs")));
-        g2.addView(FlxUiKit.hairline(ctx, p, 0));
-        g2.addView(navRow(ctx, p, FlxIcons.Kind.SETTINGS, s.t("settings.advanced"), "7890", false, v -> cb.onOpenSubPage("advanced")));
-        g2.addView(FlxUiKit.hairline(ctx, p, 0));
-        g2.addView(navRow(ctx, p, FlxIcons.Kind.INFO, s.t("settings.about"), "v1.0.1", false, v -> cb.onOpenSubPage("about")));
+        // Card 2: Activity Logs, Advanced, About
+        LinearLayout g2 = FlxUiKit.mobCard(act, p);
+        g2.addView(navRow(act, p, FlxIcons.Kind.LOG, s.t("settings.logs"), String.valueOf(logCount), false, v -> cb.onOpenSubPage("logs")));
+        g2.addView(FlxUiKit.hairline(act, p, 0));
+        g2.addView(navRow(act, p, FlxIcons.Kind.CODE, s.t("settings.advanced"), advSummary, false, v -> cb.onOpenSubPage("advanced")));
+        g2.addView(FlxUiKit.hairline(act, p, 0));
+        g2.addView(navRow(act, p, FlxIcons.Kind.INFO, s.t("settings.about"), "v1.0.1", false, v -> cb.onOpenSubPage("about")));
         root.addView(g2);
 
         return root;
     }
 
     private static View navRow(
-        Context ctx,
-        FlxPalette p,
-        FlxIcons.Kind icon,
-        String title,
-        String summary,
-        boolean accentBadge,
-        View.OnClickListener onClick
+        Context ctx, FlxPalette p, FlxIcons.Kind icon, String title,
+        String summary, boolean accentBadge, View.OnClickListener onClick
     ) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(FlxUiKit.dp(ctx, 50));
-        row.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12));
+        row.setMinimumHeight(FlxUiKit.dp(ctx, 48));
+        row.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         row.setOnClickListener(onClick);
 
         ImageView ic = new ImageView(ctx);
-        ic.setImageDrawable(FlxIcons.create(icon, p.textSecondary, FlxUiKit.dp(ctx, 18)));
-        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 18), FlxUiKit.dp(ctx, 18));
+        ic.setImageDrawable(FlxIcons.create(icon, p.textSecondary, FlxUiKit.dp(ctx, 17)));
+        LinearLayout.LayoutParams icLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 17), FlxUiKit.dp(ctx, 17));
         icLp.setMarginEnd(FlxUiKit.dp(ctx, 11));
         ic.setLayoutParams(icLp);
         row.addView(ic);
@@ -116,7 +128,6 @@ public final class SettingsTabView {
             row.addView(badge);
         } else {
             TextView sum = FlxUiKit.muted(ctx, p, summary, 12);
-            sum.setTypeface(Typeface.MONOSPACE);
             sum.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
             row.addView(sum);
         }
