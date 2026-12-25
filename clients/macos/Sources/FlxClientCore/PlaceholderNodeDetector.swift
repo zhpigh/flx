@@ -7,16 +7,36 @@ import Foundation
 /// or dummy `127.0.0.53` / `0.0.0.0` / `198.18.x.x` records) are always demoted even when
 /// speaking to an older daemon that does not emit `is_info_node`.
 public enum PlaceholderNodeDetector {
-    private static let keywords: [String] = _flxArr("traffic reset,expire date,expiration,remaining,days left,next reset,reset date,剩余流量,流量剩余,套餐到期,到期时间,过期时间,距离下次重置,下次重置,官网,重置,永久域名,最新地址,公告,续费,有效期,节点更新")
+    private static let keywordBytes: [[UInt8]] = _flxArr(
+        "traffic reset,expire date,expiration,remaining,days left,next reset,reset date,剩余流量,流量剩余,套餐到期,到期时间,过期时间,距离下次重置,下次重置,官网,重置,永久域名,最新地址,公告,续费,有效期,节点更新"
+    ).map { Array($0.utf8) }
 
     public static func isPlaceholderName(_ name: String) -> Bool {
         let lower = _flxTrimLow(name)
         guard !lower.isEmpty else { return false }
-        if keywords.contains(where: { lower.contains($0) }) {
+        let bytes = Array(lower.utf8)
+        for needle in keywordBytes where utf8Contains(bytes, needle) {
             return true
         }
-        let compact = String(lower.filter { !$0.isWhitespace })
+        let compact = bytes.filter { $0 != 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }
         return hasNumericQuotaPattern(compact)
+    }
+
+    private static func utf8Contains(_ hay: [UInt8], _ needle: [UInt8]) -> Bool {
+        let nLen = needle.count
+        guard nLen > 0, hay.count >= nLen else { return false }
+        let first = needle[0]
+        let limit = hay.count - nLen
+        var i = 0
+        while i <= limit {
+            if hay[i] == first {
+                var j = 1
+                while j < nLen && hay[i + j] == needle[j] { j += 1 }
+                if j == nLen { return true }
+            }
+            i += 1
+        }
+        return false
     }
 
     public static func isPlaceholderServer(_ server: String) -> Bool {
@@ -100,8 +120,7 @@ public enum PlaceholderNodeDetector {
         return inDigits && current > 0 ? current : nil
     }
 
-    private static func hasNumericQuotaPattern(_ compact: String) -> Bool {
-        let bytes = Array(compact.utf8)
+    private static func hasNumericQuotaPattern(_ bytes: [UInt8]) -> Bool {
         let patterns: [[UInt8]] = [
             Array("gb|".utf8), Array("tb|".utf8), Array("mb|".utf8),
             Array("gb/".utf8), Array("tb/".utf8), Array("mb/".utf8)
@@ -130,5 +149,68 @@ public extension OutboundNode {
     var isInfoPlaceholder: Bool {
         if isBuiltin { return false }
         return isInfoNode || PlaceholderNodeDetector.isPlaceholder(name: name, server: server, port: port)
+    }
+}
+
+/// O(N)-once, O(1)-lookup cache for `routableUserNodes`, 1-based node indices, and humanized labels.
+/// Invalidated automatically whenever `AppViewModel.nodes` or active locale changes.
+public final class V1NodeLookupCache: @unchecked Sendable {
+    private var hasRoutable: Bool = false
+    private var cachedRoutable: [OutboundNode] = []
+    private var cachedIndexByName: [String: Int] = [:]
+    private var cachedLocale: String = ""
+    private var cachedLabels: [String: String] = [:]
+
+    public init() {}
+
+    public func invalidate() {
+        hasRoutable = false
+        cachedRoutable.removeAll(keepingCapacity: true)
+        cachedIndexByName.removeAll(keepingCapacity: true)
+        cachedLabels.removeAll(keepingCapacity: true)
+    }
+
+    public func routableNodes(from nodes: [OutboundNode]) -> [OutboundNode] {
+        ensureBuilt(from: nodes)
+        return cachedRoutable
+    }
+
+    public func routableOneBasedIndex(for name: String, from nodes: [OutboundNode]) -> Int? {
+        ensureBuilt(from: nodes)
+        return cachedIndexByName[name]
+    }
+
+    public func humanizedLabel(
+        for node: OutboundNode,
+        locale: String,
+        from nodes: [OutboundNode],
+        compute: (Int?) -> String
+    ) -> String {
+        ensureBuilt(from: nodes)
+        if cachedLocale != locale {
+            cachedLocale = locale
+            cachedLabels.removeAll(keepingCapacity: true)
+        }
+        if let hit = cachedLabels[node.name] { return hit }
+        let label = compute(cachedIndexByName[node.name])
+        cachedLabels[node.name] = label
+        return label
+    }
+
+    private func ensureBuilt(from nodes: [OutboundNode]) {
+        guard !hasRoutable else { return }
+        var out: [OutboundNode] = []
+        out.reserveCapacity(nodes.count)
+        var idxMap: [String: Int] = [:]
+        idxMap.reserveCapacity(nodes.count)
+        for node in nodes where !node.isBuiltin && !node.isInfoPlaceholder {
+            out.append(node)
+            if idxMap[node.name] == nil {
+                idxMap[node.name] = out.count
+            }
+        }
+        cachedRoutable = out
+        cachedIndexByName = idxMap
+        hasRoutable = true
     }
 }

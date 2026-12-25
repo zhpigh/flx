@@ -46,7 +46,7 @@ public final class AppViewModel: ObservableObject {
     public var trafficHistory: [Double] = [] { willSet { _notify() } }
     public var recentConnections: [TrafficConnectionRecord] = [] { willSet { _notify() } }
 
-    public var nodes: [OutboundNode] = [] { willSet { _notify() } }
+    public var nodes: [OutboundNode] = [] { willSet { _notify() } didSet { v1State.nodeCache.invalidate() } }
     public var nodeSearchQuery: String = "" { willSet { _notify() } }
     public var isTestingLatency: Bool { get { _g(3) } set { _s(3, newValue) } }
     public var latencyByNode: [String: UInt64] = [:] { willSet { _notify() } }

@@ -212,7 +212,7 @@ enum V1AdvancedAndAboutViews {
             flxH4(8,
                 p.t("版本", _fs(24, 0, 22)),
                 flxSpacer(4),
-                p.m("v1.0.0 (macOS arm64)", _fs(23, 0, 22, 4)),
+                p.m("v1.0.1 (macOS arm64)", _fs(23, 0, 22, 4)),
                 p.b(verStatus, nil, _bf(26, 10, 22, false, false)) {
                     viewModel.v1State.aboutUpdateStatus = "已是最新"; viewModel.v1State.notifyChange()
                     viewModel.showToast("当前已是最新版本", tone: .info, logToRuntime: false)

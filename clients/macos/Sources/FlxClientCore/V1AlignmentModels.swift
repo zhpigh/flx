@@ -368,6 +368,7 @@ public final class V1ClientState: @unchecked Sendable {
     public var resourcePermOverrides: [String: String] = [:]
 
     public var allowLanProxyShare: Bool = false
+    public let nodeCache = V1NodeLookupCache()
     public var autoCheckUpdates: Bool = true
     public var rulesTestMode: Bool = false
     public var fallbackRuleAction: String = "proxy"

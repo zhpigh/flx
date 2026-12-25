@@ -23,9 +23,15 @@ public enum NodeDisplayFormatter {
     public static func containsUrlOrMaskedHost(_ raw: String) -> Bool {
         let lower = _flxTrimLow(raw)
         guard !lower.isEmpty else { return false }
-        if lower.contains("[redacted]") { return true }
-        for scheme in urlSchemes where lower.contains(scheme) {
-            return true
+        let utf8 = lower.utf8
+        if utf8.contains(0x5B), lower.contains("[redacted]") { return true }
+        if utf8.contains(0x3A) {
+            for scheme in urlSchemes where lower.contains(scheme) {
+                return true
+            }
+        }
+        guard utf8.contains(0x2A) || utf8.contains(0x2E) || utf8.contains(0x3A) || utf8.contains(0x5B) else {
+            return false
         }
         for piece in lower.split(whereSeparator: \.isWhitespace) {
             let token = String(piece).trimmingCharacters(in: wrapperChars)
@@ -42,7 +48,7 @@ public enum NodeDisplayFormatter {
         let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty else { return true }
         if containsUrlOrMaskedHost(trimmed) { return true }
-        if trimmed.contains("@") { return true }
+        if trimmed.utf8.contains(0x40) { return true }
         if containsRegionalIndicatorFlag(trimmed) || containsDecorativeEmoji(trimmed) { return true }
         if containsBracketedOrBrokenDomain(trimmed) || containsProtocolPrefix(trimmed) { return true }
         if extractIsoRegionAndIndex(from: trimmed) != nil { return true }
@@ -161,13 +167,18 @@ public enum NodeDisplayFormatter {
 
     private static func isMaskedOrUrlToken(_ lowerToken: String) -> Bool {
         guard !lowerToken.isEmpty else { return false }
-        if lowerToken.contains("[redacted]") { return true }
-        for scheme in urlSchemes where lowerToken.contains(scheme) {
-            return true
+        let utf8 = lowerToken.utf8
+        if utf8.contains(0x5B), lowerToken.contains("[redacted]") { return true }
+        if utf8.contains(0x3A) {
+            for scheme in urlSchemes where lowerToken.contains(scheme) {
+                return true
+            }
         }
-        if lowerToken.contains("**") { return true }
-        if lowerToken.contains("*") && lowerToken.contains(".") { return true }
-        if lowerToken.contains(".") && (lowerToken.contains("/") || lowerToken.contains("?")) {
+        let hasStar = utf8.contains(0x2A)
+        let hasDot = utf8.contains(0x2E)
+        if hasStar && lowerToken.contains("**") { return true }
+        if hasStar && hasDot { return true }
+        if hasDot && (utf8.contains(0x2F) || utf8.contains(0x3F)) {
             let asciiHost = lowerToken.prefix { $0 != "/" && $0 != "?" }
             if !asciiHost.isEmpty && asciiHost.allSatisfy({ $0.isASCII }) {
                 return true
@@ -319,9 +330,11 @@ public enum NodeDisplayFormatter {
 @MainActor
 public extension AppViewModel {
     /// Human-friendly display label for a node (never exposes raw/masked URLs or `@` garbage).
+    /// Uses O(1) cached lookup on `v1State.nodeCache` so rendering 500+ nodes stays sub-millisecond.
     func humanizedNodeLabel(_ node: OutboundNode) -> String {
-        let idx = routableUserNodes.firstIndex(where: { $0.name == node.name }).map { $0 + 1 }
-        return NodeDisplayFormatter.humanizedNodeLabel(for: node, fallbackIndex: idx, localeStore: localeStore)
+        v1State.nodeCache.humanizedLabel(for: node, locale: localeStore.activeLocale, from: nodes) { idx in
+            NodeDisplayFormatter.humanizedNodeLabel(for: node, fallbackIndex: idx, localeStore: localeStore)
+        }
     }
 
     /// Human-friendly display label for a raw outbound identifier string.

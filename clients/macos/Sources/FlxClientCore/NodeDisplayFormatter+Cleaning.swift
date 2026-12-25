@@ -54,7 +54,9 @@ extension NodeDisplayFormatter {
     }
 
     static func containsBracketedOrBrokenDomain(_ raw: String) -> Bool {
-        if raw.contains("[") || raw.contains("]") { return true }
+        let utf8 = raw.utf8
+        if utf8.contains(0x5B) || utf8.contains(0x5D) { return true }
+        guard utf8.contains(0x2E) else { return false }
         for piece in raw.split(whereSeparator: \.isWhitespace) {
             if isBareDomainToken(String(piece)) { return true }
         }
@@ -86,6 +88,7 @@ extension NodeDisplayFormatter {
     }
 
     static func containsProtocolPrefix(_ raw: String) -> Bool {
+        guard raw.utf8.contains(0x2D) else { return false }
         for piece in raw.split(whereSeparator: \.isWhitespace) {
             let lower = String(piece).trimmingCharacters(in: CharacterSet(charactersIn: "()[]{}（）【】")).lowercased()
             for prefix in protocolPrefixes where lower.hasPrefix(prefix) {

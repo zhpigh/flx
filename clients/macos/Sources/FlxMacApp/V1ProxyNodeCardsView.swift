@@ -4,6 +4,23 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
+/// True viewport-lazy list builder: SwiftUI only invokes `row(idx)` for rows near the visible viewport,
+/// preventing eager instantiation of hundreds of `AnyView` / `Menu` / hover states on 300–1000+ node lists.
+@MainActor @inline(never)
+func v1LazyIndexedList(
+    count: Int,
+    spacing: CGFloat = 0,
+    _ row: @escaping @MainActor (Int) -> AnyView
+) -> AnyView {
+    AnyView(
+        LazyVStack(alignment: .leading, spacing: spacing) {
+            ForEach(0..<count, id: \.self) { idx in
+                row(idx)
+            }
+        }
+    )
+}
+
 /// Expandable full-width Subscription card, Manual Nodes card, and child Node rows
 /// matching `renderUnifiedNodesAndSubs()` in `flx-design.html`.
 @MainActor @inline(never)
@@ -13,6 +30,8 @@ func v1SubscriptionCardView(
     totalCount: Int,
     isFilteredSubset: Bool,
     expanded: Bool,
+    selectedExitName: String?,
+    isProxyOn: Bool,
     viewModel: AppViewModel,
     palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
@@ -20,7 +39,7 @@ func v1SubscriptionCardView(
     let ratio = sub.usageRatio ?? 0.0
     let pct = Int((ratio * 100.0).rounded())
     let tierColor: Color = pct >= 90 ? p.statusRed : (pct >= 70 ? p.statusAmber : p.statusGreen)
-    let isSubExit = viewModel.isProtectedActive && viewModel.v1State.exitScopeKey == sub.group
+    let isSubExit = isProxyOn && viewModel.v1State.exitScopeKey == sub.group
     let countText = isFilteredSubset ? "\(nodes.count) / \(totalCount) 节点" : "\(totalCount) 节点"
 
     var titleRowLeft: [AnyView] = [
@@ -115,18 +134,25 @@ func v1SubscriptionCardView(
 
     var cardItems: [AnyView] = [headerRow]
     if expanded {
-        var childRows: [AnyView] = []
+        let childrenView: AnyView
         if nodes.isEmpty {
-            childRows.append(p.t("该订阅下暂无节点", _fs(23, 0, 22)).flxPad(16, 10).flxFillWLead())
+            childrenView = p.t("该订阅下暂无节点", _fs(23, 0, 22)).flxPad(16, 10).flxFillWLead()
         } else {
-            for (idx, node) in nodes.enumerated() {
-                if idx > 0 { childRows.append(p.div()) }
-                childRows.append(v1NodeRowView(node: node, viewModel: viewModel, palette: p, localeStore: localeStore))
+            childrenView = v1LazyIndexedList(count: nodes.count, spacing: 0) { idx in
+                let row = v1NodeRowView(
+                    node: nodes[idx],
+                    selectedExitName: selectedExitName,
+                    isProxyOn: isProxyOn,
+                    viewModel: viewModel,
+                    palette: p,
+                    localeStore: localeStore
+                )
+                return idx > 0 ? flxV2(0, p.div(), row) : row
             }
         }
-        cardItems.append(flxVL(0, childRows).flxFillBg(p.cardSecondary))
+        cardItems.append(childrenView.flxFillBg(p.cardSecondary))
     }
-    return flxVL(0, cardItems).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
+    return flxLazyVList(alignment: .leading, spacing: 0, cardItems).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
 }
 
 @MainActor @inline(never)
@@ -134,6 +160,8 @@ func v1ManualNodesCardView(
     nodes: [OutboundNode],
     totalCount: Int,
     expanded: Bool,
+    selectedExitName: String?,
+    isProxyOn: Bool,
     viewModel: AppViewModel,
     palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
@@ -160,24 +188,32 @@ func v1ManualNodesCardView(
     var cardItems: [AnyView] = [headerRow]
     if expanded {
         cardItems.append(p.div())
-        var childRows: [AnyView] = []
-        for (idx, node) in nodes.enumerated() {
-            if idx > 0 { childRows.append(p.div()) }
-            childRows.append(v1NodeRowView(node: node, viewModel: viewModel, palette: p, localeStore: localeStore))
+        let lazyChildren = v1LazyIndexedList(count: nodes.count, spacing: 0) { idx in
+            let row = v1NodeRowView(
+                node: nodes[idx],
+                selectedExitName: selectedExitName,
+                isProxyOn: isProxyOn,
+                viewModel: viewModel,
+                palette: p,
+                localeStore: localeStore
+            )
+            return idx > 0 ? flxV2(0, p.div(), row) : row
         }
-        cardItems.append(flxVL(0, childRows).flxFillBg(p.cardSecondary))
+        cardItems.append(lazyChildren.flxFillBg(p.cardSecondary))
     }
-    return flxVL(0, cardItems).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
+    return flxLazyVList(alignment: .leading, spacing: 0, cardItems).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
 }
 
 @MainActor @inline(never)
 func v1NodeRowView(
     node: OutboundNode,
+    selectedExitName: String?,
+    isProxyOn: Bool,
     viewModel: AppViewModel,
     palette p: FlxCraftPalette,
     localeStore: GlobalLocaleStore
 ) -> AnyView {
-    let isSel = viewModel.effectiveDefaultExitNode?.name == node.name
+    let isSel = selectedExitName == node.name
     let latDisplay = viewModel.latencyDisplay(for: node)
     let latStr: String = {
         switch latDisplay {
@@ -191,14 +227,14 @@ func v1NodeRowView(
     let displayName = viewModel.humanizedNodeLabel(node)
 
     var leftItems: [AnyView] = [
-        CraftStatusDot(color: (isSel && viewModel.isProtectedActive) ? p.statusGreen : p.textTertiary, size: 6)
+        CraftStatusDot(color: (isSel && isProxyOn) ? p.statusGreen : p.textTertiary, size: 6)
             .flxFrame(width: 24, alignment: .center),
         p.t(displayName, _fs(25, isSel ? 2 : 0, 21, 1))
     ]
     if !protoLabel.isEmpty {
         leftItems.append(p.n(protoLabel, _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 17).flxBg(p, 10, 4).ltrTechnicalField())
     }
-    if isSel && viewModel.isProtectedActive {
+    if isSel && isProxyOn {
         leftItems.append(
             flxText("出口", 10, .medium, p.statusGreen)
                 .flxPadH(5).flxFrame(height: 17)
