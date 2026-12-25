@@ -28,6 +28,23 @@ func IcebergCommandPaletteView(
         set: { next in st.paletteEditBuffer = next; st.notifyChange() }
     )
     let entries = viewModel.filteredIcebergPaletteEntries(query: st.paletteQuery)
+    let visibleEntries: [IcebergPaletteEntry] = {
+        let q = _flxTrim(st.paletteQuery)
+        if q.isEmpty {
+            let recentIds = Set(st.recentPaletteIds)
+            let recents = Array(entries.filter { recentIds.contains($0.id) }.prefix(5))
+            let suggested = Array(entries.filter { !recentIds.contains($0.id) }.prefix(3))
+            return recents + suggested
+        }
+        return Array(entries.prefix(12))
+    }()
+
+    func activateEntry(_ entry: IcebergPaletteEntry) {
+        switch entry.kind {
+        case .setting(let spec): activateSetting(spec)
+        case .quickAction(let id, _, _, _): viewModel.runIcebergQuickAction(id)
+        }
+    }
 
     func activateSetting(_ spec: IcebergCapabilitySpec) {
         if spec.valueType == .bool {
@@ -42,14 +59,20 @@ func IcebergCommandPaletteView(
     }
 
     func handleSubmit() {
-        if let first = entries.first {
-            switch first.kind {
-            case .setting(let spec): activateSetting(spec)
-            case .quickAction(let id, _, _, _): viewModel.runIcebergQuickAction(id)
-            }
-        } else {
-            viewModel.triggerPaletteAskAi()
+        guard !visibleEntries.isEmpty else {
+            if viewModel.releaseScope.showsBuiltinAi { viewModel.triggerPaletteAskAi() }
+            return
         }
+        let idx = max(0, min(visibleEntries.count - 1, st.paletteSelectedIndex))
+        activateEntry(visibleEntries[idx])
+    }
+
+    func moveSelection(_ delta: Int) {
+        guard !visibleEntries.isEmpty else { return }
+        let count = visibleEntries.count
+        let cur = max(0, min(count - 1, st.paletteSelectedIndex))
+        st.paletteSelectedIndex = (cur + delta + count) % count
+        st.notifyChange()
     }
 
     let placeholder = viewModel.releaseScope == .v1
@@ -95,10 +118,25 @@ func IcebergCommandPaletteView(
             .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.cardBorder, radius: 16, lineWidth: 1)
             .flxShadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, y: 12)
 
+        let quickKeyButtons: [AnyView] = (1...9).map { num in
+            let char = Character(String(num))
+            return AnyView(Button("") {
+                let idx = num - 1
+                if idx < visibleEntries.count { activateEntry(visibleEntries[idx]) }
+            }.keyboardShortcut(KeyEquivalent(char), modifiers: [.command]).opacity(0).frame(width: 0, height: 0))
+        }
+        let arrowKeyButtons: [AnyView] = [
+            AnyView(Button("") { moveSelection(-1) }.keyboardShortcut(.upArrow, modifiers: []).opacity(0).frame(width: 0, height: 0)),
+            AnyView(Button("") { moveSelection(1) }.keyboardShortcut(.downArrow, modifiers: []).opacity(0).frame(width: 0, height: 0))
+        ]
         return flxZList(alignment: .top, [
             AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12).flxFill().onTapGesture { viewModel.closeCommandPalette() }),
             panel.flxPad(.top, 92).flxPadH(16)
-        ])
+        ] + quickKeyButtons + arrowKeyButtons)
+        .onKeyPress(.upArrow) { moveSelection(-1); return .handled }
+        .onKeyPress(.downArrow) { moveSelection(1); return .handled }
+        .onKeyPress(.escape) { viewModel.closeCommandPalette(); return .handled }
+        .flxAny()
     }
 }
 
@@ -121,6 +159,8 @@ private func _icebergResultsBody(
     func addRow(_ entry: IcebergPaletteEntry) {
         let idx = slot; slot += 1
         let isHovered = hst.wrappedValue == idx
+        let isKbSelected = st.paletteSelectedIndex == idx
+        let rowBg: Color = isKbSelected ? p.rowSelectedFill : (isHovered ? p.rowHoverFill : .clear)
         let isApplied = st.appliedIndicatorKey == entry.id
         switch entry.kind {
         case .setting(let spec):
@@ -144,13 +184,13 @@ private func _icebergResultsBody(
             if isModified {
                 left.append(p.ubt(localeStore, _Uk.iceberg_l2_reset_one, nil, _bf(22, 7, 24, false, false)) { await viewModel.requestIcebergReset(key: spec.key) })
             }
-            rows.append(_flxPlainBtn(flxHL(8, left).flxPadH(10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)) { onActivate(spec) }
+            rows.append(_flxPlainBtn(flxHL(8, left).flxPadH(10).flxFrame(height: 44).craftBg(rowBg, radius: 8).flxShapeRR(8)) { onActivate(spec) }
                 .flxHover { hst.wrappedValue = $0 ? idx : (hst.wrappedValue == idx ? -1 : hst.wrappedValue) })
         case .quickAction(let actionId, let icon, let titleKey, let subKey):
             let qaIcon: AnyView = (icon == "clock.arrow.circlepath")
                 ? flxDesignIcon(.settingsLogs, size: 15, color: p.textSecondary).flxFrame(width: 18)
                 : p.ic(icon, _fs(27, 0, 22)).flxFrame(width: 18)
-            let row = flxH5(8, qaIcon, p.u(localeStore, titleKey, _fs(26, 1, 21, 1)), p.u(localeStore, subKey, _fs(22, 0, 23, 1)), flxSpacer(), isApplied ? p.u(localeStore, _Uk.iceberg_status_applied, _fs(22, 1, 28)) : p.ic("return", _fs(22, 0, 23))).flxPadH(10).flxFrame(height: 44).craftBg(isHovered ? p.rowHoverFill : .clear, radius: 8).flxShapeRR(8)
+            let row = flxH5(8, qaIcon, p.u(localeStore, titleKey, _fs(26, 1, 21, 1)), p.u(localeStore, subKey, _fs(22, 0, 23, 1)), flxSpacer(), isApplied ? p.u(localeStore, _Uk.iceberg_status_applied, _fs(22, 1, 28)) : p.ic("return", _fs(22, 0, 23))).flxPadH(10).flxFrame(height: 44).craftBg(rowBg, radius: 8).flxShapeRR(8)
             rows.append(_flxPlainBtn(row) { viewModel.runIcebergQuickAction(actionId) }
                 .flxHover { hst.wrappedValue = $0 ? idx : (hst.wrappedValue == idx ? -1 : hst.wrappedValue) })
         }

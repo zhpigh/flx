@@ -107,7 +107,7 @@ func flxLazyVList(
 @inline(never) func _flxLineLimit(_ v: AnyView, _ limit: Int?, _ trunc: Text.TruncationMode) -> AnyView { AnyView(v.lineLimit(limit).truncationMode(trunc)) }
 @inline(never) func _flxFixed(_ v: AnyView, _ h: Bool, _ vert: Bool) -> AnyView { AnyView(v.fixedSize(horizontal: h, vertical: vert)) }
 @inline(never) func _flxOpacity(_ v: AnyView, _ alpha: Double) -> AnyView { AnyView(v.opacity(alpha)) }
-@inline(never) func _flxHelp(_ v: AnyView, _ text: String) -> AnyView { AnyView(v.help(text)) }
+@inline(never) func _flxHelp(_ v: AnyView, _ text: String) -> AnyView { text.isEmpty ? v : AnyView(v.help(Text(verbatim: text)).id(text)) }
 @inline(never) func _flxHover(_ v: AnyView, _ perform: @escaping (Bool) -> Void) -> AnyView { AnyView(v.onHover(perform: perform)) }
 @inline(never) func _flxDisabled(_ v: AnyView, _ flag: Bool) -> AnyView { AnyView(v.disabled(flag)) }
 @inline(never) func _flxClip(_ v: AnyView) -> AnyView { AnyView(v.clipped()) }

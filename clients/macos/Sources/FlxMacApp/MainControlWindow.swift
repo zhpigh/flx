@@ -19,6 +19,7 @@ struct MainControlWindow: View {
     var initialInspectorPresented: Bool = false
 
     @State private var isRailCollapsed: Bool
+    @State private var mainSidebarWidth: CGFloat
     @State private var middleColumnWidth: CGFloat = 256
     @State private var hoveredItem: String?
 
@@ -38,7 +39,8 @@ struct MainControlWindow: View {
         self.attachWindowZeroFouc = attachWindowZeroFouc
         self.initialDetailStripExpanded = initialDetailStripExpanded
         self.initialInspectorPresented = initialInspectorPresented
-        self._isRailCollapsed = State(initialValue: initialInspectorPresented)
+        self._isRailCollapsed = State(initialValue: initialInspectorPresented || FlxSidebarLayoutStore.loadMainCollapsed())
+        self._mainSidebarWidth = State(initialValue: FlxSidebarLayoutStore.loadMainWidth())
     }
 
     private var palette: FlxCraftPalette {
@@ -111,16 +113,16 @@ struct MainControlWindow: View {
             if viewModel.permissionCenter.activePrePrompt != nil {
                 rootLayers.append(FlxPermissionsUI.prePromptSheet(viewModel: vm, palette: palette, localeStore: loc))
             }
-            rootLayers.append(AnyView(Button("") {
-                if vm.icebergState.isCommandPalettePresented { vm.closeCommandPalette() }
-                else if vm.icebergState.activeConfirmPrompt != nil { vm.cancelIcebergModal() }
-                else if vm.permissionCenter.activePrePrompt != nil { vm.permissionCenter.dismissPrePrompt() }
-                else { vm.closePushedSettings() }
-            }.keyboardShortcut(.escape, modifiers: []).opacity(0).frame(width: 0, height: 0)))
         }
+        let renderedSidebarW = isRailCollapsed ? FlxSidebarLayoutStore.collapsedWidth : mainSidebarWidth
+        let mainResizer = flxMainSidebarResizer(palette: palette, localeStore: localeStore, width: $mainSidebarWidth, collapsed: $isRailCollapsed)
+        let escHiddenBtn = AnyView(Button("") { flxHandleMainEscapeKey(viewModel) }.keyboardShortcut(.escape, modifiers: []).opacity(0).frame(width: 0, height: 0))
         let mainSplit: AnyView = viewModel.v1State.isSettingsPushed
-            ? flxZList(alignment: .center, rootLayers)
-            : flxH3(0, leftSlimRail.flxFrame(width: isRailCollapsed ? 72 : 156).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), flxVDivider(palette.hairline), flxZList(alignment: .center, stageZ).flxFill())
+            ? flxZList(alignment: .center, rootLayers + [escHiddenBtn])
+            : flxZList(alignment: .center, [
+                flxH3(0, leftSlimRail.flxFrame(width: renderedSidebarW).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), mainResizer, flxZList(alignment: .center, stageZ).flxFill()),
+                escHiddenBtn
+            ])
 
         return mainSplit
         .ignoresSafeArea(.container, edges: .top).flxAny()
@@ -144,6 +146,13 @@ struct MainControlWindow: View {
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)
         .tint(palette.accent)
+        .onChange(of: viewModel.v1State.sidebarToggleNonce) { _, _ in
+            guard !viewModel.v1State.isSettingsPushed else { return }
+            withAnimation(.easeInOut(duration: 0.16)) {
+                isRailCollapsed.toggle()
+                FlxSidebarLayoutStore.saveMainCollapsed(isRailCollapsed)
+            }
+        }
         .flxOnAppear {
             viewModel.icebergState.onOpenSettingsWindow = {
                 openWindow(id: "settings")
@@ -242,7 +251,12 @@ struct MainControlWindow: View {
         _flxPlainBtn(
             flxDesignIcon(.sidebarToggle, size: 19, color: hoveredItem == "rail_toggle" ? palette.textPrimary : palette.textSecondary)
                 .flxFrame(width: 26, height: 26).craftBg(hoveredItem == "rail_toggle" ? palette.rowHoverFill : .clear, radius: 6)
-        ) { withAnimation(.easeInOut(duration: 0.16)) { isRailCollapsed.toggle() } }
+        ) {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                isRailCollapsed.toggle()
+                FlxSidebarLayoutStore.saveMainCollapsed(isRailCollapsed)
+            }
+        }
         .flxA11yLabel(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
         .flxHelp(localeStore.ui(isRailCollapsed ? "sidebar.expand" : "sidebar.collapse"))
         .flxHover { hoveredItem = $0 ? "rail_toggle" : (hoveredItem == "rail_toggle" ? nil : hoveredItem) }

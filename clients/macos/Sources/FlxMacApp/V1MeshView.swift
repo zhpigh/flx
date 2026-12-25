@@ -62,7 +62,7 @@ func V1MeshView(
             V1SharedUI.actionIcon(.qrScan, help: V1Copy.t(localeStore, "扫码配对"), palette: p) {
                 openPair(joinMode: true)
             },
-            V1SharedUI.moreMenuButton(items: moreMenu, palette: p, boxW: 32, boxH: 28)
+            V1SharedUI.moreMenuButton(items: moreMenu, palette: p, boxW: 32, boxH: 28, help: V1Copy.t(localeStore, "更多操作"))
         ], palette: p)
 
         let pageHead = flxH4(8,
