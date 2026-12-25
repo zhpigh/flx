@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import FlxClientCore
 import SwiftUI
 
 /// Exact 24×24 SVG toolbar, row-action, and device vector icons matching `svgActIcon()`
@@ -173,4 +174,53 @@ private enum FlxActionIconDraw {
         p.move(to: CGPoint(x: 12, y: 16)); p.addLine(to: CGPoint(x: 12, y: 20))
         ctx.stroke(p, with: .color(color), style: st(1.35))
     }
+}
+
+/// Exact 24×24 theme mode vector icons matching `themeModeIconSvg()` in `flx-design.html`:
+/// monitor (`系统`), 8-ray sun (`浅色`), and crescent moon (`深色`).
+@inline(never)
+func flxThemeModeIcon(
+    _ pref: ThemePreference,
+    size: CGFloat = 13.5,
+    strokeWidth: CGFloat = 1.65,
+    color: Color
+) -> AnyView {
+    AnyView(_FlxSvgCanvasView(size: size, color: color) { ctx, col in
+        let style = StrokeStyle(lineWidth: strokeWidth, lineCap: .round, lineJoin: .round)
+        var p = Path()
+        switch pref {
+        case .system:
+            p.addRoundedRect(in: CGRect(x: 3, y: 4.5, width: 18, height: 12), cornerSize: CGSize(width: 2, height: 2))
+            p.move(to: CGPoint(x: 8.5, y: 20)); p.addLine(to: CGPoint(x: 15.5, y: 20))
+            p.move(to: CGPoint(x: 12, y: 16.5)); p.addLine(to: CGPoint(x: 12, y: 20))
+        case .light:
+            p.addEllipse(in: CGRect(x: 8, y: 8, width: 8, height: 8))
+            let rays: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+                (12, 2.5, 12, 4.5), (12, 19.5, 12, 21.5),
+                (4.93, 4.93, 6.34, 6.34), (17.66, 17.66, 19.07, 19.07),
+                (2.5, 12, 4.5, 12), (19.5, 12, 21.5, 12),
+                (4.93, 19.07, 6.34, 17.66), (17.66, 6.34, 19.07, 4.93),
+            ]
+            for (x1, y1, x2, y2) in rays {
+                p.move(to: CGPoint(x: x1, y: y1)); p.addLine(to: CGPoint(x: x2, y: y2))
+            }
+        case .dark:
+            p.addArc(
+                center: CGPoint(x: 12.6145, y: 11.3855),
+                radius: 8.2,
+                startAngle: .degrees(22.32),
+                endAngle: .degrees(-112.32),
+                clockwise: false
+            )
+            p.addArc(
+                center: CGPoint(x: 14.85, y: 9.15),
+                radius: 7.5660,
+                startAngle: .degrees(-135),
+                endAngle: .degrees(45),
+                clockwise: true
+            )
+            p.closeSubpath()
+        }
+        ctx.stroke(p, with: .color(col), style: style)
+    })
 }

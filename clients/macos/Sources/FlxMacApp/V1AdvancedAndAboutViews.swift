@@ -21,7 +21,7 @@ enum V1AdvancedAndAboutViews {
         let L: (String) -> String = { V1Copy.t(localeStore, $0) }
         let all = ThemePreference.allCases
         let themeSeg = flxSegmented(
-            labels: [L("跟随系统"), L("浅色"), L("深色")],
+            labels: [L("系统"), L("浅色"), L("深色")],
             selected: all.firstIndex(of: themeController.preference) ?? 0,
             palette: p
         ) { sel in

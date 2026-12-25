@@ -48,12 +48,36 @@ struct MenuBarPopoverView: View {
             AnyView(EmptyView())
         ).flxPad(12, 8).flxFillBg(p.cardSurface)
 
+        let footer = flxH3(8,
+            _flxHoverState { hov in
+                _flxPlainBtn(
+                    p.t(V1Copy.t(localeStore, "打开主窗口"), _fs(23, 1, hov ? 21 : 22, 1))
+                        .flxPadH(8).flxFrame(height: 24)
+                        .craftBg(hov ? p.rowHoverFill : .clear, radius: 6)
+                        .flxShapeRR(6)
+                ) {
+                    viewModel.closePushedSettings(); openMainWindow()
+                }
+            },
+            flxSpacer(4),
+            flxThemeSegmentedPill(
+                selected: themeController.preference,
+                palette: p,
+                localeStore: localeStore,
+                buttonHeight: 22
+            ) { pref in
+                flxTask { await viewModel.setThemePreference(pref) }
+            }.flxFrame(width: 92)
+        ).flxPad(12, 8).flxFillBg(p.rail)
+
         return AnyView(
-            flxV3(0,
+            flxVList(alignment: .leading, spacing: 0, [
                 header,
                 p.div(),
-                flxScroll(.vertical, indicators: false, flxV2(8, proxyCard(p), meshCard(p)).flxPad(10))
-            )
+                flxScroll(.vertical, indicators: false, flxV2(8, proxyCard(p), meshCard(p)).flxPad(10)),
+                p.div(),
+                footer
+            ])
             .flxFrame(width: 304).flxFillBg(p.popoverSurface)
             .environment(\.layoutDirection, layoutDir)
             .preferredColorScheme(themeController.preference.preferredColorScheme)

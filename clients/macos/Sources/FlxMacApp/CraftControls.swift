@@ -129,6 +129,67 @@ func flxSegmented(
     }
 }
 
+/// Localized tooltip for quick theme switcher controls (`主题：系统` / `Theme: System` / `テーマ：システム`).
+@MainActor @inline(never)
+func flxThemeTooltip(_ pref: ThemePreference, localeStore: GlobalLocaleStore) -> String {
+    let key: String
+    switch pref {
+    case .system: key = "系统"
+    case .light: key = "浅色"
+    case .dark: key = "深色"
+    }
+    return V1Copy.f(localeStore, "主题：{0}", V1Copy.t(localeStore, key))
+}
+
+@inline(__always)
+func flxNextThemePreference(_ pref: ThemePreference) -> ThemePreference {
+    switch pref {
+    case .system: return .light
+    case .light: return .dark
+    case .dark: return .system
+    }
+}
+
+/// Compact 3-icon pure-neutral theme segmented pill matching `.sb-theme-seg` in `flx-design.html`:
+/// - Expanded sidebar: full-width, `buttonHeight: 24` (`28pt` total)
+/// - Menubar footer: `width: 92`, `buttonHeight: 22` (`26pt` total)
+@MainActor @inline(never)
+func flxThemeSegmentedPill(
+    selected: ThemePreference,
+    palette: FlxCraftPalette,
+    localeStore: GlobalLocaleStore,
+    buttonHeight: CGFloat = 24,
+    onSelect: @escaping (ThemePreference) -> Void
+) -> AnyView {
+    let opts = ThemePreference.allCases
+    let activeBorder = palette.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.09)
+    let activeFg = palette.isDark ? Color.white : Color(hex: 0x111111)
+    return _flxIntState(-1) { st in
+        let hoveredIdx = st.wrappedValue
+        return flxHList(spacing: 2, opts.indices.map { idx in
+            let pref = opts[idx]
+            let isSelected = (pref == selected)
+            let isHovered = (hoveredIdx == idx)
+            let fg: Color = isSelected ? activeFg : (isHovered ? palette.textPrimary : palette.textSecondary)
+            let tip = flxThemeTooltip(pref, localeStore: localeStore)
+            let cell = flxThemeModeIcon(pref, size: 13.5, strokeWidth: 1.65, color: fg)
+                .flxFlexFrame(maxWidth: .infinity)
+                .flxFrame(height: buttonHeight)
+            let styled: AnyView = isSelected
+                ? cell.craftBoxSurface(fill: palette.thumbFill, border: activeBorder, radius: 5, lineWidth: 0.5)
+                : cell
+            return _flxPlainBtn(styled.flxShapeRR(5)) { if !isSelected { onSelect(pref) } }
+                .flxA11yLabel(tip)
+                .flxHelp(tip)
+                .flxHover { hovering in
+                    st.wrappedValue = hovering ? idx : (st.wrappedValue == idx ? -1 : st.wrappedValue)
+                }
+        })
+        .flxPad(2)
+        .craftBoxSurface(fill: palette.trackFill, border: palette.trackBorder, radius: 7, lineWidth: 0.5)
+    }
+}
+
 @inline(__always) func _bf(_ h: Int = 28, _ px: Int = 12, _ fs2: Int = 24, _ dest: Bool = false, _ dis: Bool = false) -> Int {
     (h << 16) | (px << 9) | (fs2 << 2) | (dest ? 2 : 0) | (dis ? 1 : 0)
 }

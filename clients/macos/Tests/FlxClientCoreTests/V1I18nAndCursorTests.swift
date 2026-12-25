@@ -200,8 +200,25 @@ final class V1I18nAndCursorTests: XCTestCase {
         let popupSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/SilentLanguagePopUpButton.swift"), encoding: .utf8)
         XCTAssertTrue(popupSrc.contains("NSMenuDelegate") && popupSrc.contains("guard !coordinator.isMenuOpen else { return }"), "Language popup must never replace NSMenu while open")
         let actionIconsSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxActionIcons.swift"), encoding: .utf8)
-        for token in ["drawSpeed", "drawSetExit", "drawRefresh", "drawProbe", "drawFallbackPin", "drawQrScan", "drawDevLaptop"] {
-            XCTAssertTrue(actionIconsSrc.contains(token), "Missing exact action/device icon renderer \(token)")
+        for token in ["drawSpeed", "drawSetExit", "drawRefresh", "drawProbe", "drawFallbackPin", "drawQrScan", "drawDevLaptop", "flxThemeModeIcon"] {
+            XCTAssertTrue(actionIconsSrc.contains(token), "Missing exact action/device/theme icon renderer \(token)")
         }
+
+        // Verify zero 跟随系统 in V1 copy & General appearance settings, and localized 主题：{0} across all 12 locales
+        XCTAssertFalse(V1Copy.allKeys.contains("跟随系统"), "跟随系统 must be removed from V1Copy")
+        let advSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/V1AdvancedAndAboutViews.swift"), encoding: .utf8)
+        XCTAssertFalse(advSrc.contains("跟随系统"), "Settings General appearance must use 系统 instead of 跟随系统")
+        XCTAssertTrue(advSrc.contains("labels: [L(\"系统\"), L(\"浅色\"), L(\"深色\")]"))
+        XCTAssertEqual(V1Copy.resolve(code: "zh-CN", zh: "主题：{0}"), "主题：{0}")
+        XCTAssertEqual(V1Copy.resolve(code: "zh-TW", zh: "主题：{0}"), "主題：{0}")
+        XCTAssertEqual(V1Copy.resolve(code: "en", zh: "主题：{0}"), "Theme: {0}")
+        XCTAssertEqual(V1Copy.resolve(code: "ja", zh: "主题：{0}"), "テーマ：{0}")
+
+        // Verify sidebar (expanded + collapsed) and menubar footer quick theme switcher wiring
+        XCTAssertTrue(mainSrc.contains("flxThemeSegmentedPill("), "Expanded sidebar must render flxThemeSegmentedPill")
+        XCTAssertTrue(mainSrc.contains("flxThemeModeIcon(cur, size: 17, strokeWidth: 1.4"), "Collapsed sidebar must render frameless 17pt theme cycle icon")
+        XCTAssertTrue(mainSrc.contains("flxNextThemePreference("), "Collapsed sidebar button must cycle system -> light -> dark")
+        let mbSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MenuBarPopoverView.swift"), encoding: .utf8)
+        XCTAssertTrue(mbSrc.contains("flxThemeSegmentedPill(") && mbSrc.contains(".flxFrame(width: 92)"), "Menubar footer must render 92pt quick theme switcher")
     }
 }
