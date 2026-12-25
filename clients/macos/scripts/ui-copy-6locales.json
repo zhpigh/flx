@@ -1150,7 +1150,13 @@
       "zh-Hant": "新增",
       "ja": "追加",
       "de": "Hinzufuegen",
-      "ar": "إضافة"
+      "ar": "إضافة",
+      "ko": "추가",
+      "fr": "Ajouter",
+      "es": "Añadir",
+      "pt": "Adicionar",
+      "ru": "Добавить",
+      "hi": "जोड़ें"
     },
     "action.refresh_subs": {
       "en": "Refresh Subs",
@@ -1204,7 +1210,13 @@
       "zh-Hant": "新增中...",
       "ja": "追加中...",
       "de": "Fuege hinzu...",
-      "ar": "جارٍ الإضافة..."
+      "ar": "جارٍ الإضافة...",
+      "ko": "추가 중...",
+      "fr": "Ajout...",
+      "es": "Añadiendo...",
+      "pt": "Adicionando...",
+      "ru": "Добавление...",
+      "hi": "जोड़ा जा रहा है..."
     },
     "add.cancel": {
       "en": "Cancel",
@@ -1226,7 +1238,13 @@
       "zh-Hant": "選擇 QR 圖片",
       "ja": "QR画像を選択",
       "de": "QR-Bild",
-      "ar": "صورة QR"
+      "ar": "صورة QR",
+      "ko": "QR 이미지",
+      "fr": "Image QR",
+      "es": "Imagen QR",
+      "pt": "Imagem QR",
+      "ru": "QR-изображение",
+      "hi": "QR छवि"
     },
     "add.deeplink_invalid": {
       "en": "Invalid subscription link format. Please check and try again.",
@@ -1248,7 +1266,13 @@
       "zh-Hant": "放開以辨識 QR 圖片",
       "ja": "QR画像をドロップして読み取り",
       "de": "QR-Bild zum Erkennen hier ablegen",
-      "ar": "أفلت صورة QR هنا للتعرف عليها"
+      "ar": "أفلت صورة QR هنا للتعرف عليها",
+      "ko": "QR 이미지를 여기에 놓아 인식",
+      "fr": "Déposez une image QR ici",
+      "es": "Suelta una imagen QR aquí",
+      "pt": "Solte uma imagem QR aqui",
+      "ru": "Перетащите QR-изображение сюда",
+      "hi": "पहचानने के लिए QR छवि यहाँ छोड़ें"
     },
     "add.legacy_hint": {
       "en": "Legacy protocol detected; consider upgrading to VLESS, Hysteria2, or WireGuard.",
@@ -1256,7 +1280,13 @@
       "zh-Hant": "包含舊版協定節點，建議升級為 VLESS、Hysteria2 或 WireGuard。",
       "ja": "旧式プロトコルが含まれています。VLESS / Hysteria2 / WireGuard への移行を推奨します。",
       "de": "Aelteres Protokoll erkannt; VLESS, Hysteria2 oder WireGuard empfohlen.",
-      "ar": "تم اكتشاف بروتوكول قديم؛ يوصى باستخدام VLESS أو Hysteria2 أو WireGuard."
+      "ar": "تم اكتشاف بروتوكول قديم؛ يوصى باستخدام VLESS أو Hysteria2 أو WireGuard.",
+      "ko": "구형 프로토콜이 감지되었습니다. VLESS, Hysteria2 또는 WireGuard 사용을 권장합니다.",
+      "fr": "Protocole ancien détecté ; préférez VLESS, Hysteria2 ou WireGuard.",
+      "es": "Protocolo antiguo detectado; se recomienda usar VLESS, Hysteria2 o WireGuard.",
+      "pt": "Protocolo antigo detectado; prefira VLESS, Hysteria2 ou WireGuard.",
+      "ru": "Обнаружен устаревший протокол; рекомендуется VLESS, Hysteria2 или WireGuard.",
+      "hi": "पुराना प्रोटोकॉल मिला; VLESS, Hysteria2 या WireGuard उपयोग करने की सलाह दी जाती है।"
     },
     "add.paste_clipboard": {
       "en": "Paste from Clipboard",
@@ -1264,7 +1294,13 @@
       "zh-Hant": "從剪貼簿貼上",
       "ja": "クリップボードから貼り付け",
       "de": "Aus Zwischenablage einfuegen",
-      "ar": "لصق من الحافظة"
+      "ar": "لصق من الحافظة",
+      "ko": "클립보드에서 붙여넣기",
+      "fr": "Coller du presse-papiers",
+      "es": "Pegar del portapapeles",
+      "pt": "Colar da área de transferência",
+      "ru": "Вставить из буфера",
+      "hi": "क्लिपबोर्ड से पेस्ट करें"
     },
     "add.placeholder": {
       "en": "Paste a subscription URL, node link, or config...",
@@ -1272,7 +1308,13 @@
       "zh-Hant": "貼上訂閱連結、節點連結或設定內容…",
       "ja": "サブスクリプションURL、ノードリンク、または設定を貼り付け…",
       "de": "Abo-Link, Knoten-Link oder Konfiguration einfuegen...",
-      "ar": "الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد…"
+      "ar": "الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد…",
+      "ko": "구독 URL, 노드 링크 또는 설정을 붙여넣으세요…",
+      "fr": "Collez une URL d'abonnement, un lien de nœud ou une config…",
+      "es": "Pega una URL de suscripción, enlace de nodo o configuración…",
+      "pt": "Cole uma URL de assinatura, link de nó ou configuração…",
+      "ru": "Вставьте URL подписки, ссылку узла или конфигурацию…",
+      "hi": "सब्सक्रिप्शन URL, नोड लिंक या कॉन्फ़िग पेस्ट करें…"
     },
     "add.qr_camera_denied": {
       "en": "Camera permission is off. Enable camera access in System Settings or choose a QR image.",
@@ -1280,7 +1322,13 @@
       "zh-Hant": "未取得鏡頭權限，請在系統設定中開啟或改選 QR 圖片。",
       "ja": "カメラ権限がありません。システム設定で許可するかQR画像を選択してください。",
       "de": "Kamerazugriff verweigert. In den Systemeinstellungen erlauben oder ein QR-Bild waehlen.",
-      "ar": "إذن الكاميرا غير مفعّل. فعّله من إعدادات النظام أو اختر صورة QR."
+      "ar": "إذن الكاميرا غير مفعّل. فعّله من إعدادات النظام أو اختر صورة QR.",
+      "ko": "카메라 권한이 꺼져 있습니다. 시스템 설정에서 허용하거나 QR 이미지를 선택하세요.",
+      "fr": "Accès caméra désactivé. Activez-le dans Réglages Système ou choisissez une image QR.",
+      "es": "Permiso de cámara desactivado. Actívalo en Ajustes del Sistema o elige una imagen QR.",
+      "pt": "Permissão da câmera desativada. Ative nos Ajustes do Sistema ou escolha uma imagem QR.",
+      "ru": "Доступ к камере отключён. Включите в Системных настройках или выберите QR-изображение.",
+      "hi": "कैमरा अनुमति बंद है। सिस्टम सेटिंग्स में चालू करें या QR छवि चुनें।"
     },
     "add.qr_camera_hint": {
       "en": "Point your camera at a subscription or node QR code",
@@ -1288,7 +1336,13 @@
       "zh-Hant": "將訂閱或節點 QR 碼對準鏡頭",
       "ja": "サブスクリプションやノードのQRコードをカメラに向けてください",
       "de": "Kamera auf einen Abo- oder Knoten-QR-Code richten",
-      "ar": "وجّه الكاميرا نحو رمز QR للاشتراك أو العقدة"
+      "ar": "وجّه الكاميرا نحو رمز QR للاشتراك أو العقدة",
+      "ko": "구독 또는 노드 QR 코드에 카메라를 비추세요",
+      "fr": "Pointez la caméra vers le code QR d'abonnement ou de nœud",
+      "es": "Apunta la cámara al código QR de suscripción o nodo",
+      "pt": "Aponte a câmera para o código QR de assinatura ou nó",
+      "ru": "Наведите камеру на QR-код подписки или узла",
+      "hi": "सब्सक्रिप्शन या नोड QR कोड पर कैमरा दिखाएं"
     },
     "add.qr_camera_title": {
       "en": "Scan QR Code",
@@ -1296,7 +1350,13 @@
       "zh-Hant": "掃描 QR 碼",
       "ja": "QRコードをスキャン",
       "de": "QR-Code scannen",
-      "ar": "مسح رمز QR"
+      "ar": "مسح رمز QR",
+      "ko": "QR 코드 스캔",
+      "fr": "Scanner un code QR",
+      "es": "Escanear código QR",
+      "pt": "Ler código QR",
+      "ru": "Сканировать QR-код",
+      "hi": "QR कोड स्कैन करें"
     },
     "add.qr_camera_unavailable": {
       "en": "No camera detected. Choose or drop a QR image instead.",
@@ -1304,7 +1364,13 @@
       "zh-Hant": "未偵測到可用鏡頭，請改用選擇或拖入 QR 圖片。",
       "ja": "カメラが見つかりません。QR画像を選択またはドロップしてください。",
       "de": "Keine Kamera gefunden. Bitte ein QR-Bild auswaehlen oder hineinziehen.",
-      "ar": "لم يتم العثور على كاميرا. اختر صورة QR أو اسحبها هنا."
+      "ar": "لم يتم العثور على كاميرا. اختر صورة QR أو اسحبها هنا.",
+      "ko": "카메라가 감지되지 않았습니다. 대신 QR 이미지를 선택하거나 끌어다 놓으세요.",
+      "fr": "Aucune caméra détectée. Choisissez ou déposez une image QR.",
+      "es": "No se detectó cámara. Elige o arrastra una imagen QR.",
+      "pt": "Nenhuma câmera detectada. Escolha ou arraste uma imagem QR.",
+      "ru": "Камера не обнаружена. Выберите или перетащите QR-изображение.",
+      "hi": "कोई कैमरा नहीं मिला। इसके बजाय QR छवि चुनें या छोड़ें।"
     },
     "add.qr_close": {
       "en": "Close",
@@ -1312,7 +1378,13 @@
       "zh-Hant": "關閉",
       "ja": "閉じる",
       "de": "Schliessen",
-      "ar": "إغلاق"
+      "ar": "إغلاق",
+      "ko": "닫기",
+      "fr": "Fermer",
+      "es": "Cerrar",
+      "pt": "Fechar",
+      "ru": "Закрыть",
+      "hi": "बंद करें"
     },
     "add.qr_detected": {
       "en": "QR code recognized",
@@ -1320,7 +1392,13 @@
       "zh-Hant": "已辨識 QR 內容",
       "ja": "QRコードを読み取りました",
       "de": "QR-Code erkannt",
-      "ar": "تم التعرف على رمز QR"
+      "ar": "تم التعرف على رمز QR",
+      "ko": "QR 코드 인식 완료",
+      "fr": "Code QR reconnu",
+      "es": "Código QR reconocido",
+      "pt": "Código QR reconhecido",
+      "ru": "QR-код распознан",
+      "hi": "QR कोड पहचान लिया गया"
     },
     "add.qr_not_found": {
       "en": "No valid QR code found in the image",
@@ -1328,7 +1406,13 @@
       "zh-Hant": "未在圖片中辨識到有效 QR 碼",
       "ja": "画像内に有効なQRコードが見つかりませんでした",
       "de": "Kein gueltiger QR-Code im Bild gefunden",
-      "ar": "لم يتم العثور على رمز QR صالح في الصورة"
+      "ar": "لم يتم العثور على رمز QR صالح في الصورة",
+      "ko": "이미지에서 유효한 QR 코드를 찾을 수 없습니다",
+      "fr": "Aucun code QR valide trouvé dans l'image",
+      "es": "No se encontró ningún código QR válido en la imagen",
+      "pt": "Nenhum código QR válido encontrado na imagem",
+      "ru": "В изображении не найден корректный QR-код",
+      "hi": "छवि में कोई मान्य QR कोड नहीं मिला"
     },
     "add.qr_too_large": {
       "en": "Image is too large (max 16 MB or 4096×4096 px)",
@@ -1336,7 +1420,13 @@
       "zh-Hant": "圖片過大（上限 16 MB 或 4096×4096 像素）",
       "ja": "画像サイズが大きすぎます（上限 16 MB / 4096×4096 px）",
       "de": "Bild zu gross (max. 16 MB oder 4096×4096 px)",
-      "ar": "حجم الصورة كبير جدًا (الحد الأقصى 16 ميجابايت أو 4096×4096 بكسل)"
+      "ar": "حجم الصورة كبير جدًا (الحد الأقصى 16 ميجابايت أو 4096×4096 بكسل)",
+      "ko": "이미지가 너무 큽니다 (최대 16 MB 또는 4096×4096 px)",
+      "fr": "Image trop grande (max 16 Mo ou 4096×4096 px)",
+      "es": "Imagen demasiado grande (máx. 16 MB o 4096×4096 px)",
+      "pt": "Imagem muito grande (máx. 16 MB ou 4096×4096 px)",
+      "ru": "Изображение слишком велико (макс. 16 МБ или 4096×4096 px)",
+      "hi": "छवि बहुत बड़ी है (अधिकतम 16 MB या 4096×4096 px)"
     },
     "add.qr_unsupported_file": {
       "en": "Please select or drop a supported image file (PNG, JPG, HEIC, WebP)",
@@ -1344,7 +1434,13 @@
       "zh-Hant": "請拖入或選擇常見圖片格式（PNG、JPG、HEIC、WebP）",
       "ja": "対応する画像形式（PNG / JPG / HEIC / WebP）を選択してください",
       "de": "Bitte eine unterstuetzte Bilddatei waehlen (PNG, JPG, HEIC, WebP)",
-      "ar": "يرجى اختيار أو إفلات ملف صورة مدعوم (PNG أو JPG أو HEIC أو WebP)"
+      "ar": "يرجى اختيار أو إفلات ملف صورة مدعوم (PNG أو JPG أو HEIC أو WebP)",
+      "ko": "지원되는 이미지 파일(PNG, JPG, HEIC, WebP)을 선택하거나 끌어다 놓으세요",
+      "fr": "Choisissez ou déposez une image prise en charge (PNG, JPG, HEIC, WebP)",
+      "es": "Selecciona o suelta una imagen compatible (PNG, JPG, HEIC, WebP)",
+      "pt": "Selecione ou solte uma imagem compatível (PNG, JPG, HEIC, WebP)",
+      "ru": "Выберите или перетащите поддерживаемое изображение (PNG, JPG, HEIC, WebP)",
+      "hi": "कृपया समर्थित छवि फ़ाइल (PNG, JPG, HEIC, WebP) चुनें या छोड़ें"
     },
     "add.scan_camera": {
       "en": "Scan QR",
@@ -1352,7 +1448,13 @@
       "zh-Hant": "鏡頭掃碼",
       "ja": "カメラでスキャン",
       "de": "QR scannen",
-      "ar": "مسح بالكاميرا"
+      "ar": "مسح بالكاميرا",
+      "ko": "QR 스캔",
+      "fr": "Scanner QR",
+      "es": "Escanear QR",
+      "pt": "Ler QR",
+      "ru": "Сканировать QR",
+      "hi": "QR स्कैन"
     },
     "add.submit": {
       "en": "Add",
@@ -1360,7 +1462,13 @@
       "zh-Hant": "新增",
       "ja": "追加",
       "de": "Hinzufuegen",
-      "ar": "إضافة"
+      "ar": "إضافة",
+      "ko": "추가",
+      "fr": "Ajouter",
+      "es": "Añadir",
+      "pt": "Adicionar",
+      "ru": "Добавить",
+      "hi": "जोड़ें"
     },
     "add.subtitle": {
       "en": "Paste a subscription URL, node link, or config.",
@@ -1368,7 +1476,13 @@
       "zh-Hant": "貼上訂閱連結、節點連結或設定內容",
       "ja": "サブスクリプションURL、ノードリンク、または設定を貼り付け",
       "de": "Abo-Link, Knoten-Link oder Konfiguration einfuegen.",
-      "ar": "الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد."
+      "ar": "الصق رابط اشتراك أو رابط عقدة أو محتوى إعداد.",
+      "ko": "구독 URL, 노드 링크 또는 설정을 붙여넣으세요.",
+      "fr": "Collez une URL d'abonnement, un lien de nœud ou une config.",
+      "es": "Pega una URL de suscripción, enlace de nodo o configuración.",
+      "pt": "Cole uma URL de assinatura, link de nó ou configuração.",
+      "ru": "Вставьте URL подписки, ссылку узла или конфигурацию.",
+      "hi": "सब्सक्रिप्शन URL, नोड लिंक या कॉन्फ़िग पेस्ट करें।"
     },
     "add.success": {
       "en": "Added {count} node(s)",
@@ -1376,7 +1490,13 @@
       "zh-Hant": "已新增 {count} 個節點",
       "ja": "{count} 件のノードを追加しました",
       "de": "{count} Knoten hinzugefuegt",
-      "ar": "تمت إضافة {count} عقدة"
+      "ar": "تمت إضافة {count} عقدة",
+      "ko": "{count}개 노드 추가됨",
+      "fr": "{count} nœud(s) ajouté(s)",
+      "es": "{count} nodo(s) añadido(s)",
+      "pt": "{count} nó(s) adicionado(s)",
+      "ru": "Добавлено узлов: {count}",
+      "hi": "{count} नोड जोड़े गए"
     },
     "add.success_with_skipped": {
       "en": "Imported {imported} node(s) · Skipped {skipped} invalid",
@@ -1398,7 +1518,13 @@
       "zh-Hant": "新增訂閱或節點",
       "ja": "サブスクリプション・ノードを追加",
       "de": "Abo oder Knoten hinzufuegen",
-      "ar": "إضافة اشتراك أو عقدة"
+      "ar": "إضافة اشتراك أو عقدة",
+      "ko": "구독 또는 노드 추가",
+      "fr": "Ajouter un abonnement ou un nœud",
+      "es": "Añadir suscripción o nodo",
+      "pt": "Adicionar assinatura ou nó",
+      "ru": "Добавить подписку или узел",
+      "hi": "सब्सक्रिप्शन या नोड जोड़ें"
     },
     "ai.active_leases": {
       "en": "Active Leases",
@@ -4214,7 +4340,13 @@
       "zh-Hant": "將移除「{device}」的永久信任並撤回對其的訂閱共享，下次連線需重新配對審核。",
       "ja": "「{device}」の信頼と共有済み購読を解除します。次回は再承認が必要です。",
       "de": "Entfernt dauerhaftes Vertrauen für \"{device}\" und widerruft geteilte Abos.",
-      "ar": "سيزيل الثقة الدائمة عن \"{device}\" ويلغي الاشتراكات المشتركة."
+      "ar": "سيزيل الثقة الدائمة عن \"{device}\" ويلغي الاشتراكات المشتركة.",
+      "ko": "\"{device}\"의 영구 신뢰와 공유된 구독을 제거합니다. 다시 연결하려면 승인이 필요합니다.",
+      "fr": "Supprime la confiance permanente pour « {device} » et révoque ses abonnements partagés. Un nouvel appairage exigera votre approbation.",
+      "es": "Elimina la confianza permanente de «{device}» y revoca sus suscripciones compartidas. Volver a emparejar requerirá aprobación.",
+      "pt": "Remove a confiança permanente de \"{device}\" e revoga as assinaturas compartilhadas. Novo pareamento exigirá aprovação.",
+      "ru": "Удалит постоянное доверие для «{device}» и отзовёт общие подписки. Повторное сопряжение потребует подтверждения.",
+      "hi": "\"{device}\" का स्थायी विश्वास हटा दिया जाएगा और साझा सब्सक्रिप्शन रद्द होंगे। दोबारा पेयर करने के लिए स्वीकृति चाहिए।"
     },
     "devices.forget_confirm_btn": {
       "en": "Forget Device",
@@ -4222,7 +4354,13 @@
       "zh-Hant": "忘記裝置",
       "ja": "削除",
       "de": "Entfernen",
-      "ar": "نسيان"
+      "ar": "نسيان",
+      "ko": "기기 제거",
+      "fr": "Oublier l'appareil",
+      "es": "Olvidar dispositivo",
+      "pt": "Esquecer dispositivo",
+      "ru": "Удалить устройство",
+      "hi": "डिवाइस भूलें"
     },
     "devices.forget_confirm_title": {
       "en": "Forget This Device?",
@@ -4230,7 +4368,13 @@
       "zh-Hant": "確認忘記此裝置？",
       "ja": "このデバイスを削除しますか？",
       "de": "Dieses Gerät entfernen?",
-      "ar": "هل تريد نسيان هذا الجهاز؟"
+      "ar": "هل تريد نسيان هذا الجهاز؟",
+      "ko": "이 기기를 제거할까요?",
+      "fr": "Oublier cet appareil ?",
+      "es": "¿Olvidar este dispositivo?",
+      "pt": "Esquecer este dispositivo?",
+      "ru": "Удалить это устройство?",
+      "hi": "क्या यह डिवाइस भूलें?"
     },
     "devices.forgotten_toast": {
       "en": "Forgot \"{device}\"",
@@ -4238,7 +4382,13 @@
       "zh-Hant": "已忘記裝置「{device}」",
       "ja": "「{device}」を削除しました",
       "de": "\"{device}\" entfernt",
-      "ar": "تم نسيان \"{device}\""
+      "ar": "تم نسيان \"{device}\"",
+      "ko": "\"{device}\" 제거됨",
+      "fr": "« {device} » oublié",
+      "es": "«{device}» eliminado",
+      "pt": "\"{device}\" removido",
+      "ru": "Устройство «{device}» удалено",
+      "hi": "\"{device}\" हटाया गया"
     },
     "devices.offline": {
       "en": "Offline",
@@ -4346,7 +4496,13 @@
       "zh-Hant": "待審核的配對請求",
       "ja": "承認待ちのペアリング",
       "de": "Ausstehende Kopplungsanfragen",
-      "ar": "طلبات الاقتران المعلقة"
+      "ar": "طلبات الاقتران المعلقة",
+      "ko": "대기 중인 페어링 요청",
+      "fr": "Demandes d'appairage en attente",
+      "es": "Solicitudes de emparejamiento pendientes",
+      "pt": "Pedidos de pareamento pendentes",
+      "ru": "Ожидающие запросы сопряжения",
+      "hi": "लंबित पेयरिंग अनुरोध"
     },
     "devices.pin_target_required": {
       "en": "Enter a target host:port first, or select an active node",
@@ -4544,7 +4700,13 @@
       "zh-Hant": "上次執行意外結束，已在本機產生脫敏摘要。",
       "ja": "前回のセッションが予期せず終了しました。匿名化済みの要約があります。",
       "de": "Letzte Sitzung unerwartet beendet. Bereinigte Zusammenfassung lokal bereit.",
-      "ar": "توقفت الجلسة السابقة بشكل غير متوقع. يتوفر ملخص منقح محلياً."
+      "ar": "توقفت الجلسة السابقة بشكل غير متوقع. يتوفر ملخص منقح محلياً.",
+      "ko": "이전 세션이 예기치 않게 종료되었습니다. 개인정보가 제거된 요약이 로컬에 저장되었습니다.",
+      "fr": "La session précédente s'est arrêtée de manière inattendue. Un résumé anonymisé est enregistré en local.",
+      "es": "La sesión anterior se cerró inesperadamente. Se guardó un resumen depurado en local.",
+      "pt": "A sessão anterior encerrou inesperadamente. Um resumo anonimizado foi salvo localmente.",
+      "ru": "Прошлый сеанс завершился аварийно. Очищенная сводка сохранена локально.",
+      "hi": "पिछला सत्र अप्रत्याशित रूप से बंद हो गया। सैनिटाइज़्ड सारांश स्थानीय रूप से सहेजा गया है।"
     },
     "fb.crash_dismiss": {
       "en": "Dismiss",
@@ -4552,7 +4714,13 @@
       "zh-Hant": "忽略",
       "ja": "無視",
       "de": "Verwerfen",
-      "ar": "تجاهل"
+      "ar": "تجاهل",
+      "ko": "무시",
+      "fr": "Ignorer",
+      "es": "Descartar",
+      "pt": "Dispensar",
+      "ru": "Скрыть",
+      "hi": "खारिज करें"
     },
     "fb.crash_review": {
       "en": "Review & Send",
@@ -4560,7 +4728,13 @@
       "zh-Hant": "檢視並傳送",
       "ja": "確認して送信",
       "de": "Prüfen & Senden",
-      "ar": "مراجعة وإرسال"
+      "ar": "مراجعة وإرسال",
+      "ko": "검토 및 전송",
+      "fr": "Examiner et envoyer",
+      "es": "Revisar y enviar",
+      "pt": "Revisar e enviar",
+      "ru": "Проверить и отправить",
+      "hi": "समीक्षा करें और भेजें"
     },
     "fb.err_consent": {
       "en": "Please review the preview and check the consent box first.",
@@ -4752,7 +4926,13 @@
       "zh-Hant": "接管全域流量，無需逐一設定代理",
       "ja": "アプリごとの設定なしで通信を中継",
       "de": "Leitet alle Apps ohne Einzelkonfiguration",
-      "ar": "توجيه جميع التطبيقات دون إعداد منفصل"
+      "ar": "توجيه جميع التطبيقات دون إعداد منفصل",
+      "ko": "앱별 프록시 설정 없이 모든 앱 트래픽 라우팅",
+      "fr": "Acheminer toutes les apps sans configuration proxy individuelle",
+      "es": "Enrutar todas las apps sin configurar proxy por app",
+      "pt": "Rotear todos os apps sem configurar proxy individual",
+      "ru": "Маршрутизация всех приложений без отдельной настройки прокси",
+      "hi": "प्रत्येक ऐप के अलग सेटअप के बिना सभी ऐप्स को रूट करें"
     },
     "flx.cfg.capture.tun_enabled.label": {
       "en": "Enhanced System Network Mode",
@@ -4760,7 +4940,13 @@
       "zh-Hant": "增強系統接管模式",
       "ja": "システム全体ルーティング",
       "de": "Erweiterter Systemnetzmodus",
-      "ar": "وضع الشبكة النظامي الموسّع"
+      "ar": "وضع الشبكة النظامي الموسّع",
+      "ko": "향상된 시스템 네트워크 모드",
+      "fr": "Mode réseau système avancé",
+      "es": "Modo de red del sistema mejorado",
+      "pt": "Modo de rede do sistema avançado",
+      "ru": "Расширенный сетевой режим системы",
+      "hi": "उन्नत सिस्टम नेटवर्क मोड"
     },
     "flx.cfg.dns.cache_ttl_secs.desc": {
       "en": "Reduce repeated lookups while staying responsive to changes",
@@ -4768,7 +4954,13 @@
       "zh-Hant": "減少重複解析延遲並及時感知位址變更",
       "ja": "再検索を減らしつつ変更に素早く追従",
       "de": "Reduziert wiederholte Abfragen",
-      "ar": "تقليل عمليات البحث المتكررة مع سرعة الاستجابة"
+      "ar": "تقليل عمليات البحث المتكررة مع سرعة الاستجابة",
+      "ko": "변경 사항을 빠르게 반영하면서 반복 조회 감소",
+      "fr": "Réduit les requêtes répétées tout en restant réactif",
+      "es": "Reduce consultas repetidas manteniendo respuesta rápida",
+      "pt": "Reduz consultas repetidas mantendo resposta rápida",
+      "ru": "Снижает повторные запросы, сохраняя актуальность",
+      "hi": "परिवर्तनों के प्रति संवेदनशील रहते हुए बार-बार खोज कम करें"
     },
     "flx.cfg.dns.cache_ttl_secs.label": {
       "en": "Name Resolution Cache (Seconds)",
@@ -4776,7 +4968,13 @@
       "zh-Hant": "網域解析快取時長（秒）",
       "ja": "名前解決キャッシュ時間（秒）",
       "de": "Namensauflösungs-Cache (Sekunden)",
-      "ar": "مدة تخزين أسماء النطاقات (ثوانٍ)"
+      "ar": "مدة تخزين أسماء النطاقات (ثوانٍ)",
+      "ko": "도메인 해석 캐시 (초)",
+      "fr": "Cache de résolution DNS (s)",
+      "es": "Caché de resolución DNS (seg)",
+      "pt": "Cache de resolução DNS (s)",
+      "ru": "Кэш DNS-запросов (сек)",
+      "hi": "नाम रिज़ॉल्यूशन कैश (सेकंड)"
     },
     "flx.cfg.dns.fake_ip.desc": {
       "en": "Prevent polluted domain answers while exempting local networks",
@@ -4784,7 +4982,13 @@
       "zh-Hant": "防止網域解析被竄改，私網位址自動豁免",
       "ja": "不正な名前解決を防ぎローカル網を除外",
       "de": "Schützt vor manipulierten Antworten",
-      "ar": "منع إجابات النطاقات المضللة مع استثناء الشبكة المحلية"
+      "ar": "منع إجابات النطاقات المضللة مع استثناء الشبكة المحلية",
+      "ko": "로컬 네트워크는 제외하고 오염된 DNS 응답 방지",
+      "fr": "Empêche les réponses DNS polluées en excluant le réseau local",
+      "es": "Evita respuestas DNS manipuladas excluyendo redes locales",
+      "pt": "Previne respostas DNS corrompidas preservando redes locais",
+      "ru": "Защищает от подмены DNS, не затрагивая локальные сети",
+      "hi": "लोकल नेटवर्क को छोड़कर प्रदूषित डोमेन उत्तर रोकें"
     },
     "flx.cfg.dns.fake_ip.label": {
       "en": "Anti-Pollution Address Resolution",
@@ -4792,7 +4996,13 @@
       "zh-Hant": "防污染網域解析",
       "ja": "改ざん防止名前解決",
       "de": "Schutz vor manipulierter Namensauflösung",
-      "ar": "حماية دقة أسماء النطاقات"
+      "ar": "حماية دقة أسماء النطاقات",
+      "ko": "오염 방지 도메인 해석",
+      "fr": "Résolution DNS anti-pollution",
+      "es": "Resolución DNS antipolución",
+      "pt": "Resolução DNS antipoluição",
+      "ru": "Защищённое разрешение DNS",
+      "hi": "प्रदूषण-रोधी डोमेन रिज़ॉल्यूशन"
     },
     "flx.cfg.dns.fallback_enabled.desc": {
       "en": "Switch to encrypted backup resolver if primary fails",
@@ -4800,7 +5010,13 @@
       "zh-Hant": "主解析異常時自動切換加密備用解析避免斷網",
       "ja": "異常時に暗号化予備サーバーへ自動切替",
       "de": "Wechselt bei Ausfall auf verschlüsselte Reserve",
-      "ar": "التبديل لخادم احتياطي مشفر عند تعطل الأساسي"
+      "ar": "التبديل لخادم احتياطي مشفر عند تعطل الأساسي",
+      "ko": "기본 해석 실패 시 암호화된 백업 서버로 자동 전환",
+      "fr": "Bascule vers un résolveur chiffré de secours en cas d'échec",
+      "es": "Cambia al resolvedor cifrado de respaldo si el principal falla",
+      "pt": "Alterna para resolvedor criptografado reserva em caso de falha",
+      "ru": "Переключение на резервный шифрованный DNS при сбое",
+      "hi": "प्राथमिक विफल होने पर एन्क्रिप्टेड बैकअप रिज़ॉल्वर पर स्विच करें"
     },
     "flx.cfg.dns.fallback_enabled.label": {
       "en": "Backup Name Server Recovery",
@@ -4808,7 +5024,13 @@
       "zh-Hant": "備用網域解析回退",
       "ja": "予備名前解決フォールバック",
       "de": "Ausweich-Namensauflösung",
-      "ar": "استرداد خادم الأسماء الاحتياطي"
+      "ar": "استرداد خادم الأسماء الاحتياطي",
+      "ko": "백업 DNS 복구",
+      "fr": "Secours de résolution DNS",
+      "es": "Recuperación DNS de respaldo",
+      "pt": "Recuperação de DNS reserva",
+      "ru": "Резервное восстановление DNS",
+      "hi": "बैकअप नेम सर्वर रिकवरी"
     },
     "flx.cfg.dns.ipv6_enabled.desc": {
       "en": "Prefer IPv4 by default to avoid broken carrier IPv6 routes",
@@ -4816,7 +5038,13 @@
       "zh-Hant": "預設優先 IPv4，避免部分網路 IPv6 鏈路逾時",
       "ja": "既定では安定した IPv4 を優先します",
       "de": "Standardmäßig IPv4 bevorzugen",
-      "ar": "تفضيل IPv4 افتراضياً لتجنب المسارات المعطلة"
+      "ar": "تفضيل IPv4 افتراضياً لتجنب المسارات المعطلة",
+      "ko": "불안정한 IPv6 경로를 피하기 위해 기본으로 IPv4 우선",
+      "fr": "Préfère IPv4 par défaut pour éviter les routes IPv6 cassées",
+      "es": "Prefiere IPv4 por defecto para evitar rutas IPv6 defectuosas",
+      "pt": "Prefere IPv4 por padrão para evitar rotas IPv6 instáveis",
+      "ru": "По умолчанию предпочтение IPv4 во избежание сбоев IPv6",
+      "hi": "टूटे हुए IPv6 मार्गों से बचने के लिए डिफ़ॉल्ट रूप से IPv4 चुनें"
     },
     "flx.cfg.dns.ipv6_enabled.label": {
       "en": "IPv6 Address Resolution",
@@ -4824,7 +5052,13 @@
       "zh-Hant": "開啟 IPv6 解析",
       "ja": "IPv6 名前解決",
       "de": "IPv6-Namensauflösung",
-      "ar": "تفعيل دقة عناوين IPv6"
+      "ar": "تفعيل دقة عناوين IPv6",
+      "ko": "IPv6 주소 해석",
+      "fr": "Résolution IPv6",
+      "es": "Resolución de direcciones IPv6",
+      "pt": "Resolução de endereços IPv6",
+      "ru": "Разрешение адресов IPv6",
+      "hi": "IPv6 पता रिज़ॉल्यूशन"
     },
     "flx.cfg.general.language.desc": {
       "en": "Language used by flx only",
@@ -4832,7 +5066,13 @@
       "zh-Hant": "僅獨立作用於目前軟體的顯示語言",
       "ja": "このアプリ専用の表示言語",
       "de": "Nur für diese App verwendete Sprache",
-      "ar": "اللغة المستخدمة لهذا التطبيق فقط"
+      "ar": "اللغة المستخدمة لهذا التطبيق فقط",
+      "ko": "flx에만 독립적으로 적용되는 언어",
+      "fr": "Langue utilisée uniquement par flx",
+      "es": "Idioma usado solo en flx",
+      "pt": "Idioma usado apenas pelo flx",
+      "ru": "Язык интерфейса только для flx",
+      "hi": "केवल flx द्वारा उपयोग की जाने वाली भाषा"
     },
     "flx.cfg.general.language.label": {
       "en": "Interface Language",
@@ -4840,7 +5080,13 @@
       "zh-Hant": "介面語言",
       "ja": "表示言語",
       "de": "Sprache",
-      "ar": "لغة الواجهة"
+      "ar": "لغة الواجهة",
+      "ko": "인터페이스 언어",
+      "fr": "Langue de l'interface",
+      "es": "Idioma de la interfaz",
+      "pt": "Idioma da interface",
+      "ru": "Язык интерфейса",
+      "hi": "इंटरफ़ेस भाषा"
     },
     "flx.cfg.general.theme.desc": {
       "en": "Light, dark, or follow system",
@@ -4848,7 +5094,13 @@
       "zh-Hant": "淺色、深色或依系統外觀自動切換",
       "ja": "ライト・ダーク・システム連動",
       "de": "Hell, Dunkel oder System folgen",
-      "ar": "فاتح أو داكن أو مطابق للنظام"
+      "ar": "فاتح أو داكن أو مطابق للنظام",
+      "ko": "라이트, 다크 또는 시스템 설정 따름",
+      "fr": "Clair, sombre ou selon le système",
+      "es": "Claro, oscuro o según el sistema",
+      "pt": "Claro, escuro ou seguir o sistema",
+      "ru": "Светлая, тёмная или как в системе",
+      "hi": "लाइट, डार्क या सिस्टम के अनुसार"
     },
     "flx.cfg.general.theme.label": {
       "en": "Appearance Theme",
@@ -4856,7 +5108,13 @@
       "zh-Hant": "外觀主題",
       "ja": "外観テーマ",
       "de": "Erscheinungsbild",
-      "ar": "مظهر الواجهة"
+      "ar": "مظهر الواجهة",
+      "ko": "화면 테마",
+      "fr": "Thème d'apparence",
+      "es": "Tema de apariencia",
+      "pt": "Tema de aparência",
+      "ru": "Тема оформления",
+      "hi": "रूप-रंग थीम"
     },
     "flx.cfg.heal.auto_failover.desc": {
       "en": "Switch smoothly to a healthy node when latency spikes",
@@ -4864,7 +5122,13 @@
       "zh-Hant": "目前線路抖動或斷線時自動無感切換健康線路",
       "ja": "不調なノードから正常な経路へ自動切替",
       "de": "Wechselt bei Störung nahtlos zu einem gesunden Knoten",
-      "ar": "الانتقال السلس لعقدة سليمة عند حدوث اضطراب"
+      "ar": "الانتقال السلس لعقدة سليمة عند حدوث اضطراب",
+      "ko": "지연이 급증하면 정상 노드로 매끄럽게 전환",
+      "fr": "Bascule vers un nœud sain en cas de pic de latence",
+      "es": "Cambia a un nodo saludable cuando sube la latencia",
+      "pt": "Alterna para um nó saudável quando a latência dispara",
+      "ru": "Плавное переключение на здоровый узел при росте задержки",
+      "hi": "विलंबता बढ़ने पर स्वस्थ नोड पर सहजता से स्विच करें"
     },
     "flx.cfg.heal.auto_failover.label": {
       "en": "Automatic Node Failover",
@@ -4872,7 +5136,13 @@
       "zh-Hant": "節點故障自動切換",
       "ja": "障害時の自動切り替え",
       "de": "Automatischer Knotenwechsel",
-      "ar": "التبديل التلقائي عند تعطل العقدة"
+      "ar": "التبديل التلقائي عند تعطل العقدة",
+      "ko": "자동 노드 장애 조치",
+      "fr": "Basculement automatique de nœud",
+      "es": "Conmutación automática de nodos",
+      "pt": "Alternância automática de nó",
+      "ru": "Автоматическое переключение узла",
+      "hi": "स्वचालित नोड फ़ेलओवर"
     },
     "flx.cfg.heal.probe_timeout_ms.desc": {
       "en": "Maximum wait when testing node responsiveness",
@@ -4880,7 +5150,13 @@
       "zh-Hant": "檢測節點是否可用時的最長等待時間",
       "ja": "応答確認の最大待ち時間",
       "de": "Maximale Wartezeit bei der Knotenprüfung",
-      "ar": "أقصى مدة انتظار لفحص استجابة العقدة"
+      "ar": "أقصى مدة انتظار لفحص استجابة العقدة",
+      "ko": "노드 응답성 테스트 시 최대 대기 시간",
+      "fr": "Attente maximale lors du test de réactivité d'un nœud",
+      "es": "Espera máxima al comprobar la respuesta de un nodo",
+      "pt": "Espera máxima ao testar a resposta de um nó",
+      "ru": "Макс. время ожидания при проверке доступности узла",
+      "hi": "नोड प्रतिक्रियाशीलता जांचते समय अधिकतम प्रतीक्षा"
     },
     "flx.cfg.heal.probe_timeout_ms.label": {
       "en": "Health Check Timeout (ms)",
@@ -4888,7 +5164,13 @@
       "zh-Hant": "線路檢測逾時（毫秒）",
       "ja": "ヘルスチェックタイムアウト（ms）",
       "de": "Prüf-Zeitlimit (ms)",
-      "ar": "مهلة فحص السلامة (مللي ثانية)"
+      "ar": "مهلة فحص السلامة (مللي ثانية)",
+      "ko": "상태 검사 시간 초과 (ms)",
+      "fr": "Délai de vérification (ms)",
+      "es": "Tiempo límite de verificación (ms)",
+      "pt": "Tempo limite de verificação (ms)",
+      "ru": "Тайм-аут проверки (мс)",
+      "hi": "स्वास्थ्य जांच टाइमआउट (ms)"
     },
     "flx.cfg.inbound.idle_timeout_secs.desc": {
       "en": "Clean up stalled connections without interrupting active ones",
@@ -4896,7 +5178,13 @@
       "zh-Hant": "自動清理僵死連線，不打斷正常活躍存取",
       "ja": "使われていない接続を自動整理します",
       "de": "Bereinigt inaktive Verbindungen automatisch",
-      "ar": "تنظيف الاتصالات الخاملة دون قطع النشطة"
+      "ar": "تنظيف الاتصالات الخاملة دون قطع النشطة",
+      "ko": "활성 연결을 방해하지 않고 멈춘 연결 정리",
+      "fr": "Nettoie les connexions inactives sans couper celles actives",
+      "es": "Limpia conexiones inactivas sin interrumpir las activas",
+      "pt": "Limpa conexões inativas sem interromper as ativas",
+      "ru": "Очистка зависших соединений без разрыва активных",
+      "hi": "सक्रिय कनेक्शन बाधित किए बिना रुके कनेक्शन साफ़ करें"
     },
     "flx.cfg.inbound.idle_timeout_secs.label": {
       "en": "Idle Connection Timeout (Seconds)",
@@ -4904,7 +5192,13 @@
       "zh-Hant": "空閒連線回收時間（秒）",
       "ja": "待機接続の自動解放（秒）",
       "de": "Leerlauf-Zeitlimit (Sekunden)",
-      "ar": "مهلة الاتصالات الخاملة (ثوانٍ)"
+      "ar": "مهلة الاتصالات الخاملة (ثوانٍ)",
+      "ko": "유휴 연결 시간 초과 (초)",
+      "fr": "Expiration des connexions inactives (s)",
+      "es": "Tiempo de espera de conexión inactiva (s)",
+      "pt": "Tempo limite de conexão ociosa (s)",
+      "ru": "Тайм-аут неактивных соединений (сек)",
+      "hi": "निष्क्रिय कनेक्शन टाइमआउट (सेकंड)"
     },
     "flx.cfg.inbound.mixed_port.desc": {
       "en": "Local port for apps using this proxy",
@@ -4912,7 +5206,13 @@
       "zh-Hant": "本機應用連線代理使用的連接埠",
       "ja": "ローカルアプリが使用する接続ポート",
       "de": "Lokaler Port für Proxy-Verbindungen",
-      "ar": "المنفذ المحلي لاتصال التطبيقات"
+      "ar": "المنفذ المحلي لاتصال التطبيقات",
+      "ko": "이 프록시를 사용하는 앱의 로컬 포트",
+      "fr": "Port local pour les apps utilisant ce proxy",
+      "es": "Puerto local para apps que usan este proxy",
+      "pt": "Porta local para apps que usam este proxy",
+      "ru": "Локальный порт для приложений, использующих прокси",
+      "hi": "इस प्रॉक्सी का उपयोग करने वाले ऐप्स के लिए लोकल पोर्ट"
     },
     "flx.cfg.inbound.mixed_port.label": {
       "en": "Local Proxy Port",
@@ -4920,7 +5220,13 @@
       "zh-Hant": "本地代理埠",
       "ja": "ローカルプロキシポート",
       "de": "Lokaler Proxy-Port",
-      "ar": "منفذ الوكيل المحلي"
+      "ar": "منفذ الوكيل المحلي",
+      "ko": "로컬 프록시 포트",
+      "fr": "Port proxy local",
+      "es": "Puerto de proxy local",
+      "pt": "Porta de proxy local",
+      "ru": "Локальный порт прокси",
+      "hi": "लोकल प्रॉक्सी पोर्ट"
     },
     "flx.cfg.privacy.wifi_guard_enabled.desc": {
       "en": "Strengthen encryption automatically on untrusted hotspots",
@@ -4928,7 +5234,13 @@
       "zh-Hant": "接入公共熱點時自動加強連線加密保護",
       "ja": "信頼できないホットスポット接続時に保護を強化",
       "de": "Verstärkt den Schutz in öffentlichen Netzwerken",
-      "ar": "تعزيز التشفير تلقائياً في الشبكات العامة"
+      "ar": "تعزيز التشفير تلقائياً في الشبكات العامة",
+      "ko": "신뢰할 수 없는 핫스팟에서 암호화 자동 강화",
+      "fr": "Renforce le chiffrement sur les réseaux publics",
+      "es": "Refuerza el cifrado automáticamente en redes públicas",
+      "pt": "Reforça a criptografia em redes públicas",
+      "ru": "Усиление шифрования в ненадёжных сетях Wi-Fi",
+      "hi": "अविश्वसनीय हॉटस्पॉट पर एन्क्रिप्शन स्वतः मजबूत करें"
     },
     "flx.cfg.privacy.wifi_guard_enabled.label": {
       "en": "Public Wi-Fi Protection",
@@ -4936,7 +5248,13 @@
       "zh-Hant": "公共 Wi-Fi 安全護盾",
       "ja": "公共 Wi-Fi 保護シールド",
       "de": "Öffentlicher WLAN-Schutz",
-      "ar": "حماية شبكات Wi-Fi العامة"
+      "ar": "حماية شبكات Wi-Fi العامة",
+      "ko": "공용 Wi-Fi 보호",
+      "fr": "Protection Wi-Fi public",
+      "es": "Protección Wi-Fi público",
+      "pt": "Proteção Wi-Fi público",
+      "ru": "Защита в публичных Wi-Fi",
+      "hi": "सार्वजनिक Wi-Fi सुरक्षा"
     },
     "flx.cfg.routing.auto_update_geo.desc": {
       "en": "Keep domestic and global routing lists fresh in background",
@@ -4944,7 +5262,13 @@
       "zh-Hant": "背景定期更新地區分流資料以保持準確度",
       "ja": "国内外の振り分けデータを自動更新",
       "de": "Hält regionale Routing-Listen aktuell",
-      "ar": "تحديث قوائم التوجيه الإقليمية تلقائياً"
+      "ar": "تحديث قوائم التوجيه الإقليمية تلقائياً",
+      "ko": "국내 및 해외 라우팅 목록을 백그라운드에서 최신 유지",
+      "fr": "Maintient les listes de routage à jour en arrière-plan",
+      "es": "Mantiene actualizadas las listas de rutas en segundo plano",
+      "pt": "Mantém as listas de roteamento atualizadas em segundo plano",
+      "ru": "Фоновое обновление списков региональной маршрутизации",
+      "hi": "पृष्ठभूमि में क्षेत्रीय रूटिंग सूचियाँ ताज़ा रखें"
     },
     "flx.cfg.routing.auto_update_geo.label": {
       "en": "Auto-Update Region Rules",
@@ -4952,7 +5276,13 @@
       "zh-Hant": "自動更新地區分流庫",
       "ja": "地域ルールの自動更新",
       "de": "Regionsregeln automatisch aktualisieren",
-      "ar": "تحديث قواعد المناطق تلقائياً"
+      "ar": "تحديث قواعد المناطق تلقائياً",
+      "ko": "지역 규칙 자동 업데이트",
+      "fr": "Mise à jour auto des règles régionales",
+      "es": "Actualización automática de reglas regionales",
+      "pt": "Atualização automática de regras regionais",
+      "ru": "Автообновление региональных правил",
+      "hi": "क्षेत्रीय नियम ऑटो-अपडेट"
     },
     "flx.cfg.routing.exit_outbound.desc": {
       "en": "Preferred outbound node with 15s auto-revert safety",
@@ -4960,7 +5290,13 @@
       "zh-Hant": "指定代理出口，變更後附帶 15 秒未確認自動恢復",
       "ja": "使用する出口ノード（15秒自動復帰付き）",
       "de": "Ausgangsknoten mit 15s Rücksetzschutz",
-      "ar": "عقدة الخروج مع استعادة تلقائية خلال 15 ثانية"
+      "ar": "عقدة الخروج مع استعادة تلقائية خلال 15 ثانية",
+      "ko": "15초 자동 복구 보호가 포함된 기본 출구 노드",
+      "fr": "Nœud de sortie préféré avec retour auto 15 s",
+      "es": "Nodo de salida preferido con reversión automática de 15 s",
+      "pt": "Nó de saída preferido com reversão automática em 15 s",
+      "ru": "Выбранный выходной узел с автооткатом за 15 с",
+      "hi": "15 सेकंड ऑटो-रिवर्ट सुरक्षा के साथ पसंदीदा एग्जिट नोड"
     },
     "flx.cfg.routing.exit_outbound.label": {
       "en": "Exit Node",
@@ -4968,7 +5304,13 @@
       "zh-Hant": "出口節點",
       "ja": "出口ノード",
       "de": "Ausgangsknoten",
-      "ar": "عقدة الخروج"
+      "ar": "عقدة الخروج",
+      "ko": "출구 노드",
+      "fr": "Nœud de sortie",
+      "es": "Nodo de salida",
+      "pt": "Nó de saída",
+      "ru": "Выходной узел",
+      "hi": "एग्जिट नोड"
     },
     "flx.cfg.routing.geo_update_interval_hours.desc": {
       "en": "How often to check for updated routing data",
@@ -4976,7 +5318,13 @@
       "zh-Hant": "自動檢查分流資料更新的時間間隔",
       "ja": "ルール更新を確認する時間間隔",
       "de": "Prüfintervall für Regel-Updates",
-      "ar": "المدة بين فحوصات تحديث القواعد"
+      "ar": "المدة بين فحوصات تحديث القواعد",
+      "ko": "업데이트된 라우팅 데이터를 확인하는 주기",
+      "fr": "Fréquence de vérification des mises à jour de routage",
+      "es": "Frecuencia de comprobación de datos de enrutamiento",
+      "pt": "Frequência de verificação dos dados de roteamento",
+      "ru": "Интервал проверки обновлений данных маршрутизации",
+      "hi": "रूटिंग डेटा अपडेट जांचने का अंतराल"
     },
     "flx.cfg.routing.geo_update_interval_hours.label": {
       "en": "Rule Update Interval (Hours)",
@@ -4984,7 +5332,13 @@
       "zh-Hant": "分流庫更新間隔（小時）",
       "ja": "ルール更新間隔（時間）",
       "de": "Aktualisierungsintervall (Stunden)",
-      "ar": "فترة تحديث القواعد (ساعات)"
+      "ar": "فترة تحديث القواعد (ساعات)",
+      "ko": "규칙 업데이트 간격 (시간)",
+      "fr": "Intervalle de mise à jour des règles (h)",
+      "es": "Intervalo de actualización de reglas (h)",
+      "pt": "Intervalo de atualização de regras (h)",
+      "ru": "Интервал обновления правил (ч)",
+      "hi": "नियम अपडेट अंतराल (घंटे)"
     },
     "flx.cfg.routing.mode.desc": {
       "en": "Smart rules, global proxy, or direct",
@@ -4992,7 +5346,13 @@
       "zh-Hant": "智慧分流、全域代理或直接連線",
       "ja": "スマート分流・全体・直接接続",
       "de": "Regelbasiert, Global oder Direkt",
-      "ar": "قواعد ذكية أو شامل أو مباشر"
+      "ar": "قواعد ذكية أو شامل أو مباشر",
+      "ko": "스마트 규칙, 전체 프록시 또는 직접 연결",
+      "fr": "Règles intelligentes, proxy global ou direct",
+      "es": "Reglas inteligentes, proxy global o directo",
+      "pt": "Regras inteligentes, proxy global ou direto",
+      "ru": "Умные правила, глобальный прокси или напрямую",
+      "hi": "स्मार्ट नियम, ग्लोबल प्रॉक्सी या डायरेक्ट"
     },
     "flx.cfg.routing.mode.label": {
       "en": "Routing Mode",
@@ -5000,7 +5360,13 @@
       "zh-Hant": "分流模式",
       "ja": "ルーティングモード",
       "de": "Routing-Modus",
-      "ar": "وضع التوجيه"
+      "ar": "وضع التوجيه",
+      "ko": "라우팅 모드",
+      "fr": "Mode de routage",
+      "es": "Modo de enrutamiento",
+      "pt": "Modo de roteamento",
+      "ru": "Режим маршрутизации",
+      "hi": "रूटिंग मोड"
     },
     "flx.cfg.routing.sniffing.desc": {
       "en": "Match rules accurately by real destination domain",
@@ -5008,7 +5374,13 @@
       "zh-Hant": "按真實存取網域精準符合分流規則",
       "ja": "実際の宛先ドメインで正確に振り分け",
       "de": "Ordnet Regeln anhand der echten Ziel-Domain zu",
-      "ar": "مطابقة القواعد بدقة حسب النطاق الحقيقي"
+      "ar": "مطابقة القواعد بدقة حسب النطاق الحقيقي",
+      "ko": "실제 목적지 도메인으로 규칙을 정확히 일치",
+      "fr": "Applique les règles selon le domaine de destination réel",
+      "es": "Coincide reglas según el dominio de destino real",
+      "pt": "Combina regras pelo domínio de destino real",
+      "ru": "Точное сопоставление правил по реальному домену",
+      "hi": "वास्तविक गंतव्य डोमेन से सटीक नियम मिलान करें"
     },
     "flx.cfg.routing.sniffing.label": {
       "en": "Smart Domain Recognition",
@@ -5016,7 +5388,13 @@
       "zh-Hant": "智慧網域識別",
       "ja": "スマートドメイン判別",
       "de": "Intelligente Domain-Erkennung",
-      "ar": "التعرف الذكي على النطاقات"
+      "ar": "التعرف الذكي على النطاقات",
+      "ko": "스마트 도메인 인식",
+      "fr": "Détection intelligente de domaine",
+      "es": "Reconocimiento inteligente de dominios",
+      "pt": "Reconhecimento inteligente de domínio",
+      "ru": "Умное распознавание доменов",
+      "hi": "स्मार्ट डोमेन पहचान"
     },
     "flx.cfg.routing.strict_hold.desc": {
       "en": "Never fall back to direct when a chosen route is down",
@@ -5024,7 +5402,13 @@
       "zh-Hant": "指定線路斷線時保持攔截，不自動退回直連",
       "ja": "選択経路の障害時に直接接続へ逃がさない",
       "de": "Kein direkter Fallback bei Leitungsausfall",
-      "ar": "عدم الرجوع للاتصال المباشر عند تعطل المسار"
+      "ar": "عدم الرجوع للاتصال المباشر عند تعطل المسار",
+      "ko": "선택한 경로가 끊어져도 직접 연결로 되돌리지 않음",
+      "fr": "Ne repasse jamais en direct si la route choisie tombe",
+      "es": "No vuelve a conexión directa si la ruta elegida cae",
+      "pt": "Nunca volta para direto se a rota escolhida cair",
+      "ru": "Не переходить на прямое соединение при обрыве узла",
+      "hi": "चुना हुआ मार्ग बंद होने पर कभी डायरेक्ट पर न लौटें"
     },
     "flx.cfg.routing.strict_hold.label": {
       "en": "Strict Outage Lock",
@@ -5032,7 +5416,13 @@
       "zh-Hant": "斷線嚴格鎖定",
       "ja": "障害時厳格ロック",
       "de": "Strenge Ausfallsperre",
-      "ar": "قفل صارم عند التعطل"
+      "ar": "قفل صارم عند التعطل",
+      "ko": "엄격한 장애 차단",
+      "fr": "Verrouillage strict en cas de panne",
+      "es": "Bloqueo estricto ante caídas",
+      "pt": "Bloqueio estrito em quedas",
+      "ru": "Жёсткая блокировка при обрыве",
+      "hi": "सख्त आउटेज लॉक"
     },
     "flx.cfg.safety.deadman_window_sec.desc": {
       "en": "Seconds to confirm high-impact network changes before auto-revert",
@@ -5040,7 +5430,13 @@
       "zh-Hant": "高風險網路變更生效後等待手動確認的倒數秒數",
       "ja": "重要な変更を自動で元に戻すまでの確認時間",
       "de": "Wartezeit vor automatischer Wiederherstellung",
-      "ar": "عدد الثواني قبل الاستعادة التلقائية للتغييرات المهمة"
+      "ar": "عدد الثواني قبل الاستعادة التلقائية للتغييرات المهمة",
+      "ko": "자동 복구 전 고위험 네트워크 변경 확인 대기 시간(초)",
+      "fr": "Secondes pour confirmer un changement réseau critique",
+      "es": "Segundos para confirmar cambios críticos de red",
+      "pt": "Segundos para confirmar alterações críticas de rede",
+      "ru": "Секунд на подтверждение критических сетевых изменений",
+      "hi": "ऑटो-रिवर्ट से पहले उच्च-प्रभाव बदलाव पुष्टि के सेकंड"
     },
     "flx.cfg.safety.deadman_window_sec.label": {
       "en": "Auto-Revert Safety Window (Seconds)",
@@ -5048,7 +5444,13 @@
       "zh-Hant": "防失聯確認時間（秒）",
       "ja": "自動復帰の確認時間（秒）",
       "de": "Sicherheitsfenster für Rücksetzung (Sek.)",
-      "ar": "نافذة الأمان للاستعادة التلقائية (ثوانٍ)"
+      "ar": "نافذة الأمان للاستعادة التلقائية (ثوانٍ)",
+      "ko": "자동 복구 안전 창 (초)",
+      "fr": "Délai de sécurité avant annulation (s)",
+      "es": "Ventana de seguridad de reversión (s)",
+      "pt": "Janela de segurança de reversão (s)",
+      "ru": "Окно безопасного автоотката (сек)",
+      "hi": "ऑटो-रिवर्ट सुरक्षा अवधि (सेकंड)"
     },
     "flx.cfg.safety.kill_switch.desc": {
       "en": "Pause plain traffic if the secure tunnel drops",
@@ -5132,7 +5534,13 @@
       "zh-Hant": "一鍵開啟或關閉全應用加速，關閉後自動還原網路",
       "ja": "全アプリ高速化をワンクリックで切り替え、オフ時にネットワークを自動復元します",
       "de": "Schaltet die Beschleunigung fuer alle Apps ein oder aus und stellt beim Ausschalten alles automatisch wieder her.",
-      "ar": "تشغيل أو إيقاف تسريع جميع التطبيقات بنقرة واحدة مع استعادة الشبكة تلقائياً عند الإيقاف."
+      "ar": "تشغيل أو إيقاف تسريع جميع التطبيقات بنقرة واحدة مع استعادة الشبكة تلقائياً عند الإيقاف.",
+      "ko": "전체 앱 가속을 켜거나 끕니다. 끄면 네트워크가 자동으로 복원됩니다.",
+      "fr": "Active ou désactive l'accélération ; restaure le réseau automatiquement à l'arrêt.",
+      "es": "Activa o desactiva la aceleración; restaura tu red automáticamente al apagar.",
+      "pt": "Ativa ou desativa a aceleração; restaura sua rede automaticamente ao desligar.",
+      "ru": "Включает или отключает ускорение; при выключении сеть восстанавливается автоматически.",
+      "hi": "फ़ुल-ऐप त्वरण चालू या बंद करें; बंद होने पर नेटवर्क स्वतः पुनर्स्थापित होता है।"
     },
     "help.mode.direct": {
       "en": "Pauses proxy forwarding so all traffic connects directly.",
@@ -5368,7 +5776,13 @@
       "zh-Hant": "AI · {count} 活躍",
       "ja": "AI · {count} 件稼働",
       "de": "AI · {count} aktiv",
-      "ar": "AI · {count} نشط"
+      "ar": "AI · {count} نشط",
+      "ko": "AI · {count}개 활성",
+      "fr": "IA · {count} actif(s)",
+      "es": "IA · {count} activo(s)",
+      "pt": "IA · {count} ativo(s)",
+      "ru": "ИИ · активно: {count}",
+      "hi": "AI · {count} सक्रिय"
     },
     "home.pill_ai_offline": {
       "en": "AI · Offline",
@@ -5440,7 +5854,13 @@
       "zh-Hant": "優選線路",
       "ja": "優先ルート",
       "de": "Bevorzugte Route",
-      "ar": "مسار مفضّل"
+      "ar": "مسار مفضّل",
+      "ko": "추천 경로",
+      "fr": "Route préférée",
+      "es": "Ruta preferida",
+      "pt": "Rota preferida",
+      "ru": "Оптимальный маршрут",
+      "hi": "पसंदीदा मार्ग"
     },
     "home.route_preferred_numbered": {
       "en": "Preferred Route {index}",
@@ -5448,7 +5868,13 @@
       "zh-Hant": "優選線路 {index}",
       "ja": "優先ルート {index}",
       "de": "Bevorzugte Route {index}",
-      "ar": "مسار مفضّل {index}"
+      "ar": "مسار مفضّل {index}",
+      "ko": "추천 경로 {index}",
+      "fr": "Route préférée {index}",
+      "es": "Ruta preferida {index}",
+      "pt": "Rota preferida {index}",
+      "ru": "Оптимальный маршрут {index}",
+      "hi": "पसंदीदा मार्ग {index}"
     },
     "home.rules_zero_cta": {
       "en": "Use Recommended Rules",
@@ -5536,7 +5962,13 @@
       "zh-Hant": "切換淺色或深色外觀",
       "ja": "ライト／ダーク外観を切り替え",
       "de": "Helles / Dunkles Design wechseln",
-      "ar": "تبديل المظهر الفاتح والداكن"
+      "ar": "تبديل المظهر الفاتح والداكن",
+      "ko": "라이트 / 다크 화면 전환",
+      "fr": "Basculer le thème clair / sombre",
+      "es": "Cambiar tema claro / oscuro",
+      "pt": "Alternar tema claro / escuro",
+      "ru": "Переключить светлую / тёмную тему",
+      "hi": "लाइट / डार्क थीम बदलें"
     },
     "iceberg.action.sync_others": {
       "en": "Sync Appearance & Language to Other Apps",
@@ -5544,7 +5976,13 @@
       "zh-Hant": "同步外觀與語言到其他軟體",
       "ja": "外観と言語を他アプリへ同期",
       "de": "Darstellung & Sprache synchronisieren",
-      "ar": "مزامنة المظهر واللغة مع التطبيقات الأخرى"
+      "ar": "مزامنة المظهر واللغة مع التطبيقات الأخرى",
+      "ko": "다른 앱에 화면 및 언어 동기화",
+      "fr": "Synchroniser thème et langue aux autres apps",
+      "es": "Sincronizar tema e idioma en otras apps",
+      "pt": "Sincronizar tema e idioma com outros apps",
+      "ru": "Синхронизировать тему и язык с другими приложениями",
+      "hi": "अन्य ऐप्स के साथ थीम व भाषा सिंक करें"
     },
     "iceberg.actor.ai": {
       "en": "AI",
@@ -5566,7 +6004,13 @@
       "zh-Hant": "由 AI 修改",
       "ja": "AI が変更",
       "de": "Von AI geändert",
-      "ar": "تم التعديل بواسطة AI"
+      "ar": "تم التعديل بواسطة AI",
+      "ko": "AI가 변경함",
+      "fr": "Modifié par l'IA",
+      "es": "Cambiado por IA",
+      "pt": "Alterado pela IA",
+      "ru": "Изменено ИИ",
+      "hi": "AI द्वारा बदला गया"
     },
     "iceberg.actor.by_human": {
       "en": "Changed by you",
@@ -5574,7 +6018,13 @@
       "zh-Hant": "由你修改",
       "ja": "あなたが変更",
       "de": "Von dir geändert",
-      "ar": "تم التعديل بواسطتك"
+      "ar": "تم التعديل بواسطتك",
+      "ko": "사용자가 변경함",
+      "fr": "Modifié par vous",
+      "es": "Cambiado por ti",
+      "pt": "Alterado por você",
+      "ru": "Изменено вами",
+      "hi": "आपके द्वारा बदला गया"
     },
     "iceberg.actor.by_system": {
       "en": "Adjusted by system",
@@ -5582,7 +6032,13 @@
       "zh-Hant": "由系統調整",
       "ja": "システムが調整",
       "de": "Vom System angepasst",
-      "ar": "تم الضبط بواسطة النظام"
+      "ar": "تم الضبط بواسطة النظام",
+      "ko": "시스템이 조정함",
+      "fr": "Ajusté par le système",
+      "es": "Ajustado por el sistema",
+      "pt": "Ajustado pelo sistema",
+      "ru": "Скорректировано системой",
+      "hi": "सिस्टम द्वारा समायोजित"
     },
     "iceberg.actor.human": {
       "en": "You",
@@ -5646,7 +6102,13 @@
       "zh-Hant": "已複製",
       "ja": "コピー済み",
       "de": "Kopiert",
-      "ar": "تم النسخ"
+      "ar": "تم النسخ",
+      "ko": "복사됨",
+      "fr": "Copié",
+      "es": "Copiado",
+      "pt": "Copiado",
+      "ru": "Скопировано",
+      "hi": "कॉपी किया गया"
     },
     "iceberg.adv.copy_cli": {
       "en": "Copy CLI & MCP Commands",
@@ -5668,7 +6130,13 @@
       "zh-Hant": "更多進階參數",
       "ja": "その他の詳細設定",
       "de": "Weitere erweiterte Optionen",
-      "ar": "خيارات متقدمة إضافية"
+      "ar": "خيارات متقدمة إضافية",
+      "ko": "고급 옵션 더보기",
+      "fr": "Plus d'options avancées",
+      "es": "Más opciones avanzadas",
+      "pt": "Mais opções avançadas",
+      "ru": "Дополнительные настройки",
+      "hi": "अधिक उन्नत विकल्प"
     },
     "iceberg.adv.open_config": {
       "en": "Open Config File",
@@ -5690,7 +6158,13 @@
       "zh-Hant": "無法開啟設定目錄，請檢查目錄權限",
       "ja": "設定フォルダを開けませんでした。権限を確認してください",
       "de": "Konfigurationsordner konnte nicht geöffnet werden",
-      "ar": "تعذر فتح مجلد الإعدادات"
+      "ar": "تعذر فتح مجلد الإعدادات",
+      "ko": "설정 폴더를 열 수 없습니다",
+      "fr": "Impossible d'ouvrir le dossier de configuration",
+      "es": "No se pudo abrir la carpeta de configuración",
+      "pt": "Não foi possível abrir a pasta de configuração",
+      "ru": "Не удалось открыть папку конфигурации",
+      "hi": "कॉन्फ़िगरेशन फ़ोल्डर नहीं खोला जा सका"
     },
     "iceberg.adv.reset_defaults_label": {
       "en": "Default Settings",
@@ -5726,7 +6200,13 @@
       "zh-Hant": "可直接點選上方符合項目即時生效。",
       "ja": "上の一致項目を選ぶとすぐ適用できます。",
       "de": "Wähle oben einen passenden Eintrag zum sofortigen Anwenden.",
-      "ar": "اختر إعداداً مطابقاً أعلاه للتطبيق الفوري."
+      "ar": "اختر إعداداً مطابقاً أعلاه للتطبيق الفوري.",
+      "ko": "위에서 일치하는 설정을 선택하면 즉시 적용됩니다.",
+      "fr": "Sélectionnez un réglage ci-dessus pour l'appliquer immédiatement.",
+      "es": "Selecciona un ajuste arriba para aplicarlo de inmediato.",
+      "pt": "Selecione um ajuste acima para aplicar imediatamente.",
+      "ru": "Выберите настройку выше для немедленного применения.",
+      "hi": "तुरंत लागू करने के लिए ऊपर कोई सेटिंग चुनें।"
     },
     "iceberg.cmdk.ask_ai": {
       "en": "Ask AI: \"{query}\"",
@@ -5748,7 +6228,13 @@
       "zh-Hant": "Enter 執行 · 點擊設定項可原地修改 · Esc 關閉",
       "ja": "Enter で実行 · 項目クリックでその場で変更 · Esc で閉じる",
       "de": "Enter zum Anwenden · Esc zum Schließen",
-      "ar": "Enter للتطبيق · Esc للإغلاق"
+      "ar": "Enter للتطبيق · Esc للإغلاق",
+      "ko": "Enter로 적용 · Esc로 닫기",
+      "fr": "Entrée pour appliquer · Échap pour fermer",
+      "es": "Intro para aplicar · Esc para cerrar",
+      "pt": "Enter para aplicar · Esc para fechar",
+      "ru": "Enter — применить · Esc — закрыть",
+      "hi": "लागू करने के लिए Enter · बंद करने के लिए Esc"
     },
     "iceberg.cmdk.go_brain": {
       "en": "Open AI & Models",
@@ -5757,7 +6243,12 @@
       "ja": "AI とモデルを開く",
       "de": "AI & Modelle öffnen",
       "ar": "فتح AI والنماذج",
-      "ko": "AI 및 모델 열기"
+      "ko": "AI 및 모델 열기",
+      "fr": "Ouvrir IA et modèles",
+      "es": "Abrir IA y modelos",
+      "pt": "Abrir IA e modelos",
+      "ru": "Открыть ИИ и модели",
+      "hi": "AI और मॉडल खोलें"
     },
     "iceberg.cmdk.menu_title": {
       "en": "Search Settings or Ask AI",
@@ -5765,7 +6256,13 @@
       "zh-Hant": "搜尋設定或告訴 AI",
       "ja": "設定を検索または AI に依頼",
       "de": "Einstellungen suchen oder AI fragen",
-      "ar": "بحث في الإعدادات أو سؤال AI"
+      "ar": "بحث في الإعدادات أو سؤال AI",
+      "ko": "설정 검색 또는 빠른 실행",
+      "fr": "Rechercher un réglage",
+      "es": "Buscar ajustes o acciones",
+      "pt": "Pesquisar ajustes ou ações",
+      "ru": "Поиск настроек и действий",
+      "hi": "सेटिंग्स या क्रियाएं खोजें"
     },
     "iceberg.cmdk.no_model": {
       "en": "No model configured yet",
@@ -5774,7 +6271,12 @@
       "ja": "モデルが未設定です",
       "de": "Noch kein Modell eingerichtet",
       "ar": "لم يتم إعداد نموذج بعد",
-      "ko": "설정된 모델이 없습니다"
+      "ko": "설정된 모델이 없습니다",
+      "fr": "Aucun modèle configuré",
+      "es": "Ningún modelo configurado",
+      "pt": "Nenhum modelo configurado",
+      "ru": "Модель ещё не настроена",
+      "hi": "अभी कोई मॉडल कॉन्फ़िगर नहीं है"
     },
     "iceberg.cmdk.placeholder": {
       "en": "Search settings & actions, or ask AI…",
@@ -5810,7 +6312,13 @@
       "zh-Hant": "設定與操作",
       "ja": "設定と操作",
       "de": "Einstellungen & Aktionen",
-      "ar": "الإعدادات والإجراءات"
+      "ar": "الإعدادات والإجراءات",
+      "ko": "설정 및 작업",
+      "fr": "Réglages et actions",
+      "es": "Ajustes y acciones",
+      "pt": "Ajustes e ações",
+      "ru": "Настройки и действия",
+      "hi": "सेटिंग्स और क्रियाएं"
     },
     "iceberg.cmdk.suggested": {
       "en": "Suggested",
@@ -5846,7 +6354,13 @@
       "zh-Hant": "AI 請求修改",
       "ja": "AI からの変更依頼",
       "de": "Von AI angefordert",
-      "ar": "طلب من AI"
+      "ar": "طلب من AI",
+      "ko": "AI 요청",
+      "fr": "Demandé par l'IA",
+      "es": "Solicitado por IA",
+      "pt": "Solicitado pela IA",
+      "ru": "Запрос ИИ",
+      "hi": "AI द्वारा अनुरोधित"
     },
     "iceberg.confirm.by_human": {
       "en": "Your action",
@@ -5854,7 +6368,13 @@
       "zh-Hant": "你的操作",
       "ja": "あなたの操作",
       "de": "Deine Aktion",
-      "ar": "إجراؤك"
+      "ar": "إجراؤك",
+      "ko": "사용자 작업",
+      "fr": "Votre action",
+      "es": "Tu acción",
+      "pt": "Sua ação",
+      "ru": "Ваше действие",
+      "hi": "आपकी क्रिया"
     },
     "iceberg.confirm.cancel": {
       "en": "Cancel",
@@ -5876,7 +6396,13 @@
       "zh-Hant": "生效後 15 秒內未確認將自動恢復原設定，避免斷聯。",
       "ja": "適用後 15 秒以内に確認がない場合、接続断を防ぐため自動で元に戻ります。",
       "de": "Wird nach 15 Sek. ohne Bestätigung automatisch zurückgesetzt.",
-      "ar": "تُستعاد الإعدادات تلقائياً خلال 15 ثانية إذا لم تؤكد لمنع انقطاع الاتصال."
+      "ar": "تُستعاد الإعدادات تلقائياً خلال 15 ثانية إذا لم تؤكد لمنع انقطاع الاتصال.",
+      "ko": "연결 끊김을 방지하기 위해 15초 내 확인하지 않으면 자동 복원됩니다.",
+      "fr": "Annulé automatiquement sans confirmation sous 15 s pour éviter toute coupure.",
+      "es": "Se revierte automáticamente si no se confirma en 15 s para evitar desconexión.",
+      "pt": "Reverte automaticamente se não confirmado em 15 s para evitar desconexão.",
+      "ru": "Автоматически откатится через 15 с без подтверждения во избежание обрыва связи.",
+      "hi": "डिस्कनेक्शन से बचने के लिए 15 सेकंड में पुष्टि न होने पर स्वतः पूर्ववत हो जाएगा।"
     },
     "iceberg.confirm.r3_cooldown": {
       "en": "Confirm ({sec}s)",
@@ -5884,7 +6410,13 @@
       "zh-Hant": "確認修改（{sec}）",
       "ja": "変更を適用（{sec}）",
       "de": "Bestätigen ({sec}s)",
-      "ar": "تأكيد ({sec}ث)"
+      "ar": "تأكيد ({sec}ث)",
+      "ko": "확인 ({sec}초)",
+      "fr": "Confirmer ({sec} s)",
+      "es": "Confirmar ({sec} s)",
+      "pt": "Confirmar ({sec} s)",
+      "ru": "Подтвердить ({sec} с)",
+      "hi": "पुष्टि करें ({sec}s)"
     },
     "iceberg.confirm.r3_prompt": {
       "en": "Type \"{word}\" to confirm this high-impact security change",
@@ -5892,7 +6424,13 @@
       "zh-Hant": "請輸入「{word}」以確認此項關鍵安全變更",
       "ja": "この重要な変更を続行するには「{word}」と入力してください",
       "de": "Tippe „{word}“ zur Bestätigung dieser Sicherheitsänderung",
-      "ar": "اكتب «{word}» لتأكيد هذا التغيير الأمني المهم"
+      "ar": "اكتب «{word}» لتأكيد هذا التغيير الأمني المهم",
+      "ko": "이 고위험 보안 변경을 확인하려면 \"{word}\"를 입력하세요",
+      "fr": "Saisissez « {word} » pour confirmer ce changement critique",
+      "es": "Escribe «{word}» para confirmar este cambio crítico de seguridad",
+      "pt": "Digite \"{word}\" para confirmar esta alteração crítica de segurança",
+      "ru": "Введите «{word}» для подтверждения критического изменения безопасности",
+      "hi": "इस उच्च-प्रभाव सुरक्षा बदलाव की पुष्टि के लिए \"{word}\" टाइप करें"
     },
     "iceberg.confirm.r3_word": {
       "en": "CONFIRM",
@@ -5900,7 +6438,13 @@
       "zh-Hant": "確認",
       "ja": "確認",
       "de": "BESTÄTIGEN",
-      "ar": "تأكيد"
+      "ar": "تأكيد",
+      "ko": "확인",
+      "fr": "CONFIRMER",
+      "es": "CONFIRMAR",
+      "pt": "CONFIRMAR",
+      "ru": "ПОДТВЕРДИТЬ",
+      "hi": "पुष्टि"
     },
     "iceberg.confirm.risk_critical": {
       "en": "High security impact · Strict check",
@@ -5908,7 +6452,13 @@
       "zh-Hant": "關鍵安全保護 · 需強確認",
       "ja": "重要な安全設定 · 厳格な確認",
       "de": "Hohe Sicherheitswirkung · Strenge Prüfung",
-      "ar": "تأثير أمني عالٍ · تحقق صارم"
+      "ar": "تأثير أمني عالٍ · تحقق صارم",
+      "ko": "높은 보안 영향 · 엄격한 확인",
+      "fr": "Impact de sécurité élevé · Vérification stricte",
+      "es": "Alto impacto de seguridad · Verificación estricta",
+      "pt": "Alto impacto de segurança · Verificação rigorosa",
+      "ru": "Высокий риск безопасности · Строгая проверка",
+      "hi": "उच्च सुरक्षा प्रभाव · सख्त जांच"
     },
     "iceberg.confirm.risk_high": {
       "en": "Confirmation required · Reversible",
@@ -5916,7 +6466,13 @@
       "zh-Hant": "需確認 · 可撤銷",
       "ja": "要確認 · 元に戻せます",
       "de": "Bestätigung erforderlich · Rückgängig machbar",
-      "ar": "يتطلب تأكيداً · قابل للتراجع"
+      "ar": "يتطلب تأكيداً · قابل للتراجع",
+      "ko": "확인 필요 · 되돌리기 가능",
+      "fr": "Confirmation requise · Réversible",
+      "es": "Confirmación requerida · Reversible",
+      "pt": "Confirmação necessária · Reversível",
+      "ru": "Требуется подтверждение · Обратимо",
+      "hi": "पुष्टि आवश्यक · पूर्ववत करने योग्य"
     },
     "iceberg.confirm.title": {
       "en": "Apply {count} change(s)?",
@@ -5939,7 +6495,12 @@
       "ja": "調整",
       "de": "Anpassen",
       "ar": "تعديل",
-      "ko": "조정"
+      "ko": "조정",
+      "fr": "Ajuster",
+      "es": "Ajustar",
+      "pt": "Ajustar",
+      "ru": "Настроить",
+      "hi": "समायोजित करें"
     },
     "iceberg.l2.current_vs_default": {
       "en": "Current: {current} · Default: {default}",
@@ -5947,7 +6508,13 @@
       "zh-Hant": "目前：{current} · 預設：{default}",
       "ja": "現在：{current} · 初期値：{default}",
       "de": "Aktuell: {current} · Standard: {default}",
-      "ar": "الحالي: {current} · الافتراضي: {default}"
+      "ar": "الحالي: {current} · الافتراضي: {default}",
+      "ko": "현재: {current} · 기본값: {default}",
+      "fr": "Actuel : {current} · Par défaut : {default}",
+      "es": "Actual: {current} · Predeterminado: {default}",
+      "pt": "Atual: {current} · Padrão: {default}",
+      "ru": "Текущее: {current} · По умолчанию: {default}",
+      "hi": "वर्तमान: {current} · डिफ़ॉल्ट: {default}"
     },
     "iceberg.l2.reason": {
       "en": "Note: {reason}",
@@ -5955,7 +6522,13 @@
       "zh-Hant": "原因：{reason}",
       "ja": "理由：{reason}",
       "de": "Hinweis: {reason}",
-      "ar": "السبب: {reason}"
+      "ar": "السبب: {reason}",
+      "ko": "사유: {reason}",
+      "fr": "Note : {reason}",
+      "es": "Nota: {reason}",
+      "pt": "Nota: {reason}",
+      "ru": "Примечание: {reason}",
+      "hi": "नोट: {reason}"
     },
     "iceberg.l2.reset_all": {
       "en": "Reset All",
@@ -5992,7 +6565,12 @@
       "ja": "推奨デフォルトから変更された項目",
       "de": "Von den empfohlenen Standardwerten abweichende Einstellungen",
       "ar": "إعدادات تختلف عن القيم الافتراضية الموصى بها",
-      "ko": "기본 권장값과 다른 설정"
+      "ko": "권장 기본값에서 변경된 설정",
+      "fr": "Réglages modifiés par rapport aux valeurs par défaut",
+      "es": "Ajustes cambiados respecto a los valores recomendados",
+      "pt": "Ajustes alterados em relação aos padrões recomendados",
+      "ru": "Параметры, отличающиеся от значений по умолчанию",
+      "hi": "अनुशंसित डिफ़ॉल्ट से बदले गए सेटिंग्स"
     },
     "iceberg.log.after": {
       "en": "After",
@@ -6000,7 +6578,13 @@
       "zh-Hant": "修改後",
       "ja": "変更後",
       "de": "Nachher",
-      "ar": "بعد"
+      "ar": "بعد",
+      "ko": "변경 후",
+      "fr": "Après",
+      "es": "Después",
+      "pt": "Depois",
+      "ru": "После",
+      "hi": "बाद में"
     },
     "iceberg.log.before": {
       "en": "Before",
@@ -6008,7 +6592,13 @@
       "zh-Hant": "修改前",
       "ja": "変更前",
       "de": "Vorher",
-      "ar": "قبل"
+      "ar": "قبل",
+      "ko": "변경 전",
+      "fr": "Avant",
+      "es": "Antes",
+      "pt": "Antes",
+      "ru": "До",
+      "hi": "पहले"
     },
     "iceberg.log.empty": {
       "en": "No activity recorded yet.",
@@ -6016,7 +6606,13 @@
       "zh-Hant": "尚無操作記錄",
       "ja": "操作履歴はまだありません",
       "de": "Noch keine Einträge vorhanden.",
-      "ar": "لا توجد عمليات مسجلة بعد."
+      "ar": "لا توجد عمليات مسجلة بعد.",
+      "ko": "기록된 활동이 아직 없습니다.",
+      "fr": "Aucune activité enregistrée.",
+      "es": "Aún no hay actividad registrada.",
+      "pt": "Nenhuma atividade registrada ainda.",
+      "ru": "Записей пока нет.",
+      "hi": "अभी तक कोई गतिविधि दर्ज नहीं है।"
     },
     "iceberg.log.export": {
       "en": "Export Sanitized Log",
@@ -6025,7 +6621,12 @@
       "ja": "マスク済み履歴を書き出す",
       "de": "Bereinigtes Protokoll kopieren",
       "ar": "نسخ السجل المنقّى",
-      "ko": "민감정보 제외 로그 내보내기"
+      "ko": "가림 처리된 로그 복사",
+      "fr": "Copier le journal anonymisé",
+      "es": "Copiar registro depurado",
+      "pt": "Copiar registro anonimizado",
+      "ru": "Копировать очищенный журнал",
+      "hi": "सैनिटाइज़्ड लॉग कॉपी करें"
     },
     "iceberg.log.exported": {
       "en": "Sanitized log copied",
@@ -6033,7 +6634,13 @@
       "zh-Hant": "脫敏日誌已複製",
       "ja": "マスク済み履歴をコピーしました",
       "de": "Bereinigtes Protokoll kopiert",
-      "ar": "تم نسخ السجل المنقّى"
+      "ar": "تم نسخ السجل المنقّى",
+      "ko": "로그 복사됨",
+      "fr": "Journal copié",
+      "es": "Registro copiado",
+      "pt": "Registro copiado",
+      "ru": "Журнал скопирован",
+      "hi": "लॉग कॉपी किया गया"
     },
     "iceberg.log.filter_ai": {
       "en": "AI Only",
@@ -6125,7 +6732,13 @@
       "zh-Hant": "已撤銷",
       "ja": "取消済み",
       "de": "Zurückgesetzt",
-      "ar": "تم التراجع"
+      "ar": "تم التراجع",
+      "ko": "되돌림됨",
+      "fr": "Annulé",
+      "es": "Revertido",
+      "pt": "Revertido",
+      "ru": "Отменено",
+      "hi": "पूर्ववत किया गया"
     },
     "iceberg.log.search_placeholder": {
       "en": "Search activity…",
@@ -6133,7 +6746,13 @@
       "zh-Hant": "搜尋操作記錄…",
       "ja": "操作履歴を検索…",
       "de": "Verlauf durchsuchen…",
-      "ar": "بحث في السجل…"
+      "ar": "بحث في السجل…",
+      "ko": "활동 검색…",
+      "fr": "Rechercher dans le journal…",
+      "es": "Buscar en el registro…",
+      "pt": "Pesquisar no registro…",
+      "ru": "Поиск в журнале…",
+      "hi": "गतिविधि खोजें…"
     },
     "iceberg.log.subtitle": {
       "en": "Records changes for this app only; private info is hidden automatically.",
@@ -6141,7 +6760,13 @@
       "zh-Hant": "僅記錄本軟體的狀態變更，隱私資訊已自動隱藏",
       "ja": "このアプリの変更履歴のみ記録し、機密情報は自動でマスクされます",
       "de": "Zeichnet nur Änderungen dieser App auf; sensible Daten werden ausgeblendet.",
-      "ar": "يسجّل تغييرات هذا التطبيق فقط وتُخفى البيانات الخاصة تلقائياً."
+      "ar": "يسجّل تغييرات هذا التطبيق فقط وتُخفى البيانات الخاصة تلقائياً.",
+      "ko": "이 앱의 변경 사항만 기록하며 개인정보는 자동으로 가려집니다.",
+      "fr": "Enregistre uniquement les changements de cette app ; les données privées sont masquées.",
+      "es": "Registra solo los cambios de esta app; los datos privados se ocultan automáticamente.",
+      "pt": "Registra apenas alterações deste app; dados privados são ocultados automaticamente.",
+      "ru": "Записываются только изменения этого приложения; личные данные скрыты автоматически.",
+      "hi": "केवल इस ऐप के बदलाव दर्ज होते हैं; निजी जानकारी स्वतः छिपी रहती है।"
     },
     "iceberg.nav.advanced": {
       "en": "Advanced",
@@ -6233,7 +6858,13 @@
       "zh-Hant": "僅將目前語言與外觀一次性同步到本機其他已安裝軟體，確認繼續？",
       "ja": "現在の言語と外観を他のインストール済みアプリに一度だけ適用しますか？",
       "de": "Aktuelle Sprache und Darstellung einmalig auf andere Apps anwenden?",
-      "ar": "تطبيق اللغة والمظهر الحاليين مرة واحدة على التطبيقات الأخرى المثبتة؟"
+      "ar": "تطبيق اللغة والمظهر الحاليين مرة واحدة على التطبيقات الأخرى المثبتة؟",
+      "ko": "현재 언어와 테마를 설치된 다른 앱에 한 번 적용할까요?",
+      "fr": "Appliquer la langue et le thème actuels aux autres apps installées ?",
+      "es": "¿Aplicar idioma y tema actuales a otras apps instaladas?",
+      "pt": "Aplicar idioma e tema atuais aos outros apps instalados?",
+      "ru": "Применить текущий язык и тему к другим установленным приложениям?",
+      "hi": "क्या वर्तमान भाषा और थीम अन्य इंस्टॉल ऐप्स पर लागू करें?"
     },
     "iceberg.prefs.sync_done": {
       "en": "Applied to {count} app(s)",
@@ -6241,7 +6872,13 @@
       "zh-Hant": "已同步到 {count} 個軟體",
       "ja": "{count} 件のアプリに適用しました",
       "de": "Auf {count} App(s) angewendet",
-      "ar": "تم التطبيق على {count} تطبيقات"
+      "ar": "تم التطبيق على {count} تطبيقات",
+      "ko": "{count}개 앱에 적용됨",
+      "fr": "Appliqué à {count} app(s)",
+      "es": "Aplicado a {count} app(s)",
+      "pt": "Aplicado a {count} app(s)",
+      "ru": "Применено к приложениям: {count}",
+      "hi": "{count} ऐप पर लागू किया गया"
     },
     "iceberg.prefs.sync_none": {
       "en": "No other configured apps found",
@@ -6249,7 +6886,13 @@
       "zh-Hant": "本機暫未發現其他已設定軟體",
       "ja": "他の設定済みアプリは見つかりませんでした",
       "de": "Keine weiteren konfigurierten Apps gefunden",
-      "ar": "لم يتم العثور على تطبيقات أخرى"
+      "ar": "لم يتم العثور على تطبيقات أخرى",
+      "ko": "구성된 다른 앱이 없습니다",
+      "fr": "Aucune autre app configurée",
+      "es": "No se encontraron otras apps configuradas",
+      "pt": "Nenhum outro app configurado encontrado",
+      "ru": "Других настроенных приложений не найдено",
+      "hi": "कोई अन्य कॉन्फ़िगर ऐप नहीं मिला"
     },
     "iceberg.prefs.sync_others": {
       "en": "Apply to Other Apps",
@@ -6271,7 +6914,13 @@
       "zh-Hant": "未收到確認，已自動恢復原設定",
       "ja": "確認がなかったため、元の設定に自動で戻しました",
       "de": "Keine Bestätigung erhalten — vorherige Einstellungen wiederhergestellt.",
-      "ar": "لم يتم التأكيد — تمت استعادة الإعدادات السابقة تلقائياً."
+      "ar": "لم يتم التأكيد — تمت استعادة الإعدادات السابقة تلقائياً.",
+      "ko": "확인이 없어 이전 설정이 복원되었습니다.",
+      "fr": "Aucune confirmation reçue — réglages précédents restaurés.",
+      "es": "No se recibió confirmación: se restauraron los ajustes anteriores.",
+      "pt": "Sem confirmação — configurações anteriores restauradas.",
+      "ru": "Подтверждение не получено — прежние настройки восстановлены.",
+      "hi": "पुष्टि नहीं मिली — पिछली सेटिंग्स पुनर्स्थापित की गईं।"
     },
     "iceberg.rollback.countdown": {
       "en": "Reverts automatically in {sec}s",
@@ -6280,7 +6929,12 @@
       "ja": "{sec} 秒後に自動で元に戻ります",
       "de": "Automatische Wiederherstellung in {sec}s",
       "ar": "تتم الاستعادة تلقائياً خلال {sec} ثانية",
-      "ko": "{sec}초 후 자동으로 복원됩니다"
+      "ko": "{sec}초 후 자동 복원",
+      "fr": "Annulation auto dans {sec} s",
+      "es": "Reversión automática en {sec} s",
+      "pt": "Reversão automática em {sec} s",
+      "ru": "Автооткат через {sec} с",
+      "hi": "{sec} सेकंड में स्वतः पूर्ववत"
     },
     "iceberg.rollback.keep": {
       "en": "Keep Changes",
@@ -6289,7 +6943,12 @@
       "ja": "このまま維持",
       "de": "Behalten",
       "ar": "الإبقاء على الجديد",
-      "ko": "새 설정 유지"
+      "ko": "변경 유지",
+      "fr": "Conserver",
+      "es": "Mantener cambios",
+      "pt": "Manter alterações",
+      "ru": "Сохранить изменения",
+      "hi": "बदलाव रखें"
     },
     "iceberg.rollback.revert": {
       "en": "Revert Now",
@@ -6298,7 +6957,12 @@
       "ja": "今すぐ戻す",
       "de": "Sofort zurücksetzen",
       "ar": "الاستعادة فوراً",
-      "ko": "즉시 복원"
+      "ko": "지금 복원",
+      "fr": "Rétablir",
+      "es": "Revertir ahora",
+      "pt": "Reverter agora",
+      "ru": "Откатить сейчас",
+      "hi": "अभी पूर्ववत करें"
     },
     "iceberg.rollback.title": {
       "en": "New settings active — confirm to keep",
@@ -6307,7 +6971,12 @@
       "ja": "新しい設定を適用しました。問題なければ確認してください",
       "de": "Neue Einstellungen aktiv — zum Behalten bestätigen",
       "ar": "تم تفعيل الإعدادات الجديدة — يرجى التأكيد للإبقاء عليها",
-      "ko": "새 설정이 적용되었습니다"
+      "ko": "새 설정이 적용됨 — 유지하려면 확인하세요",
+      "fr": "Nouveaux réglages actifs — confirmez pour conserver",
+      "es": "Nuevos ajustes activos: confirma para mantenerlos",
+      "pt": "Novos ajustes ativos — confirme para manter",
+      "ru": "Новые настройки активны — подтвердите сохранение",
+      "hi": "नई सेटिंग्स सक्रिय — रखने के लिए पुष्टि करें"
     },
     "iceberg.status.applied": {
       "en": "Applied",
@@ -6330,7 +6999,12 @@
       "ja": "AI が「{summary}」を変更しました",
       "de": "AI hat „{summary}“ geändert",
       "ar": "عدّل AI «{summary}»",
-      "ko": "AI가 \"{summary}\"을(를) 변경했습니다"
+      "ko": "AI가 \"{summary}\" 업데이트함",
+      "fr": "L'IA a mis à jour « {summary} »",
+      "es": "IA actualizó «{summary}»",
+      "pt": "IA atualizou \"{summary}\"",
+      "ru": "ИИ обновил «{summary}»",
+      "hi": "AI ने \"{summary}\" अपडेट किया"
     },
     "iceberg.toast.undo": {
       "en": "Undo",
@@ -6339,7 +7013,12 @@
       "ja": "元に戻す",
       "de": "Rückgängig",
       "ar": "تراجع",
-      "ko": "실행 취소"
+      "ko": "실행 취소",
+      "fr": "Annuler",
+      "es": "Deshacer",
+      "pt": "Desfazer",
+      "ru": "Отменить",
+      "hi": "पूर्ववत"
     },
     "iceberg.val.auto": {
       "en": "Auto",
@@ -6347,7 +7026,13 @@
       "zh-Hant": "自動優選",
       "ja": "自動選択",
       "de": "Automatisch",
-      "ar": "تلقائي"
+      "ar": "تلقائي",
+      "ko": "자동",
+      "fr": "Auto",
+      "es": "Auto",
+      "pt": "Auto",
+      "ru": "Авто",
+      "hi": "ऑटो"
     },
     "iceberg.val.back": {
       "en": "Back",
@@ -6355,7 +7040,13 @@
       "zh-Hant": "返回",
       "ja": "戻る",
       "de": "Zurück",
-      "ar": "رجوع"
+      "ar": "رجوع",
+      "ko": "뒤로",
+      "fr": "Retour",
+      "es": "Atrás",
+      "pt": "Voltar",
+      "ru": "Назад",
+      "hi": "वापस"
     },
     "iceberg.val.off": {
       "en": "Off",
@@ -6363,7 +7054,13 @@
       "zh-Hant": "關閉",
       "ja": "オフ",
       "de": "Aus",
-      "ar": "متوقف"
+      "ar": "متوقف",
+      "ko": "꺼짐",
+      "fr": "Désactivé",
+      "es": "Desactivado",
+      "pt": "Desativado",
+      "ru": "Выкл.",
+      "hi": "बंद"
     },
     "iceberg.val.on": {
       "en": "On",
@@ -6371,7 +7068,13 @@
       "zh-Hant": "開啟",
       "ja": "オン",
       "de": "Ein",
-      "ar": "مفعّل"
+      "ar": "مفعّل",
+      "ko": "켜짐",
+      "fr": "Activé",
+      "es": "Activado",
+      "pt": "Ativado",
+      "ru": "Вкл.",
+      "hi": "चालू"
     },
     "iceberg.val.save": {
       "en": "Apply",
@@ -6379,7 +7082,13 @@
       "zh-Hant": "套用",
       "ja": "適用",
       "de": "Übernehmen",
-      "ar": "تطبيق"
+      "ar": "تطبيق",
+      "ko": "적용",
+      "fr": "Appliquer",
+      "es": "Aplicar",
+      "pt": "Aplicar",
+      "ru": "Применить",
+      "hi": "लागू करें"
     },
     "inspector.active_conns": {
       "en": "Connections",
@@ -7437,7 +8146,13 @@
       "zh-Hant": "已刪除一條分流規則",
       "ja": "ルールを 1 件削除しました",
       "de": "Routing-Regel geloescht",
-      "ar": "تم حذف قاعدة توجيه"
+      "ar": "تم حذف قاعدة توجيه",
+      "ko": "라우팅 규칙을 삭제했습니다",
+      "fr": "Règle de routage supprimée",
+      "es": "Regla de enrutamiento eliminada",
+      "pt": "Regra de roteamento removida",
+      "ru": "Правило маршрутизации удалено",
+      "hi": "रूटिंग नियम हटाया गया"
     },
     "logs.ev_rule_saved": {
       "en": "Saved routing rule -> {target}",
@@ -7445,7 +8160,13 @@
       "zh-Hant": "已儲存分流規則 → {target}",
       "ja": "ルールを保存しました → {target}",
       "de": "Regel gespeichert -> {target}",
-      "ar": "تم حفظ قاعدة التوجيه ← {target}"
+      "ar": "تم حفظ قاعدة التوجيه ← {target}",
+      "ko": "라우팅 규칙 저장됨 → {target}",
+      "fr": "Règle enregistrée → {target}",
+      "es": "Regla guardada → {target}",
+      "pt": "Regra salva → {target}",
+      "ru": "Правило сохранено → {target}",
+      "hi": "रूटिंग नियम सहेजा गया → {target}"
     },
     "logs.ev_rule_tested": {
       "en": "Rule check: {host} -> {target}",
@@ -7453,7 +8174,13 @@
       "zh-Hant": "規則測試：{host} → {target}",
       "ja": "ルール検証：{host} → {target}",
       "de": "Regeltest: {host} -> {target}",
-      "ar": "اختبار القاعدة: {host} ← {target}"
+      "ar": "اختبار القاعدة: {host} ← {target}",
+      "ko": "규칙 확인: {host} → {target}",
+      "fr": "Test de règle : {host} → {target}",
+      "es": "Prueba de regla: {host} → {target}",
+      "pt": "Teste de regra: {host} → {target}",
+      "ru": "Проверка правила: {host} → {target}",
+      "hi": "नियम जांच: {host} → {target}"
     },
     "logs.ev_rules_reordered": {
       "en": "Updated routing rule priority",
@@ -7739,7 +8466,13 @@
       "zh-Hant": "直連模式不經代理",
       "ja": "ダイレクト · 直接接続",
       "de": "Direkt · Kein Proxy",
-      "ar": "مباشر · دون وكيل"
+      "ar": "مباشر · دون وكيل",
+      "ko": "직접 · 프록시 없음",
+      "fr": "Direct · Sans proxy",
+      "es": "Directo · Sin proxy",
+      "pt": "Direto · Sem proxy",
+      "ru": "Напрямую · Без прокси",
+      "hi": "डायरेक्ट · बिना प्रॉक्सी"
     },
     "mode.summary.global": {
       "en": "Global · All via proxy",
@@ -7747,7 +8480,13 @@
       "zh-Hant": "全域模式全部走代理",
       "ja": "グローバル · 全通信プロキシ",
       "de": "Global · Alles ueber Proxy",
-      "ar": "شامل · الكل عبر الوكيل"
+      "ar": "شامل · الكل عبر الوكيل",
+      "ko": "전체 · 모든 트래픽 프록시",
+      "fr": "Global · Tout via proxy",
+      "es": "Global · Todo vía proxy",
+      "pt": "Global · Tudo via proxy",
+      "ru": "Глобальный · Весь трафик через прокси",
+      "hi": "ग्लोबल · सारा ट्रैफ़िक प्रॉक्सी से"
     },
     "mode.summary.rule": {
       "en": "Rule · Auto split",
@@ -7755,7 +8494,13 @@
       "zh-Hant": "規則模式自動分流",
       "ja": "ルール · 自動振り分け",
       "de": "Regel · Auto-Split",
-      "ar": "قواعد · توجيه تلقائي"
+      "ar": "قواعد · توجيه تلقائي",
+      "ko": "규칙 · 자동 분기",
+      "fr": "Règle · Routage auto",
+      "es": "Regla · División automática",
+      "pt": "Regra · Divisão automática",
+      "ru": "Правила · Автомаршрутизация",
+      "hi": "नियम · ऑटो स्प्लिट"
     },
     "nav.ai": {
       "en": "AI",
@@ -8195,7 +8940,13 @@
       "zh-Hant": "進階：自訂中繼",
       "ja": "詳細: カスタム中継",
       "de": "Erweitert: Eigenes Relay",
-      "ar": "متقدم: وسيط مخصص"
+      "ar": "متقدم: وسيط مخصص",
+      "ko": "고급: 사용자 지정 릴레이",
+      "fr": "Avancé : relais personnalisé",
+      "es": "Avanzado: retransmisión personalizada",
+      "pt": "Avançado: retransmissão personalizada",
+      "ru": "Дополнительно: свой сервер ретрансляции",
+      "hi": "उन्नत: कस्टम रिले"
     },
     "pair.clipboard_empty": {
       "en": "Clipboard does not contain text",
@@ -8203,7 +8954,13 @@
       "zh-Hant": "剪貼簿目前沒有可用文字",
       "ja": "クリップボードにテキストがありません",
       "de": "Zwischenablage enthält keinen Text",
-      "ar": "الحافظة لا تحتوي على نص"
+      "ar": "الحافظة لا تحتوي على نص",
+      "ko": "클립보드에 텍스트가 없습니다",
+      "fr": "Le presse-papiers ne contient pas de texte",
+      "es": "El portapapeles no contiene texto",
+      "pt": "A área de transferência não contém texto",
+      "ru": "Буфер обмена не содержит текста",
+      "hi": "क्लिपबोर्ड में कोई टेक्स्ट नहीं है"
     },
     "pair.copied": {
       "en": "Copied",
@@ -8211,7 +8968,13 @@
       "zh-Hant": "已複製",
       "ja": "コピー済み",
       "de": "Kopiert",
-      "ar": "تم النسخ"
+      "ar": "تم النسخ",
+      "ko": "복사됨",
+      "fr": "Copié",
+      "es": "Copiado",
+      "pt": "Copiado",
+      "ru": "Скопировано",
+      "hi": "कॉपी किया गया"
     },
     "pair.copy": {
       "en": "Copy Pairing Code",
@@ -8219,7 +8982,13 @@
       "zh-Hant": "複製配對碼",
       "ja": "ペアリングコードをコピー",
       "de": "Kopplungscode kopieren",
-      "ar": "نسخ رمز الاقتران"
+      "ar": "نسخ رمز الاقتران",
+      "ko": "페어링 코드 복사",
+      "fr": "Copier le code d'appairage",
+      "es": "Copiar código de emparejamiento",
+      "pt": "Copiar código de pareamento",
+      "ru": "Копировать код сопряжения",
+      "hi": "पेयरिंग कोड कॉपी करें"
     },
     "pair.copy_link": {
       "en": "Copy Link",
@@ -8227,7 +8996,13 @@
       "zh-Hant": "複製連結",
       "ja": "リンクをコピー",
       "de": "Link kopieren",
-      "ar": "نسخ الرابط"
+      "ar": "نسخ الرابط",
+      "ko": "링크 복사",
+      "fr": "Copier le lien",
+      "es": "Copiar enlace",
+      "pt": "Copiar link",
+      "ru": "Копировать ссылку",
+      "hi": "लिंक कॉपी करें"
     },
     "pair.copy_short": {
       "en": "Copy Code",
@@ -8235,7 +9010,13 @@
       "zh-Hant": "複製短碼",
       "ja": "コードをコピー",
       "de": "Code kopieren",
-      "ar": "نسخ الرمز"
+      "ar": "نسخ الرمز",
+      "ko": "코드 복사",
+      "fr": "Copier le code",
+      "es": "Copiar código",
+      "pt": "Copiar código",
+      "ru": "Копировать код",
+      "hi": "कोड कॉपी करें"
     },
     "pair.done": {
       "en": "Done",
@@ -8243,7 +9024,13 @@
       "zh-Hant": "完成",
       "ja": "完了",
       "de": "Fertig",
-      "ar": "تم"
+      "ar": "تم",
+      "ko": "완료",
+      "fr": "Terminé",
+      "es": "Listo",
+      "pt": "Concluído",
+      "ru": "Готово",
+      "hi": "पूर्ण"
     },
     "pair.expires_in": {
       "en": "Valid for {secs}s",
@@ -8251,7 +9038,13 @@
       "zh-Hant": "有效期限剩餘 {secs} 秒",
       "ja": "残り {secs} 秒有効",
       "de": "Gueltig fuer {secs}s",
-      "ar": "صالح لمدة {secs} ثانية"
+      "ar": "صالح لمدة {secs} ثانية",
+      "ko": "{secs}초 동안 유효",
+      "fr": "Valide pendant {secs} s",
+      "es": "Válido durante {secs} s",
+      "pt": "Válido por {secs} s",
+      "ru": "Действительно {secs} с",
+      "hi": "{secs} सेकंड तक मान्य"
     },
     "pair.join_btn": {
       "en": "Pair Now",
@@ -8259,7 +9052,13 @@
       "zh-Hant": "立即配對",
       "ja": "今すぐペアリング",
       "de": "Jetzt koppeln",
-      "ar": "إقران الآن"
+      "ar": "إقران الآن",
+      "ko": "지금 페어링",
+      "fr": "Appairer",
+      "es": "Emparejar ahora",
+      "pt": "Parear agora",
+      "ru": "Сопрячь сейчас",
+      "hi": "अभी पेयर करें"
     },
     "pair.join_hint": {
       "en": "Paste a pairing link from another device, or import a QR image — works even without a camera.",
@@ -8267,7 +9066,13 @@
       "zh-Hant": "貼上另一台裝置的配對連結，或選二維碼圖片匯入（無攝影機電腦同樣適用）。",
       "ja": "別の端末のペアリングリンクを貼り付けるか、QR画像を読み込みます（カメラ不要）。",
       "de": "Kopplungslink eines anderen Geräts einfügen oder QR-Bild laden — auch ohne Kamera.",
-      "ar": "الصق رابط الإقران من جهاز آخر أو استورد صورة QR — يعمل حتى بدون كاميرا."
+      "ar": "الصق رابط الإقران من جهاز آخر أو استورد صورة QR — يعمل حتى بدون كاميرا.",
+      "ko": "다른 기기의 페어링 링크를 붙여넣거나 QR 이미지를 가져오세요 (카메라 없이도 가능).",
+      "fr": "Collez un lien d'appairage ou importez une image QR — fonctionne sans caméra.",
+      "es": "Pega un enlace de emparejamiento o importa una imagen QR (funciona sin cámara).",
+      "pt": "Cole um link de pareamento ou importe uma imagem QR — funciona sem câmera.",
+      "ru": "Вставьте ссылку сопряжения или выберите QR-изображение — работает и без камеры.",
+      "hi": "दूसरे डिवाइस का पेयरिंग लिंक पेस्ट करें या QR छवि आयात करें — कैमरे के बिना भी काम करता है।"
     },
     "pair.join_placeholder": {
       "en": "Paste pairing link or code...",
@@ -8275,7 +9080,13 @@
       "zh-Hant": "貼上配對連結或配對碼…",
       "ja": "ペアリングリンクまたはコードを貼り付け…",
       "de": "Kopplungslink oder Code einfügen…",
-      "ar": "الصق رابط الإقران أو الرمز…"
+      "ar": "الصق رابط الإقران أو الرمز…",
+      "ko": "페어링 링크 또는 코드 붙여넣기…",
+      "fr": "Collez le lien ou code d'appairage…",
+      "es": "Pega el enlace o código de emparejamiento…",
+      "pt": "Cole o link ou código de pareamento…",
+      "ru": "Вставьте ссылку или код сопряжения…",
+      "hi": "पेयरिंग लिंक या कोड पेस्ट करें…"
     },
     "pair.join_relay_info": {
       "en": "Relay: {relay}",
@@ -8283,7 +9094,13 @@
       "zh-Hant": "中繼通道：{relay}",
       "ja": "中継先: {relay}",
       "de": "Relay: {relay}",
-      "ar": "الوسيط: {relay}"
+      "ar": "الوسيط: {relay}",
+      "ko": "릴레이: {relay}",
+      "fr": "Relais : {relay}",
+      "es": "Retransmisión: {relay}",
+      "pt": "Retransmissão: {relay}",
+      "ru": "Ретранслятор: {relay}",
+      "hi": "रिले: {relay}"
     },
     "pair.join_verified": {
       "en": "Pairing link verified · Valid for {secs}s",
@@ -8291,7 +9108,13 @@
       "zh-Hant": "配對憑證驗證通過 · 剩餘有效 {secs} 秒",
       "ja": "ペアリング確認済み · 残り {secs} 秒",
       "de": "Kopplungslink bestätigt · Noch {secs} s gültig",
-      "ar": "تم التحقق من الرابط · صالح لـ {secs} ث"
+      "ar": "تم التحقق من الرابط · صالح لـ {secs} ث",
+      "ko": "페어링 링크 확인됨 · {secs}초 유효",
+      "fr": "Lien vérifié · Valide {secs} s",
+      "es": "Enlace verificado · Válido {secs} s",
+      "pt": "Link verificado · Válido por {secs} s",
+      "ru": "Ссылка проверена · Действует {secs} с",
+      "hi": "पेयरिंग लिंक सत्यापित · {secs} सेकंड मान्य"
     },
     "pair.join_verified_permanent": {
       "en": "Permanent pairing code verified · Awaiting approval",
@@ -8299,7 +9122,13 @@
       "zh-Hant": "永久配對憑證驗證通過 · 等待對方同意",
       "ja": "無期限ペアリングコードを確認しました · 承認待ち",
       "de": "Dauerhafter Kopplungscode geprüft · Wartet auf Freigabe",
-      "ar": "تم التحقق من رمز الاقتران الدائم · بانتظار الموافقة"
+      "ar": "تم التحقق من رمز الاقتران الدائم · بانتظار الموافقة",
+      "ko": "영구 페어링 코드 확인됨 · 승인 대기 중",
+      "fr": "Code permanent vérifié · En attente d'approbation",
+      "es": "Código permanente verificado · Esperando aprobación",
+      "pt": "Código permanente verificado · Aguardando aprovação",
+      "ru": "Постоянный код проверен · Ожидание подтверждения",
+      "hi": "स्थायी पेयरिंग कोड सत्यापित · स्वीकृति की प्रतीक्षा"
     },
     "pair.joining": {
       "en": "Verifying...",
@@ -8307,7 +9136,13 @@
       "zh-Hant": "驗證配對中…",
       "ja": "確認中…",
       "de": "Wird geprüft…",
-      "ar": "جارٍ التحقق…"
+      "ar": "جارٍ التحقق…",
+      "ko": "확인 중…",
+      "fr": "Vérification…",
+      "es": "Verificando…",
+      "pt": "Verificando…",
+      "ru": "Проверка…",
+      "hi": "सत्यापित हो रहा है…"
     },
     "pair.link_label": {
       "en": "Pairing Link",
@@ -8315,7 +9150,13 @@
       "zh-Hant": "配對連結",
       "ja": "ペアリングリンク",
       "de": "Kopplungslink",
-      "ar": "رابط الإقران"
+      "ar": "رابط الإقران",
+      "ko": "페어링 링크",
+      "fr": "Lien d'appairage",
+      "es": "Enlace de emparejamiento",
+      "pt": "Link de pareamento",
+      "ru": "Ссылка сопряжения",
+      "hi": "पेयरिंग लिंक"
     },
     "pair.modal_title": {
       "en": "Pair New Device",
@@ -8323,7 +9164,13 @@
       "zh-Hant": "配對新裝置",
       "ja": "新しいデバイスをペアリング",
       "de": "Neues Geraet koppeln",
-      "ar": "اقتران جهاز جديد"
+      "ar": "اقتران جهاز جديد",
+      "ko": "새 기기 페어링",
+      "fr": "Appairer un appareil",
+      "es": "Emparejar nuevo dispositivo",
+      "pt": "Parear novo dispositivo",
+      "ru": "Сопряжение устройства",
+      "hi": "नया डिवाइस पेयर करें"
     },
     "pair.mode_join": {
       "en": "Enter Code",
@@ -8331,7 +9178,13 @@
       "zh-Hant": "輸入配對",
       "ja": "コードを入力",
       "de": "Code eingeben",
-      "ar": "إدخال رمز"
+      "ar": "إدخال رمز",
+      "ko": "코드 입력",
+      "fr": "Saisir le code",
+      "es": "Introducir código",
+      "pt": "Inserir código",
+      "ru": "Ввести код",
+      "hi": "कोड दर्ज करें"
     },
     "pair.mode_share": {
       "en": "Share Code",
@@ -8339,7 +9192,13 @@
       "zh-Hant": "產生配對",
       "ja": "コードを作成",
       "de": "Code erstellen",
-      "ar": "إنشاء رمز"
+      "ar": "إنشاء رمز",
+      "ko": "코드 공유",
+      "fr": "Partager le code",
+      "es": "Compartir código",
+      "pt": "Compartilhar código",
+      "ru": "Показать код",
+      "hi": "कोड साझा करें"
     },
     "pair.paste_clipboard": {
       "en": "Paste",
@@ -8347,7 +9206,13 @@
       "zh-Hant": "從剪貼簿貼上",
       "ja": "クリップボードから貼り付け",
       "de": "Einfügen",
-      "ar": "لصق"
+      "ar": "لصق",
+      "ko": "붙여넣기",
+      "fr": "Coller",
+      "es": "Pegar",
+      "pt": "Colar",
+      "ru": "Вставить",
+      "hi": "पेस्ट करें"
     },
     "pair.permanent_hint": {
       "en": "Permanent code · First-time pairing requires your approval",
@@ -8355,7 +9220,13 @@
       "zh-Hant": "永久有效 · 首次連線需你手動同意",
       "ja": "無期限 · 初回接続は承認が必要です",
       "de": "Dauerhaft gültig · Erstverbindung erfordert Zustimmung",
-      "ar": "صالح دائمًا · يتطلب الاقتران الأول موافقتك"
+      "ar": "صالح دائمًا · يتطلب الاقتران الأول موافقتك",
+      "ko": "영구 코드 · 첫 연결 시 승인이 필요합니다",
+      "fr": "Code permanent · Approbation requise la 1re fois",
+      "es": "Código permanente · Requiere aprobación inicial",
+      "pt": "Código permanente · Aprovação necessária na 1ª vez",
+      "ru": "Постоянный код · Первое подключение требует одобрения",
+      "hi": "स्थायी कोड · पहली बार जुड़ने पर स्वीकृति आवश्यक"
     },
     "pair.regenerate": {
       "en": "Regenerate",
@@ -8363,7 +9234,13 @@
       "zh-Hant": "重新產生",
       "ja": "再生成",
       "de": "Neu erzeugen",
-      "ar": "إعادة إنشاء"
+      "ar": "إعادة إنشاء",
+      "ko": "재생성",
+      "fr": "Régénérer",
+      "es": "Regenerar",
+      "pt": "Gerar novamente",
+      "ru": "Обновить код",
+      "hi": "पुनः बनाएं"
     },
     "pair.regenerated_toast": {
       "en": "Regenerated pairing code (trusted devices kept)",
@@ -8371,7 +9248,13 @@
       "zh-Hant": "已重新產生本機配對憑證（已信任裝置不受影響）",
       "ja": "ペアリングコードを再生成しました（信頼済み端末は維持）",
       "de": "Kopplungscode neu erstellt (vertraute Geräte bleiben)",
-      "ar": "تم تجديد رمز الاقتران مع الإبقاء على الأجهزة الموثوقة"
+      "ar": "تم تجديد رمز الاقتران مع الإبقاء على الأجهزة الموثوقة",
+      "ko": "페어링 코드를 다시 생성했습니다 (신뢰 기기 유지)",
+      "fr": "Code d'appairage régénéré (appareils approuvés conservés)",
+      "es": "Código regenerado (dispositivos de confianza conservados)",
+      "pt": "Código gerado novamente (dispositivos confiáveis mantidos)",
+      "ru": "Код сопряжения обновлён (доверенные устройства сохранены)",
+      "hi": "पेयरिंग कोड पुनः बनाया गया (विश्वसनीय डिवाइस सुरक्षित)"
     },
     "pair.scan_hint": {
       "en": "Scan this QR code on another device running flx",
@@ -8379,7 +9262,13 @@
       "zh-Hant": "在另一台裝有 flx 的裝置上掃碼配對",
       "ja": "別の flx デバイスでこの QR コードを読み取ってください",
       "de": "QR-Code auf einem anderen flx-Geraet scannen",
-      "ar": "امسح رمز QR هذا على جهاز آخر يعمل بتطبيق flx"
+      "ar": "امسح رمز QR هذا على جهاز آخر يعمل بتطبيق flx",
+      "ko": "flx가 실행 중인 다른 기기에서 이 QR 코드를 스캔하세요",
+      "fr": "Scannez ce code QR sur un autre appareil exécutant flx",
+      "es": "Escanea este código QR en otro dispositivo con flx",
+      "pt": "Leia este código QR em outro dispositivo com flx",
+      "ru": "Отсканируйте этот QR-код на другом устройстве с flx",
+      "hi": "flx चलाने वाले दूसरे डिवाइस पर यह QR कोड स्कैन करें"
     },
     "pair.short_code_label": {
       "en": "Short Code",
@@ -8387,7 +9276,13 @@
       "zh-Hant": "短配對碼",
       "ja": "ショートコード",
       "de": "Kurzcode",
-      "ar": "الرمز المختصر"
+      "ar": "الرمز المختصر",
+      "ko": "짧은 코드",
+      "fr": "Code court",
+      "es": "Código corto",
+      "pt": "Código curto",
+      "ru": "Короткий код",
+      "hi": "शॉर्ट कोड"
     },
     "perm.camera.desc": {
       "en": "Scans QR codes to import subscriptions or pair devices without typing.",
@@ -8395,7 +9290,13 @@
       "zh-Hant": "透過鏡頭辨識 QR 碼，快速匯入訂閱或完成裝置配對。",
       "ja": "QR コードを読み取り、手入力なしでサブスクリプション追加やペアリングができます。",
       "de": "Scannt QR-Codes zum schnellen Importieren oder Koppeln ohne Abtippen.",
-      "ar": "يمسح رموز QR لاستيراد الاشتراكات أو إقران الأجهزة دون كتابة."
+      "ar": "يمسح رموز QR لاستيراد الاشتراكات أو إقران الأجهزة دون كتابة.",
+      "ko": "입력 없이 QR 코드를 스캔하여 구독을 가져오거나 기기를 페어링합니다.",
+      "fr": "Scanne les codes QR pour importer des abonnements ou appairer des appareils.",
+      "es": "Escanea códigos QR para importar suscripciones o emparejar dispositivos.",
+      "pt": "Lê códigos QR para importar assinaturas ou parear dispositivos.",
+      "ru": "Сканирует QR-коды для импорта подписок и сопряжения устройств.",
+      "hi": "बिना टाइप किए सब्सक्रिप्शन आयात या डिवाइस पेयर करने के लिए QR कोड स्कैन करता है।"
     },
     "perm.camera.privacy": {
       "en": "Processed strictly on-device only while scanning; photos and video are never saved or uploaded.",
@@ -8403,7 +9304,13 @@
       "zh-Hant": "僅在掃碼瞬間於本機辨識，絕不儲存或上傳任何畫面。",
       "ja": "読み取り中のみ端末内で処理し、映像を保存・送信することは一切ありません。",
       "de": "Wird nur beim Scannen lokal ausgewertet; nichts wird gespeichert oder gesendet.",
-      "ar": "تتم المعالجة محليًا لحظة المسح فقط، ولا يتم حفظ أو رفع أي صور أو فيديو."
+      "ar": "تتم المعالجة محليًا لحظة المسح فقط، ولا يتم حفظ أو رفع أي صور أو فيديو.",
+      "ko": "스캔 중에만 기기 내에서 처리되며 사진이나 영상은 저장·업로드되지 않습니다.",
+      "fr": "Traité localement uniquement pendant le scan ; aucune image n'est enregistrée.",
+      "es": "Se procesa localmente solo al escanear; nunca se guardan ni suben imágenes.",
+      "pt": "Processado apenas no dispositivo durante a leitura; nada é salvo ou enviado.",
+      "ru": "Обрабатывается локально только при сканировании; фото и видео не сохраняются.",
+      "hi": "केवल स्कैनिंग के दौरान डिवाइस पर प्रोसेस होता है; फ़ोटो/वीडियो कभी सहेजे नहीं जाते।"
     },
     "perm.camera.title": {
       "en": "Camera QR Scan",
@@ -8411,7 +9318,13 @@
       "zh-Hant": "相機掃碼匯入",
       "ja": "カメラ QR スキャン",
       "de": "Kamera-QR-Scan",
-      "ar": "مسح رمز QR بالكاميرا"
+      "ar": "مسح رمز QR بالكاميرا",
+      "ko": "카메라 QR 스캔",
+      "fr": "Scan QR par caméra",
+      "es": "Escaneo QR con cámara",
+      "pt": "Leitura QR pela câmera",
+      "ru": "Сканирование QR камерой",
+      "hi": "कैमरा QR स्कैन"
     },
     "perm.launch_at_login.desc": {
       "en": "Starts flx quietly in the background when you sign in to your Mac.",
@@ -8419,7 +9332,13 @@
       "zh-Hant": "登入 Mac 時在背景靜默啟動 flx，無需每次手動開啟。",
       "ja": "Mac にログインした際、バックグラウンドで静かに flx を起動します。",
       "de": "Startet flx beim Anmelden leise im Hintergrund.",
-      "ar": "يشغّل flx بهدوء في الخلفية عند تسجيل الدخول إلى جهاز Mac."
+      "ar": "يشغّل flx بهدوء في الخلفية عند تسجيل الدخول إلى جهاز Mac.",
+      "ko": "Mac에 로그인할 때 백그라운드에서 flx를 조용히 시작합니다.",
+      "fr": "Démarre flx discrètement en arrière-plan à l'ouverture de session.",
+      "es": "Inicia flx en segundo plano al iniciar sesión en tu Mac.",
+      "pt": "Inicia o flx silenciosamente em segundo plano ao entrar no Mac.",
+      "ru": "Тихо запускает flx в фоне при входе в систему.",
+      "hi": "Mac में लॉगिन करते समय बैकग्राउंड में flx को चुपचाप शुरू करता है।"
     },
     "perm.launch_at_login.privacy": {
       "en": "Only restores your local protection preference; never reads account credentials.",
@@ -8427,7 +9346,13 @@
       "zh-Hant": "僅用於恢復本機連線保護偏好，絕不讀取帳戶或個人資料。",
       "ja": "保護設定の復元にのみ使用し、アカウント情報は一切読み取りません。",
       "de": "Stellt nur deine lokale Schutzeinstellung wieder her; keine Kontodaten werden gelesen.",
-      "ar": "يُستخدم لاستعادة تفضيلات الحماية المحلية فقط ولا يقرأ أي بيانات حساب."
+      "ar": "يُستخدم لاستعادة تفضيلات الحماية المحلية فقط ولا يقرأ أي بيانات حساب.",
+      "ko": "로컬 보호 기본 설정만 복원하며 계정 자격 증명은 절대 읽지 않습니다.",
+      "fr": "Restaure uniquement votre préférence locale ; ne lit aucun identifiant.",
+      "es": "Solo restaura tu preferencia local; nunca lee credenciales.",
+      "pt": "Apenas restaura sua preferência local; nunca lê credenciais.",
+      "ru": "Восстанавливает лишь локальные настройки и не читает учётные данные.",
+      "hi": "केवल स्थानीय सुरक्षा प्राथमिकता बहाल करता है; कभी खाता विवरण नहीं पढ़ता।"
     },
     "perm.launch_at_login.title": {
       "en": "Launch at Login",
@@ -8435,7 +9360,13 @@
       "zh-Hant": "開機自動啟動",
       "ja": "ログイン時に起動",
       "de": "Beim Anmelden starten",
-      "ar": "التشغيل عند تسجيل الدخول"
+      "ar": "التشغيل عند تسجيل الدخول",
+      "ko": "로그인 시 실행",
+      "fr": "Lancer au démarrage",
+      "es": "Abrir al iniciar sesión",
+      "pt": "Iniciar no login",
+      "ru": "Запуск при входе",
+      "hi": "लॉगिन पर लॉन्च करें"
     },
     "perm.local_network.desc": {
       "en": "Finds and links your own devices on the same Wi-Fi for fast direct sharing.",
@@ -8443,7 +9374,13 @@
       "zh-Hant": "在同一區域網路內發現並直連你信任的自有裝置，實現高速暢聯。",
       "ja": "同じ Wi-Fi 上の信頼済み端末を検出し、高速な直接連携を行います。",
       "de": "Findet und verbindet deine vertrauenswürdigen Geräte im selben WLAN direkt.",
-      "ar": "يكتشف أجهزتك الموثوقة على نفس شبكة Wi-Fi ويربطها مباشرة وبسرعة."
+      "ar": "يكتشف أجهزتك الموثوقة على نفس شبكة Wi-Fi ويربطها مباشرة وبسرعة.",
+      "ko": "같은 Wi-Fi의 내 기기를 찾아 빠른 직접 연결을 구성합니다.",
+      "fr": "Détecte vos appareils sur le même Wi-Fi pour une connexion directe rapide.",
+      "es": "Encuentra y conecta tus dispositivos en el mismo Wi-Fi de forma directa.",
+      "pt": "Encontra e conecta seus dispositivos no mesmo Wi-Fi diretamente.",
+      "ru": "Находит ваши устройства в той же Wi-Fi сети для быстрого прямого соединения.",
+      "hi": "तेज़ डायरेक्ट लिंक के लिए उसी Wi-Fi पर आपके डिवाइस खोजता और जोड़ता है।"
     },
     "perm.local_network.privacy": {
       "en": "Connects only to devices you pair and approve; never scans or shares with strangers.",
@@ -8451,7 +9388,13 @@
       "zh-Hant": "僅連接你主動配對並信任的裝置，絕不掃描或共享給無關裝置。",
       "ja": "ペアリングして許可した端末にのみ接続し、無関係な機器へは共有しません。",
       "de": "Verbindet nur gekoppelte, freigegebene Geräte; keine Weitergabe an Fremde.",
-      "ar": "يتصل فقط بالأجهزة التي تقرنها وتوافق عليها ولا يشارك البيانات مع الغرباء."
+      "ar": "يتصل فقط بالأجهزة التي تقرنها وتوافق عليها ولا يشارك البيانات مع الغرباء.",
+      "ko": "직접 페어링하고 승인한 기기에만 연결하며 외부 기기와 공유하지 않습니다.",
+      "fr": "Se connecte uniquement aux appareils approuvés par vos soins.",
+      "es": "Solo se conecta a dispositivos que emparejas y apruebas.",
+      "pt": "Conecta-se apenas aos dispositivos que você parear e aprovar.",
+      "ru": "Подключается только к одобренным вами устройствам.",
+      "hi": "केवल आपके द्वारा पेयर और स्वीकृत डिवाइस से ही जुड़ता है।"
     },
     "perm.local_network.title": {
       "en": "Local Network & Mesh",
@@ -8459,7 +9402,13 @@
       "zh-Hant": "區域網路暢聯互連",
       "ja": "ローカルネットワーク連携",
       "de": "Lokales Netzwerk & Verbund",
-      "ar": "الشبكة المحلية والربط المباشر"
+      "ar": "الشبكة المحلية والربط المباشر",
+      "ko": "로컬 네트워크 및 메시",
+      "fr": "Réseau local et Mesh",
+      "es": "Red local y Malla",
+      "pt": "Rede local e Malha",
+      "ru": "Локальная сеть и Mesh",
+      "hi": "लोकल नेटवर्क और मेश"
     },
     "perm.network_takeover.desc": {
       "en": "Routes your chosen apps and web traffic smoothly once protection is turned on.",
@@ -8467,7 +9416,13 @@
       "zh-Hant": "開啟連線保護後，自動為你選擇的應用與網頁提供順暢網路通道。",
       "ja": "保護をオンにすると、選んだアプリや通信を自動で安全に中継します。",
       "de": "Leitet gewählte Apps und Webverkehr nahtlos weiter, sobald der Schutz aktiv ist.",
-      "ar": "يوجّه حركة التطبيقات والمواقع التي تختارها بسلاسة عند تفعيل الحماية."
+      "ar": "يوجّه حركة التطبيقات والمواقع التي تختارها بسلاسة عند تفعيل الحماية.",
+      "ko": "보호가 켜지면 선택한 앱과 웹 트래픽을 원활하게 라우팅합니다.",
+      "fr": "Achemine le trafic de vos apps et sites dès l'activation de la protection.",
+      "es": "Enruta el tráfico de tus apps y sitios web al activar la protección.",
+      "pt": "Roteia o tráfego dos seus apps e sites quando a proteção está ativa.",
+      "ru": "Направляет трафик выбранных приложений и сайтов при включённой защите.",
+      "hi": "सुरक्षा चालू होने पर आपके चुने हुए ऐप्स और वेब ट्रैफ़िक को सुचारू रूप से रूट करता है।"
     },
     "perm.network_takeover.privacy": {
       "en": "Traffic is routed locally on your Mac; browsing history is never recorded or uploaded.",
@@ -8475,7 +9430,13 @@
       "zh-Hant": "僅在本機轉發你選擇的流量，絕不記錄或上傳任何瀏覽內容。",
       "ja": "通信は Mac 上でローカル処理され、閲覧履歴を記録・送信しません。",
       "de": "Der Datenverkehr wird lokal auf deinem Mac verarbeitet; nichts wird protokolliert oder hochgeladen.",
-      "ar": "تُعالج الحركة محليًا على جهازك فقط، ولا يتم تسجيل أو رفع سجل التصفح أبدًا."
+      "ar": "تُعالج الحركة محليًا على جهازك فقط، ولا يتم تسجيل أو رفع سجل التصفح أبدًا.",
+      "ko": "트래픽은 Mac에서 로컬로 처리되며 검색 기록은 저장·업로드되지 않습니다.",
+      "fr": "Le trafic est routé localement ; l'historique n'est jamais enregistré.",
+      "es": "El tráfico se enruta localmente; el historial nunca se guarda ni sube.",
+      "pt": "O tráfego é roteado localmente; o histórico nunca é salvo ou enviado.",
+      "ru": "Трафик обрабатывается локально; история посещений не сохраняется.",
+      "hi": "ट्रैफ़िक स्थानीय रूप से रूट होता है; ब्राउज़िंग इतिहास कभी सहेजा या अपलोड नहीं होता।"
     },
     "perm.network_takeover.title": {
       "en": "Network Protection",
@@ -8483,7 +9444,13 @@
       "zh-Hant": "網路流量接管",
       "ja": "ネットワーク保護",
       "de": "Netzwerkschutz",
-      "ar": "حماية الشبكة"
+      "ar": "حماية الشبكة",
+      "ko": "네트워크 보호",
+      "fr": "Protection réseau",
+      "es": "Protección de red",
+      "pt": "Proteção de rede",
+      "ru": "Защита сети",
+      "hi": "नेटवर्क सुरक्षा"
     },
     "perm.notifications.desc": {
       "en": "Lets you know when a trusted device asks to pair or when a route recovers.",
@@ -8491,7 +9458,13 @@
       "zh-Hant": "當信任裝置請求配對或網路自動恢復時，向你發送輕柔提醒。",
       "ja": "端末のペアリング要求や接続の自動回復時に控えめに通知します。",
       "de": "Informiert dich dezent bei Kopplungsanfragen oder automatischer Wiederherstellung.",
-      "ar": "يُعلمك بلطف عند طلب اقتران جهاز موثوق أو عند تعافي الاتصال تلقائيًا."
+      "ar": "يُعلمك بلطف عند طلب اقتران جهاز موثوق أو عند تعافي الاتصال تلقائيًا.",
+      "ko": "신뢰 기기의 페어링 요청이나 경로 복구 시 알려줍니다.",
+      "fr": "Vous avertit d'une demande d'appairage ou d'une reprise de route.",
+      "es": "Te avisa cuando un dispositivo pide emparejarse o se recupera una ruta.",
+      "pt": "Avisa quando um dispositivo pede pareamento ou uma rota é restaurada.",
+      "ru": "Уведомляет о запросах сопряжения и восстановлении маршрута.",
+      "hi": "जब कोई डिवाइस पेयरिंग मांगता है या मार्ग बहाल होता है तो सूचित करता है।"
     },
     "perm.notifications.privacy": {
       "en": "All alerts are generated locally on your Mac with zero push servers.",
@@ -8500,7 +9473,12 @@
       "ja": "すべての通知は Mac 内で生成され、外部サーバーを経由しません。",
       "de": "Alle Hinweise werden rein lokal auf deinem Mac erzeugt.",
       "ar": "تُنشأ جميع التنبيهات محليًا على جهازك دون أي خوادم إرسال خارجية.",
-      "ko": "알림은 기기 내에서만 생성되며 민감한 정보는 자동으로 가려집니다."
+      "ko": "모든 알림은 외부 푸시 서버 없이 Mac에서 로컬로 생성됩니다.",
+      "fr": "Toutes les alertes sont générées localement sans serveur push.",
+      "es": "Todas las alertas se generan localmente sin servidores push.",
+      "pt": "Todos os alertas são gerados localmente sem servidores push.",
+      "ru": "Все уведомления создаются локально без внешних push-серверов.",
+      "hi": "सभी अलर्ट बिना किसी पुश सर्वर के स्थानीय रूप से उत्पन्न होते हैं।"
     },
     "perm.notifications.title": {
       "en": "Status Notifications",
@@ -8522,7 +9500,13 @@
       "zh-Hant": "前往設定",
       "ja": "設定を開く",
       "de": "Einstellungen",
-      "ar": "فتح الإعدادات"
+      "ar": "فتح الإعدادات",
+      "ko": "설정 열기",
+      "fr": "Ouvrir les réglages",
+      "es": "Abrir ajustes",
+      "pt": "Abrir ajustes",
+      "ru": "Открыть настройки",
+      "hi": "सेटिंग्स खोलें"
     },
     "perm.preprompt.confirm": {
       "en": "Enable Now",
@@ -8530,7 +9514,13 @@
       "zh-Hant": "前往開啟",
       "ja": "設定へ進む",
       "de": "Jetzt aktivieren",
-      "ar": "تفعيل الآن"
+      "ar": "تفعيل الآن",
+      "ko": "지금 활성화",
+      "fr": "Activer maintenant",
+      "es": "Activar ahora",
+      "pt": "Ativar agora",
+      "ru": "Включить сейчас",
+      "hi": "अभी सक्षम करें"
     },
     "perm.preprompt.later": {
       "en": "Not Now",
@@ -8538,7 +9528,13 @@
       "zh-Hant": "暫不開啟",
       "ja": "今はしない",
       "de": "Später",
-      "ar": "ليس الآن"
+      "ar": "ليس الآن",
+      "ko": "나중에",
+      "fr": "Plus tard",
+      "es": "Ahora no",
+      "pt": "Agora não",
+      "ru": "Не сейчас",
+      "hi": "अभी नहीं"
     },
     "perm.preprompt.optional_note": {
       "en": "You can keep using other features without turning this on.",
@@ -8546,7 +9542,13 @@
       "zh-Hant": "暫不開啟也不影響繼續使用其他功能。",
       "ja": "オフのままでも他の機能はそのまま利用できます。",
       "de": "Andere Funktionen bleiben auch ohne Aktivierung nutzbar.",
-      "ar": "يمكنك مواصلة استخدام الميزات الأخرى دون تفعيل هذا الإذن."
+      "ar": "يمكنك مواصلة استخدام الميزات الأخرى دون تفعيل هذا الإذن.",
+      "ko": "이 권한을 켜지 않아도 다른 기능을 계속 사용할 수 있습니다.",
+      "fr": "Vous pouvez continuer à utiliser les autres fonctions sans l'activer.",
+      "es": "Puedes seguir usando otras funciones sin activar esto.",
+      "pt": "Você pode continuar usando outros recursos sem ativar isso.",
+      "ru": "Вы можете продолжать пользоваться другими функциями и без этого.",
+      "hi": "इसे चालू किए बिना भी आप अन्य सुविधाओं का उपयोग जारी रख सकते हैं।"
     },
     "perm.recheck": {
       "en": "Recheck",
@@ -8554,7 +9556,13 @@
       "zh-Hant": "重新檢查",
       "ja": "再確認",
       "de": "Neu prüfen",
-      "ar": "إعادة الفحص"
+      "ar": "إعادة الفحص",
+      "ko": "다시 확인",
+      "fr": "Revérifier",
+      "es": "Volver a comprobar",
+      "pt": "Verificar novamente",
+      "ru": "Проверить снова",
+      "hi": "पुनः जांचें"
     },
     "perm.section_hint": {
       "en": "Check and manage macOS permissions used by flx",
@@ -8562,7 +9570,13 @@
       "zh-Hant": "隨時查看並按需開啟 flx 所需的系統能力",
       "ja": "flx が必要な macOS 権限を確認・管理します",
       "de": "Von flx genutzte macOS-Berechtigungen prüfen und verwalten",
-      "ar": "مراجعة وإدارة أذونات macOS التي يستخدمها flx"
+      "ar": "مراجعة وإدارة أذونات macOS التي يستخدمها flx",
+      "ko": "flx가 사용하는 macOS 권한을 확인하고 관리합니다",
+      "fr": "Vérifiez et gérez les autorisations macOS utilisées par flx",
+      "es": "Comprueba y gestiona los permisos de macOS que usa flx",
+      "pt": "Verifique e gerencie as permissões do macOS usadas pelo flx",
+      "ru": "Просмотр и управление разрешениями macOS для flx",
+      "hi": "flx द्वारा उपयोग की जाने वाली macOS अनुमतियां जांचें और प्रबंधित करें"
     },
     "perm.section_title": {
       "en": "Permissions",
@@ -8570,7 +9584,13 @@
       "zh-Hant": "系統權限",
       "ja": "システム権限",
       "de": "Systemberechtigungen",
-      "ar": "أذونات النظام"
+      "ar": "أذونات النظام",
+      "ko": "시스템 권한",
+      "fr": "Autorisations",
+      "es": "Permisos",
+      "pt": "Permissões",
+      "ru": "Разрешения",
+      "hi": "अनुमतियाँ"
     },
     "perm.status.enabled": {
       "en": "Enabled",
@@ -8578,7 +9598,13 @@
       "zh-Hant": "已開啟",
       "ja": "許可済み",
       "de": "Aktiviert",
-      "ar": "مفعّل"
+      "ar": "مفعّل",
+      "ko": "활성화됨",
+      "fr": "Activé",
+      "es": "Activado",
+      "pt": "Ativado",
+      "ru": "Включено",
+      "hi": "सक्षम"
     },
     "perm.status.not_enabled": {
       "en": "Not Enabled",
@@ -8586,7 +9612,13 @@
       "zh-Hant": "未開啟",
       "ja": "未許可",
       "de": "Nicht aktiviert",
-      "ar": "غير مفعّل"
+      "ar": "غير مفعّل",
+      "ko": "비활성화됨",
+      "fr": "Non activé",
+      "es": "Desactivado",
+      "pt": "Desativado",
+      "ru": "Отключено",
+      "hi": "अक्षम"
     },
     "perm.status.optional": {
       "en": "Optional",
@@ -8594,7 +9626,13 @@
       "zh-Hant": "可選",
       "ja": "任意",
       "de": "Optional",
-      "ar": "اختياري"
+      "ar": "اختياري",
+      "ko": "선택 사항",
+      "fr": "Facultatif",
+      "es": "Opcional",
+      "pt": "Opcional",
+      "ru": "Необязательно",
+      "hi": "वैकल्पिक"
     },
     "prefs.language": {
       "en": "Language",
@@ -8630,7 +9668,13 @@
       "zh-Hant": "找不到符合的語言",
       "ja": "一致する言語がありません",
       "de": "Keine passende Sprache",
-      "ar": "لا توجد لغة مطابقة"
+      "ar": "لا توجد لغة مطابقة",
+      "ko": "일치하는 언어가 없습니다",
+      "fr": "Aucune langue correspondante",
+      "es": "Ningún idioma coincide",
+      "pt": "Nenhum idioma encontrado",
+      "ru": "Подходящий язык не найден",
+      "hi": "कोई मेल खाने वाली भाषा नहीं"
     },
     "prefs.language.search": {
       "en": "Search languages...",
@@ -8756,7 +9800,13 @@
       "zh-Hant": "阿聯酋",
       "ja": "アラブ首長国連邦",
       "de": "VAE",
-      "ar": "الإمارات"
+      "ar": "الإمارات",
+      "ko": "아랍에미리트",
+      "fr": "Émirats arabes unis",
+      "es": "EAU",
+      "pt": "Emirados Árabes",
+      "ru": "ОАЭ",
+      "hi": "यूएई"
     },
     "region.au": {
       "en": "Australia",
@@ -8764,7 +9814,13 @@
       "zh-Hant": "澳洲",
       "ja": "オーストラリア",
       "de": "Australien",
-      "ar": "أستراليا"
+      "ar": "أستراليا",
+      "ko": "호주",
+      "fr": "Australie",
+      "es": "Australia",
+      "pt": "Austrália",
+      "ru": "Австралия",
+      "hi": "ऑस्ट्रेलिया"
     },
     "region.br": {
       "en": "Brazil",
@@ -8772,7 +9828,13 @@
       "zh-Hant": "巴西",
       "ja": "ブラジル",
       "de": "Brasilien",
-      "ar": "البرازيل"
+      "ar": "البرازيل",
+      "ko": "브라질",
+      "fr": "Brésil",
+      "es": "Brasil",
+      "pt": "Brasil",
+      "ru": "Бразилия",
+      "hi": "ब्राज़ील"
     },
     "region.ca": {
       "en": "Canada",
@@ -8780,7 +9842,13 @@
       "zh-Hant": "加拿大",
       "ja": "カナダ",
       "de": "Kanada",
-      "ar": "كندا"
+      "ar": "كندا",
+      "ko": "캐나다",
+      "fr": "Canada",
+      "es": "Canadá",
+      "pt": "Canadá",
+      "ru": "Канада",
+      "hi": "कनाडा"
     },
     "region.ch": {
       "en": "Switzerland",
@@ -8788,7 +9856,13 @@
       "zh-Hant": "瑞士",
       "ja": "スイス",
       "de": "Schweiz",
-      "ar": "سويسرا"
+      "ar": "سويسرا",
+      "ko": "스위스",
+      "fr": "Suisse",
+      "es": "Suiza",
+      "pt": "Suíça",
+      "ru": "Швейцария",
+      "hi": "स्विट्ज़रलैंड"
     },
     "region.de": {
       "en": "Germany",
@@ -8796,7 +9870,13 @@
       "zh-Hant": "德國",
       "ja": "ドイツ",
       "de": "Deutschland",
-      "ar": "ألمانيا"
+      "ar": "ألمانيا",
+      "ko": "독일",
+      "fr": "Allemagne",
+      "es": "Alemania",
+      "pt": "Alemanha",
+      "ru": "Германия",
+      "hi": "जर्मनी"
     },
     "region.es": {
       "en": "Spain",
@@ -8804,7 +9884,13 @@
       "zh-Hant": "西班牙",
       "ja": "スペイン",
       "de": "Spanien",
-      "ar": "إسبانيا"
+      "ar": "إسبانيا",
+      "ko": "스페인",
+      "fr": "Espagne",
+      "es": "España",
+      "pt": "Espanha",
+      "ru": "Испания",
+      "hi": "स्पेन"
     },
     "region.fr": {
       "en": "France",
@@ -8812,7 +9898,13 @@
       "zh-Hant": "法國",
       "ja": "フランス",
       "de": "Frankreich",
-      "ar": "فرنسا"
+      "ar": "فرنسا",
+      "ko": "프랑스",
+      "fr": "France",
+      "es": "Francia",
+      "pt": "França",
+      "ru": "Франция",
+      "hi": "फ़्रांस"
     },
     "region.gb": {
       "en": "United Kingdom",
@@ -8820,7 +9912,13 @@
       "zh-Hant": "英國",
       "ja": "イギリス",
       "de": "Vereinigtes Königreich",
-      "ar": "المملكة المتحدة"
+      "ar": "المملكة المتحدة",
+      "ko": "영국",
+      "fr": "Royaume-Uni",
+      "es": "Reino Unido",
+      "pt": "Reino Unido",
+      "ru": "Великобритания",
+      "hi": "यूनाइटेड किंगडम"
     },
     "region.hk": {
       "en": "Hong Kong",
@@ -8828,7 +9926,13 @@
       "zh-Hant": "香港",
       "ja": "香港",
       "de": "Hongkong",
-      "ar": "هونغ كونغ"
+      "ar": "هونغ كونغ",
+      "ko": "홍콩",
+      "fr": "Hong Kong",
+      "es": "Hong Kong",
+      "pt": "Hong Kong",
+      "ru": "Гонконг",
+      "hi": "हांगकांग"
     },
     "region.in": {
       "en": "India",
@@ -8836,7 +9940,13 @@
       "zh-Hant": "印度",
       "ja": "インド",
       "de": "Indien",
-      "ar": "الهند"
+      "ar": "الهند",
+      "ko": "인도",
+      "fr": "Inde",
+      "es": "India",
+      "pt": "Índia",
+      "ru": "Индия",
+      "hi": "भारत"
     },
     "region.it": {
       "en": "Italy",
@@ -8844,7 +9954,13 @@
       "zh-Hant": "義大利",
       "ja": "イタリア",
       "de": "Italien",
-      "ar": "إيطاليا"
+      "ar": "إيطاليا",
+      "ko": "이탈리아",
+      "fr": "Italie",
+      "es": "Italia",
+      "pt": "Itália",
+      "ru": "Италия",
+      "hi": "इटली"
     },
     "region.jp": {
       "en": "Japan",
@@ -8852,7 +9968,13 @@
       "zh-Hant": "日本",
       "ja": "日本",
       "de": "Japan",
-      "ar": "اليابان"
+      "ar": "اليابان",
+      "ko": "일본",
+      "fr": "Japon",
+      "es": "Japón",
+      "pt": "Japão",
+      "ru": "Япония",
+      "hi": "जापान"
     },
     "region.kr": {
       "en": "South Korea",
@@ -8860,7 +9982,13 @@
       "zh-Hant": "韓國",
       "ja": "韓国",
       "de": "Südkorea",
-      "ar": "كوريا الجنوبية"
+      "ar": "كوريا الجنوبية",
+      "ko": "대한민국",
+      "fr": "Corée du Sud",
+      "es": "Corea del Sur",
+      "pt": "Coreia do Sul",
+      "ru": "Южная Корея",
+      "hi": "दक्षिण कोरिया"
     },
     "region.my": {
       "en": "Malaysia",
@@ -8868,7 +9996,13 @@
       "zh-Hant": "馬來西亞",
       "ja": "マレーシア",
       "de": "Malaysia",
-      "ar": "ماليزيا"
+      "ar": "ماليزيا",
+      "ko": "말레이시아",
+      "fr": "Malaisie",
+      "es": "Malasia",
+      "pt": "Malásia",
+      "ru": "Малайзия",
+      "hi": "मलेशिया"
     },
     "region.nl": {
       "en": "Netherlands",
@@ -8876,7 +10010,13 @@
       "zh-Hant": "荷蘭",
       "ja": "オランダ",
       "de": "Niederlande",
-      "ar": "هولندا"
+      "ar": "هولندا",
+      "ko": "네덜란드",
+      "fr": "Pays-Bas",
+      "es": "Países Bajos",
+      "pt": "Países Baixos",
+      "ru": "Нидерланды",
+      "hi": "नीदरलैंड"
     },
     "region.ru": {
       "en": "Russia",
@@ -8884,7 +10024,13 @@
       "zh-Hant": "俄羅斯",
       "ja": "ロシア",
       "de": "Russland",
-      "ar": "روسيا"
+      "ar": "روسيا",
+      "ko": "러시아",
+      "fr": "Russie",
+      "es": "Rusia",
+      "pt": "Rússia",
+      "ru": "Россия",
+      "hi": "रूस"
     },
     "region.se": {
       "en": "Sweden",
@@ -8892,7 +10038,13 @@
       "zh-Hant": "瑞典",
       "ja": "スウェーデン",
       "de": "Schweden",
-      "ar": "السويد"
+      "ar": "السويد",
+      "ko": "스웨덴",
+      "fr": "Suède",
+      "es": "Suecia",
+      "pt": "Suécia",
+      "ru": "Швеция",
+      "hi": "स्वीडन"
     },
     "region.sg": {
       "en": "Singapore",
@@ -8900,7 +10052,13 @@
       "zh-Hant": "新加坡",
       "ja": "シンガポール",
       "de": "Singapur",
-      "ar": "سنغافورة"
+      "ar": "سنغافورة",
+      "ko": "싱가포르",
+      "fr": "Singapour",
+      "es": "Singapur",
+      "pt": "Singapura",
+      "ru": "Сингапур",
+      "hi": "सिंगापुर"
     },
     "region.th": {
       "en": "Thailand",
@@ -8908,7 +10066,13 @@
       "zh-Hant": "泰國",
       "ja": "タイ",
       "de": "Thailand",
-      "ar": "تايلاند"
+      "ar": "تايلاند",
+      "ko": "태국",
+      "fr": "Thaïlande",
+      "es": "Tailandia",
+      "pt": "Tailândia",
+      "ru": "Таиланд",
+      "hi": "थाईलैंड"
     },
     "region.tr": {
       "en": "Turkey",
@@ -8916,7 +10080,13 @@
       "zh-Hant": "土耳其",
       "ja": "トルコ",
       "de": "Türkei",
-      "ar": "تركيا"
+      "ar": "تركيا",
+      "ko": "튀르키예",
+      "fr": "Turquie",
+      "es": "Turquía",
+      "pt": "Turquia",
+      "ru": "Турция",
+      "hi": "तुर्की"
     },
     "region.tw": {
       "en": "Taiwan",
@@ -8924,7 +10094,13 @@
       "zh-Hant": "台灣",
       "ja": "台湾",
       "de": "Taiwan",
-      "ar": "تايوان"
+      "ar": "تايوان",
+      "ko": "대만",
+      "fr": "Taïwan",
+      "es": "Taiwán",
+      "pt": "Taiwan",
+      "ru": "Тайвань",
+      "hi": "ताइवान"
     },
     "region.us": {
       "en": "United States",
@@ -8932,7 +10108,13 @@
       "zh-Hant": "美國",
       "ja": "アメリカ",
       "de": "USA",
-      "ar": "الولايات المتحدة"
+      "ar": "الولايات المتحدة",
+      "ko": "미국",
+      "fr": "États-Unis",
+      "es": "Estados Unidos",
+      "pt": "Estados Unidos",
+      "ru": "США",
+      "hi": "संयुक्त राज्य अमेरिका"
     },
     "region.vn": {
       "en": "Vietnam",
@@ -8940,7 +10122,13 @@
       "zh-Hant": "越南",
       "ja": "ベトナム",
       "de": "Vietnam",
-      "ar": "فيتنام"
+      "ar": "فيتنام",
+      "ko": "베트남",
+      "fr": "Viêt Nam",
+      "es": "Vietnam",
+      "pt": "Vietnã",
+      "ru": "Вьетнам",
+      "hi": "वियतनाम"
     },
     "rules.add_btn": {
       "en": "Add Rule",
@@ -8956,7 +10144,13 @@
       "zh-Hant": "直接貼上端點網址，自動拆解主機、連接埠與路徑前綴。",
       "ja": "アドレスを貼り付けるとホスト・ポート・パスを自動で分割します。",
       "de": "Adresse eingeben — Host, Port und Pfad werden automatisch getrennt.",
-      "ar": "أدخل العنوان وسيتم فصل المضيف والمنفذ والمسار تلقائياً."
+      "ar": "أدخل العنوان وسيتم فصل المضيف والمنفذ والمسار تلقائياً.",
+      "ko": "주소나 경로를 입력하면 호스트, 포트, 경로가 자동으로 분리됩니다.",
+      "fr": "Saisissez une adresse ou un chemin : hôte, port et chemin sont séparés automatiquement.",
+      "es": "Introduce una dirección o ruta: host, puerto y ruta se separan automáticamente.",
+      "pt": "Informe um endereço ou caminho: host, porta e caminho são separados automaticamente.",
+      "ru": "Введите адрес или путь — хост, порт и путь разделятся автоматически.",
+      "hi": "पता या पथ दर्ज करें — होस्ट, पोर्ट और पथ स्वतः विभाजित हो जाएंगे।"
     },
     "rules.api_host_label": {
       "en": "Host",
@@ -8964,7 +10158,13 @@
       "zh-Hant": "主機",
       "ja": "ホスト",
       "de": "Host",
-      "ar": "المضيف"
+      "ar": "المضيف",
+      "ko": "호스트",
+      "fr": "Hôte",
+      "es": "Host",
+      "pt": "Host",
+      "ru": "Хост",
+      "hi": "होस्ट"
     },
     "rules.api_path_label": {
       "en": "Path",
@@ -8972,7 +10172,13 @@
       "zh-Hant": "路徑",
       "ja": "パス",
       "de": "Pfad",
-      "ar": "المسار"
+      "ar": "المسار",
+      "ko": "경로",
+      "fr": "Chemin",
+      "es": "Ruta",
+      "pt": "Caminho",
+      "ru": "Путь",
+      "hi": "पथ"
     },
     "rules.api_placeholder": {
       "en": "api.openai.com:443/v1 or generativelanguage.googleapis.com/v1beta",
@@ -8980,7 +10186,13 @@
       "zh-Hant": "api.openai.com:443/v1 或 generativelanguage.googleapis.com/v1beta",
       "ja": "api.openai.com:443/v1 または generativelanguage.googleapis.com/v1beta",
       "de": "api.openai.com:443/v1 oder generativelanguage.googleapis.com/v1beta",
-      "ar": "api.openai.com:443/v1 أو generativelanguage.googleapis.com/v1beta"
+      "ar": "api.openai.com:443/v1 أو generativelanguage.googleapis.com/v1beta",
+      "ko": "api.openai.com:443/v1 또는 generativelanguage.googleapis.com/v1beta",
+      "fr": "api.openai.com:443/v1 ou generativelanguage.googleapis.com/v1beta",
+      "es": "api.openai.com:443/v1 o generativelanguage.googleapis.com/v1beta",
+      "pt": "api.openai.com:443/v1 ou generativelanguage.googleapis.com/v1beta",
+      "ru": "api.openai.com:443/v1 или generativelanguage.googleapis.com/v1beta",
+      "hi": "api.openai.com:443/v1 या generativelanguage.googleapis.com/v1beta"
     },
     "rules.api_port_label": {
       "en": "Port",
@@ -8988,7 +10200,13 @@
       "zh-Hant": "連接埠",
       "ja": "ポート",
       "de": "Port",
-      "ar": "المنفذ"
+      "ar": "المنفذ",
+      "ko": "포트",
+      "fr": "Port",
+      "es": "Puerto",
+      "pt": "Porta",
+      "ru": "Порт",
+      "hi": "पोर्ट"
     },
     "rules.app_empty": {
       "en": "No matching apps found",
@@ -8996,7 +10214,13 @@
       "zh-Hant": "找不到符合的應用程式",
       "ja": "一致するアプリがありません",
       "de": "Keine passenden Apps gefunden",
-      "ar": "لم يتم العثور على تطبيقات مطابقة"
+      "ar": "لم يتم العثور على تطبيقات مطابقة",
+      "ko": "일치하는 앱이 없습니다",
+      "fr": "Aucune app correspondante",
+      "es": "No se encontraron apps",
+      "pt": "Nenhum app correspondente",
+      "ru": "Подходящие приложения не найдены",
+      "hi": "कोई मेल खाने वाला ऐप नहीं मिला"
     },
     "rules.app_include_children": {
       "en": "Include helper & child processes",
@@ -9004,7 +10228,13 @@
       "zh-Hant": "含子程序與背景元件",
       "ja": "子プロセスとヘルパーを含める",
       "de": "Hilfs- und Unterprozesse einschliessen",
-      "ar": "تضمين العمليات الفرعية والمساعدة"
+      "ar": "تضمين العمليات الفرعية والمساعدة",
+      "ko": "하위 및 도우미 프로세스 포함",
+      "fr": "Inclure les processus enfants",
+      "es": "Incluir procesos auxiliares e hijos",
+      "pt": "Incluir processos filhos e auxiliares",
+      "ru": "Включать дочерние процессы",
+      "hi": "सहायक और चाइल्ड प्रोसेस शामिल करें"
     },
     "rules.app_loading": {
       "en": "Scanning Applications...",
@@ -9012,7 +10242,13 @@
       "zh-Hant": "正在掃描應用程式...",
       "ja": "アプリケーションをスキャン中...",
       "de": "Durchsuche Programme...",
-      "ar": "جارٍ فحص التطبيقات..."
+      "ar": "جارٍ فحص التطبيقات...",
+      "ko": "응용 프로그램 스캔 중…",
+      "fr": "Analyse des applications…",
+      "es": "Escaneando aplicaciones…",
+      "pt": "Verificando aplicativos…",
+      "ru": "Сканирование приложений…",
+      "hi": "ऐप्लिकेशन स्कैन किए जा रहे हैं…"
     },
     "rules.app_search": {
       "en": "Search installed apps...",
@@ -9020,7 +10256,13 @@
       "zh-Hant": "搜尋已安裝的應用程式...",
       "ja": "インストール済みアプリを検索...",
       "de": "Installierte Apps suchen...",
-      "ar": "ابحث في التطبيقات المثبّتة..."
+      "ar": "ابحث في التطبيقات المثبّتة...",
+      "ko": "설치된 앱 검색…",
+      "fr": "Rechercher une app installée…",
+      "es": "Buscar apps instaladas…",
+      "pt": "Pesquisar apps instalados…",
+      "ru": "Поиск установленных приложений…",
+      "hi": "इंस्टॉल किए गए ऐप्स खोजें…"
     },
     "rules.apply_recommended_btn": {
       "en": "Use Recommended Rules",
@@ -9036,7 +10278,13 @@
       "zh-Hant": "應用程式",
       "ja": "アプリ",
       "de": "App",
-      "ar": "التطبيق"
+      "ar": "التطبيق",
+      "ko": "앱",
+      "fr": "App",
+      "es": "App",
+      "pt": "App",
+      "ru": "Приложение",
+      "hi": "ऐप"
     },
     "rules.combo_app_placeholder": {
       "en": "Choose an app or type its name",
@@ -9044,7 +10292,13 @@
       "zh-Hant": "選擇已安裝應用或輸入名稱",
       "ja": "アプリを選択または名前を入力",
       "de": "App wählen oder Namen eingeben",
-      "ar": "اختر تطبيقاً أو اكتب اسمه"
+      "ar": "اختر تطبيقاً أو اكتب اسمه",
+      "ko": "앱을 선택하거나 이름 입력",
+      "fr": "Choisissez une app ou saisissez son nom",
+      "es": "Elige una app o escribe su nombre",
+      "pt": "Escolha um app ou digite o nome",
+      "ru": "Выберите приложение или введите имя",
+      "hi": "ऐप चुनें या नाम लिखें"
     },
     "rules.combo_preview": {
       "en": "Matches {process} → {target}",
@@ -9052,7 +10306,13 @@
       "zh-Hant": "符合 {process} → {target}",
       "ja": "一致: {process} → {target}",
       "de": "Trifft {process} → {target}",
-      "ar": "يطابق {process} ← {target}"
+      "ar": "يطابق {process} ← {target}",
+      "ko": "일치: {process} → {target}",
+      "fr": "Correspond à {process} → {target}",
+      "es": "Coincide con {process} → {target}",
+      "pt": "Corresponde a {process} → {target}",
+      "ru": "Совпадение: {process} → {target}",
+      "hi": "मिलान: {process} → {target}"
     },
     "rules.combo_target_label": {
       "en": "Target Domain or Address",
@@ -9060,7 +10320,13 @@
       "zh-Hant": "目標網域或位址",
       "ja": "接続先ドメインまたはアドレス",
       "de": "Ziel-Domain oder Adresse",
-      "ar": "النطاق أو العنوان المستهدف"
+      "ar": "النطاق أو العنوان المستهدف",
+      "ko": "대상 도메인 또는 주소",
+      "fr": "Domaine ou adresse cible",
+      "es": "Dominio o dirección de destino",
+      "pt": "Domínio ou endereço de destino",
+      "ru": "Целевой домен или адрес",
+      "hi": "लक्ष्य डोमेन या पता"
     },
     "rules.combo_target_placeholder": {
       "en": "api.openai.com or github.com",
@@ -9068,7 +10334,13 @@
       "zh-Hant": "如 api.openai.com 或 github.com",
       "ja": "例: api.openai.com または github.com",
       "de": "z. B. api.openai.com oder github.com",
-      "ar": "مثال: api.openai.com أو github.com"
+      "ar": "مثال: api.openai.com أو github.com",
+      "ko": "api.openai.com 또는 github.com",
+      "fr": "api.openai.com ou github.com",
+      "es": "api.openai.com o github.com",
+      "pt": "api.openai.com ou github.com",
+      "ru": "api.openai.com или github.com",
+      "hi": "api.openai.com या github.com"
     },
     "rules.ctx_delete": {
       "en": "Delete Rule",
@@ -9076,7 +10348,13 @@
       "zh-Hant": "刪除規則",
       "ja": "ルールを削除",
       "de": "Regel entfernen",
-      "ar": "حذف القاعدة"
+      "ar": "حذف القاعدة",
+      "ko": "규칙 삭제",
+      "fr": "Supprimer la règle",
+      "es": "Eliminar regla",
+      "pt": "Excluir regra",
+      "ru": "Удалить правило",
+      "hi": "नियम हटाएं"
     },
     "rules.ctx_edit": {
       "en": "Edit Rule",
@@ -9084,7 +10362,13 @@
       "zh-Hant": "編輯規則",
       "ja": "ルールを編集",
       "de": "Regel bearbeiten",
-      "ar": "تعديل القاعدة"
+      "ar": "تعديل القاعدة",
+      "ko": "규칙 편집",
+      "fr": "Modifier la règle",
+      "es": "Editar regla",
+      "pt": "Editar regra",
+      "ru": "Изменить правило",
+      "hi": "नियम संपादित करें"
     },
     "rules.ctx_move_down": {
       "en": "Move Down",
@@ -9092,7 +10376,13 @@
       "zh-Hant": "下移優先權",
       "ja": "優先度を下げる",
       "de": "Nach unten",
-      "ar": "خفض الأولوية"
+      "ar": "خفض الأولوية",
+      "ko": "아래로 이동",
+      "fr": "Descendre",
+      "es": "Bajar",
+      "pt": "Mover para baixo",
+      "ru": "Переместить вниз",
+      "hi": "नीचे ले जाएं"
     },
     "rules.ctx_move_up": {
       "en": "Move Up",
@@ -9100,7 +10390,13 @@
       "zh-Hant": "上移優先權",
       "ja": "優先度を上げる",
       "de": "Nach oben",
-      "ar": "رفع الأولوية"
+      "ar": "رفع الأولوية",
+      "ko": "위로 이동",
+      "fr": "Monter",
+      "es": "Subir",
+      "pt": "Mover para cima",
+      "ru": "Переместить вверх",
+      "hi": "ऊपर ले जाएं"
     },
     "rules.delete_help": {
       "en": "Delete rule",
@@ -9184,7 +10480,13 @@
       "zh-Hant": "已刪除規則",
       "ja": "ルールを削除しました",
       "de": "Regel entfernt",
-      "ar": "تم حذف القاعدة"
+      "ar": "تم حذف القاعدة",
+      "ko": "규칙이 삭제됨",
+      "fr": "Règle supprimée",
+      "es": "Regla eliminada",
+      "pt": "Regra removida",
+      "ru": "Правило удалено",
+      "hi": "नियम हटाया गया"
     },
     "rules.feedback_reordered": {
       "en": "Rule priority updated",
@@ -9200,7 +10502,13 @@
       "zh-Hant": "已儲存規則 → {target}",
       "ja": "ルールを保存 → {target}",
       "de": "Regel gespeichert → {target}",
-      "ar": "تم حفظ القاعدة → {target}"
+      "ar": "تم حفظ القاعدة → {target}",
+      "ko": "규칙 저장됨 → {target}",
+      "fr": "Règle enregistrée → {target}",
+      "es": "Regla guardada → {target}",
+      "pt": "Regra salva → {target}",
+      "ru": "Правило сохранено → {target}",
+      "hi": "नियम सहेजा गया → {target}"
     },
     "rules.geo_status_builtin": {
       "en": "Built-in Geo rules · {domains} domains / {cidrs} IP ranges",
@@ -9250,7 +10558,13 @@
       "zh-Hant": "API / 端點",
       "ja": "API / エンドポイント",
       "de": "API / Endpunkt",
-      "ar": "API / نقطة نهاية"
+      "ar": "API / نقطة نهاية",
+      "ko": "API / 엔드포인트",
+      "fr": "API / Point d'accès",
+      "es": "API / Endpoint",
+      "pt": "API / Endpoint",
+      "ru": "API / Точка",
+      "hi": "API / एंडपॉइंट"
     },
     "rules.kind_app": {
       "en": "App",
@@ -9258,7 +10572,13 @@
       "zh-Hant": "選應用",
       "ja": "アプリ",
       "de": "App",
-      "ar": "تطبيق"
+      "ar": "تطبيق",
+      "ko": "앱",
+      "fr": "App",
+      "es": "App",
+      "pt": "App",
+      "ru": "Приложение",
+      "hi": "ऐप"
     },
     "rules.kind_process_target": {
       "en": "App + Target",
@@ -9266,7 +10586,13 @@
       "zh-Hant": "應用 + 目標",
       "ja": "アプリ + 接続先",
       "de": "App + Ziel",
-      "ar": "تطبيق + هدف"
+      "ar": "تطبيق + هدف",
+      "ko": "앱 + 대상",
+      "fr": "App + Cible",
+      "es": "App + Destino",
+      "pt": "App + Destino",
+      "ru": "Приложение + Цель",
+      "hi": "ऐप + लक्ष्य"
     },
     "rules.kind_service": {
       "en": "Service",
@@ -9274,7 +10600,13 @@
       "zh-Hant": "選服務",
       "ja": "サービス",
       "de": "Dienst",
-      "ar": "خدمة"
+      "ar": "خدمة",
+      "ko": "서비스",
+      "fr": "Service",
+      "es": "Servicio",
+      "pt": "Serviço",
+      "ru": "Сервис",
+      "hi": "सेवा"
     },
     "rules.kind_website": {
       "en": "Website",
@@ -9282,7 +10614,13 @@
       "zh-Hant": "貼網址",
       "ja": "URL",
       "de": "Website",
-      "ar": "موقع"
+      "ar": "موقع",
+      "ko": "웹사이트",
+      "fr": "Site web",
+      "es": "Sitio web",
+      "pt": "Site",
+      "ru": "Сайт",
+      "hi": "वेबसाइट"
     },
     "rules.layer.anti_self_lockout": {
       "en": "Self-Lockout Shield",
@@ -9306,7 +10644,13 @@
       "zh-Hant": "單節點專屬",
       "ja": "ノード専用",
       "de": "Knoten-Exklusiv",
-      "ar": "حصري للعقدة"
+      "ar": "حصري للعقدة",
+      "ko": "노드 전용",
+      "fr": "Exclusif au nœud",
+      "es": "Exclusivo del nodo",
+      "pt": "Exclusivo do nó",
+      "ru": "Только для узла",
+      "hi": "नोड विशेष"
     },
     "rules.layer.user_rule": {
       "en": "Fine-Grained Rule",
@@ -9322,7 +10666,13 @@
       "zh-Hant": "預設分流",
       "ja": "既定ルート",
       "de": "Standardroute",
-      "ar": "التوجيه الافتراضي"
+      "ar": "التوجيه الافتراضي",
+      "ko": "기본 경로",
+      "fr": "Route par défaut",
+      "es": "Ruta predeterminada",
+      "pt": "Rota padrão",
+      "ru": "Маршрут по умолчанию",
+      "hi": "डिफ़ॉल्ट मार्ग"
     },
     "rules.matched_loopback": {
       "en": "Local protection",
@@ -9330,7 +10680,13 @@
       "zh-Hant": "本機直連保護",
       "ja": "ローカル保護",
       "de": "Lokaler Schutz",
-      "ar": "حماية محلية"
+      "ar": "حماية محلية",
+      "ko": "로컬 보호",
+      "fr": "Protection locale",
+      "es": "Protección local",
+      "pt": "Proteção local",
+      "ru": "Локальная защита",
+      "hi": "लोकल सुरक्षा"
     },
     "rules.matched_node_allow": {
       "en": "Node Allowlist",
@@ -9338,7 +10694,13 @@
       "zh-Hant": "節點專屬白名單",
       "ja": "ノード許可リスト",
       "de": "Knoten-Positivliste",
-      "ar": "قائمة سماح العقدة"
+      "ar": "قائمة سماح العقدة",
+      "ko": "노드 허용 목록",
+      "fr": "Liste blanche du nœud",
+      "es": "Lista permitida del nodo",
+      "pt": "Lista permitida do nó",
+      "ru": "Белый список узла",
+      "hi": "नोड अनुमति सूची"
     },
     "rules.matched_node_bypass": {
       "en": "Node Direct Exception",
@@ -9346,7 +10708,13 @@
       "zh-Hant": "節點例外直連",
       "ja": "ノード例外直接接続",
       "de": "Knoten-Direktausnahme",
-      "ar": "استثناء اتصال محلي للعقدة"
+      "ar": "استثناء اتصال محلي للعقدة",
+      "ko": "노드 직접 예외",
+      "fr": "Exception directe du nœud",
+      "es": "Excepción directa del nodo",
+      "pt": "Exceção direta do nó",
+      "ru": "Прямое исключение узла",
+      "hi": "नोड डायरेक्ट अपवाद"
     },
     "rules.matched_node_force": {
       "en": "Node Force Global",
@@ -9354,7 +10722,13 @@
       "zh-Hant": "節點強制全域",
       "ja": "ノード強制グローバル",
       "de": "Knoten Global erzwingen",
-      "ar": "فرض الوضع العام للعقدة"
+      "ar": "فرض الوضع العام للعقدة",
+      "ko": "노드 강제 전체",
+      "fr": "Forçage global du nœud",
+      "es": "Forzado global del nodo",
+      "pt": "Forçar global do nó",
+      "ru": "Принудительно через узел",
+      "hi": "नोड फ़ोर्स ग्लोबल"
     },
     "rules.mn_active_exits_hint": {
       "en": "{count} distinct exits active",
@@ -9464,7 +10838,13 @@
       "zh-Hant": "含 {count} 個網域",
       "ja": "{count} ドメイン",
       "de": "{count} Domains",
-      "ar": "{count} نطاقاً"
+      "ar": "{count} نطاقاً",
+      "ko": "{count}개 도메인",
+      "fr": "{count} domaines",
+      "es": "{count} dominios",
+      "pt": "{count} domínios",
+      "ru": "Доменов: {count}",
+      "hi": "{count} डोमेन"
     },
     "rules.page_subtitle": {
       "en": "Applies globally · Never lost when switching default nodes",
@@ -9606,7 +10986,13 @@
       "zh-Hant": "規則操作",
       "ja": "ルール操作",
       "de": "Regelaktionen",
-      "ar": "إجراءات القاعدة"
+      "ar": "إجراءات القاعدة",
+      "ko": "규칙 작업",
+      "fr": "Actions de règle",
+      "es": "Acciones de regla",
+      "pt": "Ações da regra",
+      "ru": "Действия с правилом",
+      "hi": "नियम क्रियाएं"
     },
     "rules.save_btn": {
       "en": "Save Rule",
@@ -9614,7 +11000,13 @@
       "zh-Hant": "儲存規則",
       "ja": "ルールを保存",
       "de": "Regel speichern",
-      "ar": "حفظ القاعدة"
+      "ar": "حفظ القاعدة",
+      "ko": "규칙 저장",
+      "fr": "Enregistrer la règle",
+      "es": "Guardar regla",
+      "pt": "Salvar regra",
+      "ru": "Сохранить правило",
+      "hi": "नियम सहेजें"
     },
     "rules.saving": {
       "en": "Saving...",
@@ -9622,7 +11014,13 @@
       "zh-Hant": "儲存中...",
       "ja": "保存中...",
       "de": "Speichere...",
-      "ar": "جارٍ الحفظ..."
+      "ar": "جارٍ الحفظ...",
+      "ko": "저장 중…",
+      "fr": "Enregistrement…",
+      "es": "Guardando…",
+      "pt": "Salvando…",
+      "ru": "Сохранение…",
+      "hi": "सहेजा जा रहा है…"
     },
     "rules.sheet_edit_title": {
       "en": "Edit Routing Rule",
@@ -9630,7 +11028,13 @@
       "zh-Hant": "編輯分流規則",
       "ja": "ルールを編集",
       "de": "Regel bearbeiten",
-      "ar": "تعديل قاعدة التوجيه"
+      "ar": "تعديل قاعدة التوجيه",
+      "ko": "라우팅 규칙 편집",
+      "fr": "Modifier la règle de routage",
+      "es": "Editar regla de enrutamiento",
+      "pt": "Editar regra de roteamento",
+      "ru": "Изменить правило маршрутизации",
+      "hi": "रूटिंग नियम संपादित करें"
     },
     "rules.sheet_subtitle": {
       "en": "Two simple steps: choose what to match, then pick where it goes.",
@@ -9638,7 +11042,13 @@
       "zh-Hant": "兩步完成：選什麼 → 走哪裡，無需撰寫任何正規表示式。",
       "ja": "対象と経由先を選ぶだけの 2 ステップ。正規表現は不要です。",
       "de": "Zwei einfache Schritte: Ziel waehlen, Ausgang waehlen — ohne Regex.",
-      "ar": "خطوتان فقط: اختر الهدف ثم اختر المسار، دون أي تعبيرات معقدة."
+      "ar": "خطوتان فقط: اختر الهدف ثم اختر المسار، دون أي تعبيرات معقدة.",
+      "ko": "간단한 2단계: 대상을 고르고 어디로 보낼지 선택하세요.",
+      "fr": "Deux étapes simples : choisissez quoi filtrer, puis la destination.",
+      "es": "Dos pasos simples: elige qué coincidir y luego adónde enviarlo.",
+      "pt": "Dois passos simples: escolha o que combinar e para onde enviar.",
+      "ru": "Два простых шага: выберите объект и укажите маршрут.",
+      "hi": "दो सरल चरण: मिलान चुनें, फिर मार्ग तय करें।"
     },
     "rules.sheet_title": {
       "en": "Add Routing Rule",
@@ -9646,7 +11056,13 @@
       "zh-Hant": "新增分流規則",
       "ja": "振り分けルールを追加",
       "de": "Routing-Regel hinzufuegen",
-      "ar": "إضافة قاعدة توجيه"
+      "ar": "إضافة قاعدة توجيه",
+      "ko": "라우팅 규칙 추가",
+      "fr": "Ajouter une règle de routage",
+      "es": "Añadir regla de enrutamiento",
+      "pt": "Adicionar regra de roteamento",
+      "ru": "Добавить правило маршрутизации",
+      "hi": "रूटिंग नियम जोड़ें"
     },
     "rules.step1_label": {
       "en": "1. What to match",
@@ -9654,7 +11070,13 @@
       "zh-Hant": "第 1 步 · 選什麼",
       "ja": "ステップ 1 · 対象を選ぶ",
       "de": "1. Was soll passen",
-      "ar": "1. ماذا تريد مطابقته"
+      "ar": "1. ماذا تريد مطابقته",
+      "ko": "1. 일치 대상",
+      "fr": "1. Élément à filtrer",
+      "es": "1. Qué coincidir",
+      "pt": "1. O que combinar",
+      "ru": "1. Что сопоставлять",
+      "hi": "1. क्या मिलान करें"
     },
     "rules.step2_label": {
       "en": "2. Route through",
@@ -9662,7 +11084,13 @@
       "zh-Hant": "第 2 步 · 走哪裡",
       "ja": "ステップ 2 · 経由先を選ぶ",
       "de": "2. Wohin leiten",
-      "ar": "2. أين يتجه الاتصال"
+      "ar": "2. أين يتجه الاتصال",
+      "ko": "2. 연결 경로",
+      "fr": "2. Acheminer via",
+      "es": "2. Enrutar mediante",
+      "pt": "2. Rotear através de",
+      "ru": "2. Направлять через",
+      "hi": "2. किस मार्ग से भेजें"
     },
     "rules.subtitle_api_endpoint": {
       "en": "API Endpoint",
@@ -9670,7 +11098,13 @@
       "zh-Hant": "API 端點",
       "ja": "API エンドポイント",
       "de": "API-Endpunkt",
-      "ar": "نقطة نهاية API"
+      "ar": "نقطة نهاية API",
+      "ko": "API 엔드포인트",
+      "fr": "Point d'accès API",
+      "es": "Endpoint API",
+      "pt": "Endpoint API",
+      "ru": "Точка API",
+      "hi": "API एंडपॉइंट"
     },
     "rules.subtitle_app": {
       "en": "App",
@@ -9694,7 +11128,13 @@
       "zh-Hant": "網段",
       "ja": "ネットワーク",
       "de": "Netzwerk",
-      "ar": "شبكة"
+      "ar": "شبكة",
+      "ko": "네트워크",
+      "fr": "Réseau",
+      "es": "Red",
+      "pt": "Rede",
+      "ru": "Сеть",
+      "hi": "नेटवर्क"
     },
     "rules.subtitle_domain": {
       "en": "Website",
@@ -9702,7 +11142,13 @@
       "zh-Hant": "網址",
       "ja": "ウェブサイト",
       "de": "Website",
-      "ar": "موقع"
+      "ar": "موقع",
+      "ko": "웹사이트",
+      "fr": "Site web",
+      "es": "Sitio web",
+      "pt": "Site",
+      "ru": "Сайт",
+      "hi": "वेबसाइट"
     },
     "rules.subtitle_magic_dns": {
       "en": "MagicDNS (.flx)",
@@ -9738,7 +11184,13 @@
       "zh-Hant": "應用 + 目標",
       "ja": "アプリ + 接続先",
       "de": "App + Ziel",
-      "ar": "تطبيق + هدف"
+      "ar": "تطبيق + هدف",
+      "ko": "앱 + 대상",
+      "fr": "App + Cible",
+      "es": "App + Destino",
+      "pt": "App + Destino",
+      "ru": "Приложение + Цель",
+      "hi": "ऐप + लक्ष्य"
     },
     "rules.subtitle_service": {
       "en": "Service",
@@ -9746,7 +11198,13 @@
       "zh-Hant": "內建服務",
       "ja": "サービス",
       "de": "Dienst",
-      "ar": "خدمة"
+      "ar": "خدمة",
+      "ko": "서비스",
+      "fr": "Service",
+      "es": "Servicio",
+      "pt": "Serviço",
+      "ru": "Сервис",
+      "hi": "सेवा"
     },
     "rules.target.auto_fastest": {
       "en": "Global Fastest",
@@ -9754,7 +11212,13 @@
       "zh-Hant": "全球最快",
       "ja": "グローバル最速",
       "de": "Weltweit Schnellster",
-      "ar": "الأسرع عالمياً"
+      "ar": "الأسرع عالمياً",
+      "ko": "전체 자동 최저 지연",
+      "fr": "Plus rapide global",
+      "es": "Más rápido global",
+      "pt": "Mais rápido global",
+      "ru": "Самый быстрый",
+      "hi": "सबसे तेज़ स्वचालित"
     },
     "rules.target.auto_region": {
       "en": "{region} · Auto Fastest",
@@ -9762,7 +11226,13 @@
       "zh-Hant": "{region} · 自動最快",
       "ja": "{region} · 自動最速",
       "de": "{region} · Schnellster",
-      "ar": "{region} · الأسرع تلقائياً"
+      "ar": "{region} · الأسرع تلقائياً",
+      "ko": "{region} · 자동 최저 지연",
+      "fr": "{region} · Plus rapide",
+      "es": "{region} · Más rápido",
+      "pt": "{region} · Mais rápido",
+      "ru": "{region} · Самый быстрый",
+      "hi": "{region} · सबसे तेज़"
     },
     "rules.target.direct": {
       "en": "Direct",
@@ -9770,7 +11240,13 @@
       "zh-Hant": "直連",
       "ja": "直接接続",
       "de": "Direkt",
-      "ar": "مباشر"
+      "ar": "مباشر",
+      "ko": "직접 연결",
+      "fr": "Connexion directe",
+      "es": "Directo",
+      "pt": "Direto",
+      "ru": "Напрямую",
+      "hi": "डायरेक्ट"
     },
     "rules.target.reject": {
       "en": "Block",
@@ -9778,7 +11254,13 @@
       "zh-Hant": "攔截",
       "ja": "ブロック",
       "de": "Blockieren",
-      "ar": "حظر"
+      "ar": "حظر",
+      "ko": "차단",
+      "fr": "Bloquer",
+      "es": "Bloquear",
+      "pt": "Bloquear",
+      "ru": "Блокировать",
+      "hi": "ब्लॉक"
     },
     "rules.target.section_auto": {
       "en": "Smart Regions",
@@ -9802,7 +11284,13 @@
       "zh-Hant": "指定節點",
       "ja": "個別ノード",
       "de": "Bestimmter Knoten",
-      "ar": "عقدة محددة"
+      "ar": "عقدة محددة",
+      "ko": "지정 노드",
+      "fr": "Nœud spécifique",
+      "es": "Nodo específico",
+      "pt": "Nó específico",
+      "ru": "Конкретный узел",
+      "hi": "विशिष्ट नोड"
     },
     "rules.test_app_all": {
       "en": "Any App",
@@ -9870,7 +11358,13 @@
       "zh-Hant": "命中：{rule} → {policy}（該地區尚無可用節點）",
       "ja": "一致: {rule} → {policy}（この地域に利用可能なノードがありません）",
       "de": "Treffer: {rule} → {policy} (kein Knoten in Region)",
-      "ar": "المطابقة: {rule} → {policy} (لا توجد عقدة متاحة في المنطقة)"
+      "ar": "المطابقة: {rule} → {policy} (لا توجد عقدة متاحة في المنطقة)",
+      "ko": "일치: {rule} → {policy} (해당 지역 노드 없음)",
+      "fr": "Correspondance : {rule} → {policy} (aucun nœud dans cette région)",
+      "es": "Coincidencia: {rule} → {policy} (sin nodos en la región)",
+      "pt": "Correspondência: {rule} → {policy} (sem nó na região)",
+      "ru": "Совпадение: {rule} → {policy} (нет узлов в регионе)",
+      "hi": "मिलान: {rule} → {policy} (इस क्षेत्र में कोई नोड नहीं)"
     },
     "rules.test_verdict_resolved": {
       "en": "Matched: {rule} → {policy} (current: {node})",
@@ -9878,7 +11372,13 @@
       "zh-Hant": "命中：{rule} → {policy}（目前：{node}）",
       "ja": "一致: {rule} → {policy}（現在: {node}）",
       "de": "Treffer: {rule} → {policy} (aktuell: {node})",
-      "ar": "المطابقة: {rule} → {policy} (الحالي: {node})"
+      "ar": "المطابقة: {rule} → {policy} (الحالي: {node})",
+      "ko": "일치: {rule} → {policy} (현재: {node})",
+      "fr": "Correspondance : {rule} → {policy} (actuel : {node})",
+      "es": "Coincidencia: {rule} → {policy} (actual: {node})",
+      "pt": "Correspondência: {rule} → {policy} (atual: {node})",
+      "ru": "Совпадение: {rule} → {policy} (текущий: {node})",
+      "hi": "मिलान: {rule} → {policy} (वर्तमान: {node})"
     },
     "rules.test_verdict_simple": {
       "en": "Matched: {rule} → {policy}",
@@ -9886,7 +11386,13 @@
       "zh-Hant": "命中：{rule} → {policy}",
       "ja": "一致: {rule} → {policy}",
       "de": "Treffer: {rule} → {policy}",
-      "ar": "المطابقة: {rule} → {policy}"
+      "ar": "المطابقة: {rule} → {policy}",
+      "ko": "일치: {rule} → {policy}",
+      "fr": "Correspondance : {rule} → {policy}",
+      "es": "Coincidencia: {rule} → {policy}",
+      "pt": "Correspondência: {rule} → {policy}",
+      "ru": "Совпадение: {rule} → {policy}",
+      "hi": "मिलान: {rule} → {policy}"
     },
     "rules.testing": {
       "en": "Testing...",
@@ -9902,7 +11408,13 @@
       "zh-Hant": "直接貼上完整連結即可，系統自動擷取網域。",
       "ja": "URL をそのまま貼り付けるだけでドメインを自動抽出します。",
       "de": "Beliebige URL einfuegen — die Domain wird automatisch extrahiert.",
-      "ar": "الصق أي رابط كامل وسيستخرج التطبيق النطاق تلقائياً."
+      "ar": "الصق أي رابط كامل وسيستخرج التطبيق النطاق تلقائياً.",
+      "ko": "전체 URL을 붙여넣으면 flx가 도메인을 자동으로 추출합니다.",
+      "fr": "Collez n'importe quelle URL — flx extrait le domaine automatiquement.",
+      "es": "Pega cualquier URL completa: flx extrae el dominio automáticamente.",
+      "pt": "Cole qualquer URL completa — o flx extrai o domínio automaticamente.",
+      "ru": "Вставьте любой полный URL — flx автоматически извлечёт домен.",
+      "hi": "कोई भी पूरा URL पेस्ट करें — flx स्वतः डोमेन निकाल लेगा।"
     },
     "rules.website_placeholder": {
       "en": "https://gemini.google.com/app or github.com",
@@ -9910,7 +11422,13 @@
       "zh-Hant": "https://gemini.google.com/app 或 github.com",
       "ja": "https://gemini.google.com/app または github.com",
       "de": "https://gemini.google.com/app oder github.com",
-      "ar": "https://gemini.google.com/app أو github.com"
+      "ar": "https://gemini.google.com/app أو github.com",
+      "ko": "https://gemini.google.com/app 또는 github.com",
+      "fr": "https://gemini.google.com/app ou github.com",
+      "es": "https://gemini.google.com/app o github.com",
+      "pt": "https://gemini.google.com/app ou github.com",
+      "ru": "https://gemini.google.com/app или github.com",
+      "hi": "https://gemini.google.com/app या github.com"
     },
     "rules.website_preview": {
       "en": "Will match: {host}",
@@ -9918,7 +11436,13 @@
       "zh-Hant": "自動識別網域：{host}",
       "ja": "一致ドメイン: {host}",
       "de": "Erkannte Domain: {host}",
-      "ar": "سيتم مطابقة النطاق: {host}"
+      "ar": "سيتم مطابقة النطاق: {host}",
+      "ko": "일치 도메인: {host}",
+      "fr": "Correspondra à : {host}",
+      "es": "Coincidirá con: {host}",
+      "pt": "Corresponderá a: {host}",
+      "ru": "Совпадение домена: {host}",
+      "hi": "मिलान डोमेन: {host}"
     },
     "rules.website_preview_magic_dns": {
       "en": "MagicDNS mesh domain: {host}",
@@ -10352,7 +11876,13 @@
       "zh-Hant": "收合側邊欄",
       "ja": "サイドバーを折りたたむ",
       "de": "Seitenleiste einklappen",
-      "ar": "طي الشريط الجانبي"
+      "ar": "طي الشريط الجانبي",
+      "ko": "사이드바 접기",
+      "fr": "Réduire la barre latérale",
+      "es": "Contraer barra lateral",
+      "pt": "Recolher barra lateral",
+      "ru": "Свернуть боковую панель",
+      "hi": "साइडबार संकुचित करें"
     },
     "sidebar.expand": {
       "en": "Expand Sidebar",
@@ -10360,7 +11890,13 @@
       "zh-Hant": "展開側邊欄",
       "ja": "サイドバーを展開",
       "de": "Seitenleiste ausklappen",
-      "ar": "توسيع الشريط الجانبي"
+      "ar": "توسيع الشريط الجانبي",
+      "ko": "사이드바 펼치기",
+      "fr": "Développer la barre latérale",
+      "es": "Expandir barra lateral",
+      "pt": "Expandir barra lateral",
+      "ru": "Развернуть боковую панель",
+      "hi": "साइडबार विस्तृत करें"
     },
     "status.connected": {
       "en": "Connected",
@@ -10440,7 +11976,13 @@
       "zh-Hant": "清空手動匯入節點",
       "ja": "手動インポートノードを全削除",
       "de": "Manuelle Knoten leeren",
-      "ar": "مسح العقد المستوردة يدويًا"
+      "ar": "مسح العقد المستوردة يدويًا",
+      "ko": "수동 노드 비우기",
+      "fr": "Effacer les nœuds manuels",
+      "es": "Borrar nodos manuales",
+      "pt": "Limpar nós manuais",
+      "ru": "Очистить ручные узлы",
+      "hi": "मैनुअल नोड्स साफ़ करें"
     },
     "subs.clear_manual_confirm_body": {
       "en": "Remove all {count} manually imported node(s)?",
@@ -10448,7 +11990,13 @@
       "zh-Hant": "將移除全部 {count} 個手動匯入的未分組節點。",
       "ja": "未分類の手動インポートノード {count} 件をすべて削除します。",
       "de": "Alle {count} manuell importierten Knoten entfernen?",
-      "ar": "سيتم حذف جميع العقد المستوردة يدويًا ({count}) غير المصنّفة."
+      "ar": "سيتم حذف جميع العقد المستوردة يدويًا ({count}) غير المصنّفة.",
+      "ko": "수동으로 가져온 {count}개 노드를 모두 삭제할까요?",
+      "fr": "Supprimer les {count} nœud(s) importé(s) manuellement ?",
+      "es": "¿Eliminar los {count} nodo(s) importado(s) manualmente?",
+      "pt": "Remover todos os {count} nó(s) importado(s) manualmente?",
+      "ru": "Удалить все вручную добавленные узлы ({count})?",
+      "hi": "क्या मैन्युअल रूप से आयातित सभी {count} नोड हटाएं?"
     },
     "subs.clear_manual_confirm_title": {
       "en": "Clear Manual Nodes?",
@@ -10456,7 +12004,13 @@
       "zh-Hant": "確認清空手動匯入節點？",
       "ja": "手動インポートノードをすべて削除しますか？",
       "de": "Manuelle Knoten leeren?",
-      "ar": "تأكيد مسح العقد المستوردة يدويًا؟"
+      "ar": "تأكيد مسح العقد المستوردة يدويًا؟",
+      "ko": "수동 노드를 비울까요?",
+      "fr": "Effacer les nœuds manuels ?",
+      "es": "¿Borrar nodos manuales?",
+      "pt": "Limpar nós manuais?",
+      "ru": "Очистить ручные узлы?",
+      "hi": "मैनुअल नोड्स साफ़ करें?"
     },
     "subs.clear_manual_menu": {
       "en": "Clear Manual Nodes...",
@@ -10480,7 +12034,13 @@
       "zh-Hant": "完成",
       "ja": "完了",
       "de": "Fertig",
-      "ar": "تم"
+      "ar": "تم",
+      "ko": "완료",
+      "fr": "Terminé",
+      "es": "Listo",
+      "pt": "Concluído",
+      "ru": "Готово",
+      "hi": "पूर्ण"
     },
     "subs.delete": {
       "en": "Delete Subscription",
@@ -10488,7 +12048,13 @@
       "zh-Hant": "刪除訂閱",
       "ja": "購読を削除",
       "de": "Abonnement loeschen",
-      "ar": "حذف الاشتراك"
+      "ar": "حذف الاشتراك",
+      "ko": "구독 삭제",
+      "fr": "Supprimer l'abonnement",
+      "es": "Eliminar suscripción",
+      "pt": "Excluir assinatura",
+      "ru": "Удалить подписку",
+      "hi": "सब्सक्रिप्शन हटाएं"
     },
     "subs.delete_confirm_body": {
       "en": "Remove \"{group}\" and all {count} node(s) in this subscription?",
@@ -10496,7 +12062,13 @@
       "zh-Hant": "將同步刪除「{group}」及其包含的全部 {count} 個節點。",
       "ja": "「{group}」と含まれる {count} 件のノードを削除します。",
       "de": "\"{group}\" und alle {count} zugehoerigen Knoten entfernen?",
-      "ar": "سيتم حذف \"{group}\" وجميع العقد ({count}) التابعة له."
+      "ar": "سيتم حذف \"{group}\" وجميع العقد ({count}) التابعة له.",
+      "ko": "\"{group}\"과 포함된 {count}개 노드를 모두 삭제할까요?",
+      "fr": "Supprimer « {group} » et ses {count} nœud(s) ?",
+      "es": "¿Eliminar «{group}» y sus {count} nodo(s)?",
+      "pt": "Remover \"{group}\" e todos os {count} nó(s)?",
+      "ru": "Удалить «{group}» и все входящие узлы ({count})?",
+      "hi": "क्या \"{group}\" और इसके सभी {count} नोड हटाएं?"
     },
     "subs.delete_confirm_title": {
       "en": "Delete Subscription?",
@@ -10504,7 +12076,13 @@
       "zh-Hant": "確認刪除此訂閱？",
       "ja": "この購読を削除しますか？",
       "de": "Abonnement loeschen?",
-      "ar": "تأكيد حذف الاشتراك؟"
+      "ar": "تأكيد حذف الاشتراك؟",
+      "ko": "구독을 삭제할까요?",
+      "fr": "Supprimer l'abonnement ?",
+      "es": "¿Eliminar suscripción?",
+      "pt": "Excluir assinatura?",
+      "ru": "Удалить подписку?",
+      "hi": "सब्सक्रिप्शन हटाएं?"
     },
     "subs.delete_menu": {
       "en": "Delete Subscription...",
@@ -10520,7 +12098,13 @@
       "zh-Hant": "尚無已儲存的訂閱，點擊「+」貼上訂閱連結即可新增。",
       "ja": "保存済みの購読はありません。「+」から購読リンクを追加してください。",
       "de": "Noch keine gespeicherten Abonnements. Mit + einen Abo-Link hinzufuegen.",
-      "ar": "لا توجد اشتراكات محفوظة بعد. اضغط + لإضافة رابط اشتراك."
+      "ar": "لا توجد اشتراكات محفوظة بعد. اضغط + لإضافة رابط اشتراك.",
+      "ko": "저장된 구독이 없습니다. + 버튼을 눌러 구독 링크를 추가하세요.",
+      "fr": "Aucun abonnement enregistré. Cliquez sur + pour ajouter un lien.",
+      "es": "Aún no hay suscripciones guardadas. Pulsa + para añadir un enlace.",
+      "pt": "Nenhuma assinatura salva. Clique em + para adicionar um link.",
+      "ru": "Сохранённых подписок пока нет. Нажмите +, чтобы добавить ссылку.",
+      "hi": "अभी कोई सहेजा गया सब्सक्रिप्शन नहीं है। लिंक जोड़ने के लिए + दबाएं।"
     },
     "subs.expires": {
       "en": "Expires {date}",
@@ -10528,7 +12112,13 @@
       "zh-Hant": "到期 {date}",
       "ja": "期限 {date}",
       "de": "Ablauf {date}",
-      "ar": "ينتهي {date}"
+      "ar": "ينتهي {date}",
+      "ko": "만료 {date}",
+      "fr": "Expire le {date}",
+      "es": "Caduca {date}",
+      "pt": "Expira em {date}",
+      "ru": "Истекает {date}",
+      "hi": "समाप्ति {date}"
     },
     "subs.list_section": {
       "en": "Saved Subscriptions",
@@ -10536,7 +12126,13 @@
       "zh-Hant": "已儲存的訂閱",
       "ja": "保存済みの購読",
       "de": "Gespeicherte Abonnements",
-      "ar": "الاشتراكات المحفوظة"
+      "ar": "الاشتراكات المحفوظة",
+      "ko": "저장된 구독",
+      "fr": "Abonnements enregistrés",
+      "es": "Suscripciones guardadas",
+      "pt": "Assinaturas salvas",
+      "ru": "Сохранённые подписки",
+      "hi": "सहेजे गए सब्सक्रिप्शन"
     },
     "subs.maintenance_section": {
       "en": "Node Cleanup",
@@ -10544,7 +12140,13 @@
       "zh-Hant": "無效節點清理",
       "ja": "ノード整理",
       "de": "Knotenbereinigung",
-      "ar": "تنظيف العقد"
+      "ar": "تنظيف العقد",
+      "ko": "노드 정리",
+      "fr": "Nettoyage des nœuds",
+      "es": "Limpieza de nodos",
+      "pt": "Limpeza de nós",
+      "ru": "Очистка узлов",
+      "hi": "नोड सफाई"
     },
     "subs.manage": {
       "en": "Subscriptions",
@@ -10560,7 +12162,13 @@
       "zh-Hant": "訂閱管理與清理",
       "ja": "購読管理とクリーンアップ",
       "de": "Abonnements & Bereinigung",
-      "ar": "إدارة الاشتراكات والتنظيف"
+      "ar": "إدارة الاشتراكات والتنظيف",
+      "ko": "구독 및 정리",
+      "fr": "Abonnements et nettoyage",
+      "es": "Suscripciones y limpieza",
+      "pt": "Assinaturas e limpeza",
+      "ru": "Подписки и очистка",
+      "hi": "सब्सक्रिप्शन और सफाई"
     },
     "subs.manual_cleared": {
       "en": "Cleared {count} manual node(s)",
@@ -10584,7 +12192,13 @@
       "zh-Hant": "{count} 個節點",
       "ja": "{count} ノード",
       "de": "{count} Knoten",
-      "ar": "{count} عقدة"
+      "ar": "{count} عقدة",
+      "ko": "{count}개 노드",
+      "fr": "{count} nœuds",
+      "es": "{count} nodos",
+      "pt": "{count} nós",
+      "ru": "Узлов: {count}",
+      "hi": "{count} नोड"
     },
     "subs.none_configured": {
       "en": "No saved subscriptions yet; paste a subscription URL to add one.",
@@ -10608,7 +12222,13 @@
       "zh-Hant": "重新整理此訂閱",
       "ja": "この購読を更新",
       "de": "Abonnement aktualisieren",
-      "ar": "تحديث هذا الاشتراك"
+      "ar": "تحديث هذا الاشتراك",
+      "ko": "구독 새로고침",
+      "fr": "Actualiser l'abonnement",
+      "es": "Actualizar suscripción",
+      "pt": "Atualizar assinatura",
+      "ru": "Обновить подписку",
+      "hi": "सब्सक्रिप्शन रीफ़्रेश करें"
     },
     "subs.refreshed": {
       "en": "Refreshed {subs} subscription(s) ({nodes} nodes)",
@@ -10720,7 +12340,13 @@
       "zh-Hant": "已送出「{group}」同步申請",
       "ja": "「{group}」の同期を申請しました",
       "de": "Sync für \"{group}\" angefragt",
-      "ar": "تم إرسال طلب مزامنة \"{group}\""
+      "ar": "تم إرسال طلب مزامنة \"{group}\"",
+      "ko": "\"{group}\" 동기화를 요청했습니다",
+      "fr": "Synchronisation demandée pour « {group} »",
+      "es": "Sincronización solicitada para «{group}»",
+      "pt": "Sincronização solicitada para \"{group}\"",
+      "ru": "Запрошена синхронизация «{group}»",
+      "hi": "\"{group}\" के लिए सिंक अनुरोध भेजा गया"
     },
     "subs.share_revoke_btn": {
       "en": "Revoke",
@@ -10736,7 +12362,13 @@
       "zh-Hant": "已撤回訂閱共享並清理下發節點",
       "ja": "共有を取り消し配信ノードを削除しました",
       "de": "Freigabe widerrufen und Knoten entfernt",
-      "ar": "تم إلغاء المشاركة ومسح العقد المرسلة"
+      "ar": "تم إلغاء المشاركة ومسح العقد المرسلة",
+      "ko": "공유를 철회하고 전달된 노드를 정리했습니다",
+      "fr": "Partage révoqué et nœuds retirés",
+      "es": "Uso compartido revocado y nodos eliminados",
+      "pt": "Compartilhamento revogado e nós removidos",
+      "ru": "Доступ отозван, переданные узлы очищены",
+      "hi": "साझाकरण रद्द किया गया और भेजे गए नोड हटाए गए"
     },
     "subs.share_synced_toast": {
       "en": "Synced \"{group}\"",
@@ -10744,7 +12376,13 @@
       "zh-Hant": "已自動同步「{group}」",
       "ja": "「{group}」を同期しました",
       "de": "\"{group}\" synchronisiert",
-      "ar": "تمت مزامنة \"{group}\""
+      "ar": "تمت مزامنة \"{group}\"",
+      "ko": "\"{group}\" 동기화 완료",
+      "fr": "« {group} » synchronisé",
+      "es": "«{group}» sincronizado",
+      "pt": "\"{group}\" sincronizado",
+      "ru": "«{group}» синхронизировано",
+      "hi": "\"{group}\" सिंक किया गया"
     },
     "subs.timeout_cleaned": {
       "en": "Removed {count} timed-out node(s)",
@@ -10760,7 +12398,13 @@
       "zh-Hant": "確認此次網路切換？",
       "ja": "このネットワーク変更を確定しますか？",
       "de": "Netzwerkaenderung bestaetigen?",
-      "ar": "تأكيد تغيير الشبكة؟"
+      "ar": "تأكيد تغيير الشبكة؟",
+      "ko": "네트워크 변경을 확인할까요?",
+      "fr": "Confirmer le changement réseau ?",
+      "es": "¿Confirmar cambio de red?",
+      "pt": "Confirmar alteração de rede?",
+      "ru": "Подтвердить изменение сети?",
+      "hi": "क्या नेटवर्क बदलाव की पुष्टि करें?"
     },
     "tx.cancel": {
       "en": "Cancel",
@@ -10768,7 +12412,13 @@
       "zh-Hant": "取消",
       "ja": "キャンセル",
       "de": "Abbrechen",
-      "ar": "إلغاء"
+      "ar": "إلغاء",
+      "ko": "취소",
+      "fr": "Annuler",
+      "es": "Cancelar",
+      "pt": "Cancelar",
+      "ru": "Отмена",
+      "hi": "रद्द करें"
     },
     "tx.confirm": {
       "en": "Confirm",
@@ -10776,7 +12426,13 @@
       "zh-Hant": "確認",
       "ja": "確定",
       "de": "Bestaetigen",
-      "ar": "تأكيد"
+      "ar": "تأكيد",
+      "ko": "확인",
+      "fr": "Confirmer",
+      "es": "Confirmar",
+      "pt": "Confirmar",
+      "ru": "Подтвердить",
+      "hi": "पुष्टि करें"
     },
     "w31.add_to_group": {
       "en": "Add to Exit Group",

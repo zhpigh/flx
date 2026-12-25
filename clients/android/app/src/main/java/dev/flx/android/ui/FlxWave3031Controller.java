@@ -109,7 +109,7 @@ public final class FlxWave3031Controller {
             }
             @Override public void onCreateGroup(String name) {
                 if (draftPoolNodeIds.isEmpty()) {
-                    Toast.makeText(activity, "Select at least one node", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity, FlxStrings.resolve(stateStore.getLocaleId()).t("w31.select_node_hint"), Toast.LENGTH_SHORT).show();
                     return;
                 }
                 w31Store.upsertGroup(name, new ArrayList<>(draftPoolNodeIds), FlxWave3031Models.STRATEGY_FASTEST, draftStrictHold);

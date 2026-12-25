@@ -245,7 +245,7 @@ enum V1OpenAccessSettingsView {
                     guard cap.groupId == grp.id else { return false }
                     if lvFilter != "all" && cap.level != lvFilter { return false }
                     if q.isEmpty { return true }
-                    return _flxLow(cap.title).contains(q) || _flxLow(cap.id).contains(q) || _flxLow(cap.cli).contains(q)
+                    return _flxLow(L(cap.title)).contains(q) || _flxLow(cap.title).contains(q) || _flxLow(cap.id).contains(q) || _flxLow(cap.cli).contains(q)
                 }
                 if items.isEmpty { continue }
                 let onInGrp = items.filter { vm.v1State.capabilityEnabled[$0.id] ?? true }.count
@@ -269,7 +269,7 @@ enum V1OpenAccessSettingsView {
                         let isOn = vm.v1State.capabilityEnabled[cap.id] ?? true
                         let lvColor: Color = cap.level == "high" ? p.statusRed : (cap.level == "write" ? p.statusAmber : p.textSecondary)
                         let lvText = L(cap.level == "high" ? "危" : (cap.level == "write" ? "写" : "读"))
-                        let capDisplayTitle = loc.activeCanonicalLanguageCode.hasPrefix("zh") ? cap.title : cap.id
+                        let capDisplayTitle = L(cap.title)
                         rows.append(
                             flxH4(8,
                                 flxV2(2,

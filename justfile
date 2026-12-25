@@ -45,6 +45,7 @@ check-i18n:
 
 check-locales:
     python3 scripts/sync-locales.py --check
+    python3 scripts/verify-i18n-leaks.py --check --selftest
 
 check-platform-shells:
     python3 packaging/scripts/verify-platform-shells.py --check --selftest

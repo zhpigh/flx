@@ -62,9 +62,12 @@ public final class SettingsTabView {
         String themeLbl = "light".equals(themeId) ? s.t("settings.theme_light")
             : ("dark".equals(themeId) ? s.t("settings.theme_dark") : s.t("settings.theme_system"));
         String langLbl = s.localeDisplayName(locId);
-        String genSummary = ("system".equals(themeId) && "system".equals(locId))
-            ? s.t("settings.theme_system")
-            : (themeLbl + " \u00B7 " + langLbl);
+        boolean langLoading = FlxStringsExtra.isLoadingLanguagePack();
+        String genSummary = langLoading
+            ? s.t("settings.lang_loading_short")
+            : (("system".equals(themeId) && "system".equals(locId))
+                ? s.t("settings.theme_system")
+                : (themeLbl + " \u00B7 " + langLbl));
 
         boolean mcpOn = v1State != null && v1State.openAccessHttpEnabled;
         int permGranted = SettingsDetailView.countGrantedPermissions(act);
@@ -75,22 +78,22 @@ public final class SettingsTabView {
 
         // Card 1: General, Open Access, Permissions
         LinearLayout g1 = FlxUiKit.mobCard(act, p);
-        g1.addView(navRow(act, p, FlxIcons.Kind.SLIDERS, s.t("settings.general"), genSummary, false, v -> cb.onOpenSubPage("general")));
+        g1.addView(navRow(act, p, FlxIcons.Kind.SLIDERS, s.t("settings.general"), genSummary, false, langLoading, v -> cb.onOpenSubPage("general")));
         g1.addView(FlxUiKit.hairline(act, p, 0));
         g1.addView(navRow(act, p, FlxIcons.Kind.TERMINAL, s.t("settings.open_access"),
-            mcpOn ? s.t("common.enabled") : s.t("common.disabled"), mcpOn, v -> cb.onOpenSubPage("open_access")));
+            mcpOn ? s.t("common.enabled") : s.t("common.disabled"), mcpOn, false, v -> cb.onOpenSubPage("open_access")));
         g1.addView(FlxUiKit.hairline(act, p, 0));
         g1.addView(navRow(act, p, FlxIcons.Kind.SHIELD, s.t("settings.permissions"),
-            permGranted + "/5", permGranted == 5, v -> cb.onOpenSubPage("permissions")));
+            permGranted + "/5", permGranted == 5, false, v -> cb.onOpenSubPage("permissions")));
         root.addView(g1);
 
         // Card 2: Activity Logs, Advanced, About
         LinearLayout g2 = FlxUiKit.mobCard(act, p);
-        g2.addView(navRow(act, p, FlxIcons.Kind.LOG, s.t("settings.logs"), String.valueOf(logCount), false, v -> cb.onOpenSubPage("logs")));
+        g2.addView(navRow(act, p, FlxIcons.Kind.LOG, s.t("settings.logs"), String.valueOf(logCount), false, false, v -> cb.onOpenSubPage("logs")));
         g2.addView(FlxUiKit.hairline(act, p, 0));
-        g2.addView(navRow(act, p, FlxIcons.Kind.CODE, s.t("settings.advanced"), advSummary, false, v -> cb.onOpenSubPage("advanced")));
+        g2.addView(navRow(act, p, FlxIcons.Kind.CODE, s.t("settings.advanced"), advSummary, false, false, v -> cb.onOpenSubPage("advanced")));
         g2.addView(FlxUiKit.hairline(act, p, 0));
-        g2.addView(navRow(act, p, FlxIcons.Kind.INFO, s.t("settings.about"), "v1.0.1", false, v -> cb.onOpenSubPage("about")));
+        g2.addView(navRow(act, p, FlxIcons.Kind.INFO, s.t("settings.about"), "v1.0.1", false, false, v -> cb.onOpenSubPage("about")));
         root.addView(g2);
 
         return root;
@@ -98,7 +101,7 @@ public final class SettingsTabView {
 
     private static View navRow(
         Context ctx, FlxPalette p, FlxIcons.Kind icon, String title,
-        String summary, boolean accentBadge, View.OnClickListener onClick
+        String summary, boolean accentBadge, boolean showSpinner, View.OnClickListener onClick
     ) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -118,6 +121,11 @@ public final class SettingsTabView {
         label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(label);
 
+        if (showSpinner) {
+            View sp = SettingsDetailView.createMonochromeSpinner(ctx, p, 11);
+            ((LinearLayout.LayoutParams) sp.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 5));
+            row.addView(sp);
+        }
         if (accentBadge) {
             TextView badge = FlxUiKit.tagBadge(ctx, p, summary, true);
             LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(

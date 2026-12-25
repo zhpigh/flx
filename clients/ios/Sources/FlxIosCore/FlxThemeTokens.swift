@@ -14,37 +14,14 @@ public enum FlxThemeId: String, Codable, CaseIterable, Equatable, Sendable, Iden
 
     public var id: String { rawValue }
 
-    /// Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.).
+    /// Localized theme label (built-in `zh-CN` + `en`; other 27 languages resolve dynamically via `FlxIosDynamicI18n` with silent `en` fallback).
     public func displayLabel(locale: String = Locale.preferredLanguages.first ?? "en") -> String {
-        let norm = locale.replacingOccurrences(of: "_", with: "-").lowercased()
-        if norm.hasPrefix("zh-hant") || norm.hasPrefix("zh-tw") || norm.hasPrefix("zh-hk") {
-            switch self { case .system: return "系統"; case .light: return "淺色"; case .dark: return "深色" }
-        }
-        if norm.hasPrefix("zh") {
-            switch self { case .system: return "系统"; case .light: return "浅色"; case .dark: return "深色" }
-        }
-        if norm.hasPrefix("ja") {
-            switch self { case .system: return "システム"; case .light: return "ライト"; case .dark: return "ダーク" }
-        }
-        if norm.hasPrefix("ko") {
-            switch self { case .system: return "시스템"; case .light: return "라이트"; case .dark: return "다크" }
-        }
-        if norm.hasPrefix("ar") {
-            switch self { case .system: return "النظام"; case .light: return "فاتح"; case .dark: return "داكن" }
-        }
-        switch self { case .system: return "System"; case .light: return "Light"; case .dark: return "Dark" }
+        FlxIosDynamicI18n.shared.themeLabel(self, locale: locale)
     }
 
     /// Localized tooltip / accessibility label with localized prefix (zero Chinese leak in non-Chinese locales).
     public func tooltip(locale: String = Locale.preferredLanguages.first ?? "en") -> String {
-        let norm = locale.replacingOccurrences(of: "_", with: "-").lowercased()
-        let label = displayLabel(locale: locale)
-        if norm.hasPrefix("zh-hant") || norm.hasPrefix("zh-tw") || norm.hasPrefix("zh-hk") { return "主題：\(label)" }
-        if norm.hasPrefix("zh") { return "主题：\(label)" }
-        if norm.hasPrefix("ja") { return "テーマ：\(label)" }
-        if norm.hasPrefix("ko") { return "테마: \(label)" }
-        if norm.hasPrefix("ar") { return "المظهر: \(label)" }
-        return "Theme: \(label)"
+        FlxIosDynamicI18n.shared.themeTooltip(self, locale: locale)
     }
 
     public var displayLabelZh: String { displayLabel(locale: "zh-Hans") }

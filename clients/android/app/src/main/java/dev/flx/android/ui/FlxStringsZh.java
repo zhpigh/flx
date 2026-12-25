@@ -209,6 +209,41 @@ final class FlxStringsZh {
         p(m, "fb.diag_hide", "\u6536\u8D77");
         p(m, "fb.submit_btn", "\u63D0\u4EA4\u53CD\u9988");
         p(m, "fb.sent_toast", "\u53CD\u9988\u5DF2\u53D1\u9001\uFF0C\u611F\u8C22\u652F\u6301");
+        p(m, "common.unavailable", "\u6682\u4E0D\u53EF\u7528");
+        p(m, "settings.lang_loading", "\u6B63\u5728\u52A0\u8F7D\u8BED\u8A00\u5305\u2026");
+        p(m, "settings.lang_loading_short", "\u52A0\u8F7D\u4E2D\u2026");
+        p(m, "settings.lang_loading_fmt", "\u6B63\u5728\u52A0\u8F7D %s \u8BED\u8A00\u5305\u2026");
+        p(m, "w30.feedback_title", "\u4E3B\u6743\u8131\u654F\u53CD\u9988");
+        p(m, "w30.feedback_subtitle", "\u96F6\u9759\u9ED8\u4E0A\u62A5\uFF1A\u5F3A\u5236\u672C\u5730\u8131\u654F\u9884\u89C8\u5E76\u7ECF\u663E\u5F0F\u786E\u8BA4\u540E\u63D0\u4EA4\u3002");
+        p(m, "w30.summary_hint", "\u8F93\u5165\u95EE\u9898\u6458\u8981\u2026");
+        p(m, "w30.generate_preview", "\u751F\u6210\u8131\u654F\u9884\u89C8");
+        p(m, "w30.consent_confirm", "\u6211\u5DF2\u6838\u5BF9\u4E0A\u65B9\u8131\u654F\u5185\u5BB9\uFF0C\u540C\u610F\u63D0\u4EA4");
+        p(m, "w30.route_relay", "1. \u533F\u540D\u76F4\u4F20");
+        p(m, "w30.route_github", "2. GitHub Issue");
+        p(m, "w30.route_mail", "3. \u590D\u5236\u90AE\u4EF6\u8BCA\u65AD\u5305");
+        p(m, "w31.active_exits", "\u5F53\u524D\u6D3B\u8DC3\u51FA\u53E3");
+        p(m, "w31.circle_title", "\u7EC4\u7F51\u5708\u5B50\uFF08\u786C\u9694\u79BB\uFF09");
+        p(m, "w31.vpn_share", "\u6309\u5708\u5B50\u5171\u4EAB VPN");
+        p(m, "w31.new_circle", "\u65B0\u5EFA\u9694\u79BB\u5708\u5B50");
+        p(m, "w31.circle_name_hint", "\u5708\u5B50\u540D\u79F0");
+        p(m, "w31.create_circle", "\u521B\u5EFA\u5708\u5B50");
+        p(m, "w31.groups_title", "\u81EA\u5B9A\u4E49\u51FA\u53E3\u7EC4");
+        p(m, "w31.group_name_hint", "\u51FA\u53E3\u7EC4\u540D\u79F0");
+        p(m, "w31.strict_hold", "StrictHold \u5B88\u6C60\uFF08\u5168\u79BB\u7EBF\u963B\u65AD\uFF09");
+        p(m, "w31.save_group", "\u4FDD\u5B58\u51FA\u53E3\u7EC4");
+        p(m, "w31.select_node_hint", "\u8BF7\u81F3\u5C11\u9009\u62E9\u4E00\u4E2A\u8282\u70B9");
+        p(m, "log.ffi_probe", "\u6838\u5FC3\u5F15\u64CE\u5DF2\u5C31\u7EEA");
+        p(m, "log.theme_set", "\u5207\u6362\u5916\u89C2\u4E3B\u9898");
+        p(m, "log.locale_set", "\u5207\u6362\u754C\u9762\u8BED\u8A00");
+        p(m, "log.mode_set", "\u5207\u6362\u4EE3\u7406\u6A21\u5F0F");
+        p(m, "log.nodes_import", "\u5BFC\u5165\u8BA2\u9605\u6216\u8282\u70B9");
+        p(m, "log.node_select", "\u5207\u6362\u51FA\u53E3\u8282\u70B9");
+        p(m, "log.node_remove", "\u79FB\u9664\u4EE3\u7406\u8282\u70B9");
+        p(m, "log.rule_add", "\u65B0\u589E\u5206\u6D41\u89C4\u5219");
+        p(m, "log.rule_toggle", "\u8C03\u6574\u5206\u6D41\u89C4\u5219");
+        p(m, "log.rule_delete", "\u5220\u9664\u5206\u6D41\u89C4\u5219");
+        p(m, "log.default", "\u66F4\u65B0\u672C\u5730\u914D\u7F6E");
+        p(m, "log.source_local", "\u672C\u673A\u64CD\u4F5C");
     }
 
     private static void p(Map<String, String> m, String k, String v) { m.put(k, v); }

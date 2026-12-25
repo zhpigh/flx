@@ -79,7 +79,7 @@ struct SettingsView: View {
 
     private func selectLocale(_ next: String) {
         let nextCanon = SovereignLanguages.normalizeStandardCode(next)
-        guard localeStore.canonicalLanguageCode != nextCanon else { return }
+        guard localeStore.canonicalLanguageCode != nextCanon || localeStore.loadingLanguageCode != nil else { return }
         viewModel.applyLocalePreferenceImmediately(nextCanon)
         flashSavedBadge()
         flxTask { await viewModel.syncLocalePreferenceToDaemon() }
@@ -273,26 +273,22 @@ struct SettingsView: View {
         let p = palette
         let options = localeStore.canonicalSelectorOptions
         let selectedCode = localeStore.canonicalLanguageCode
-        let selectedLabel = localeStore.selectedLanguageDisplayLabel
+        let loadingCode = localeStore.loadingLanguageCode
+        let displayLabel = loadingCode.map { SovereignLanguages.nativeSelfName(for: $0) } ?? localeStore.selectedLanguageDisplayLabel
         let a11yTitle = localeStore.ui(_Uk.prefs_language)
-        let pickerFill: Color = isLanguageMenuHovered
-            ? p.btnHover
-            : (p.isDark ? p.inputFill : Color(hex: 0xF4F4F4))
+        let pickerFill: Color = isLanguageMenuHovered ? p.btnHover : (p.isDark ? p.inputFill : Color(hex: 0xF4F4F4))
+        let trailingIcon: AnyView = loadingCode != nil
+            ? V1SharedUI.monochromeSpinner(size: 12, lineWidth: 1.4, color: p.textSecondary)
+            : flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
         return flxHList(spacing: 8, [
-            flxText(selectedLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
-            flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
+            flxText(displayLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
+            trailingIcon
         ]).flxPadH(12).flxFrame(height: 28)
         .craftBoxSurface(fill: pickerFill, border: p.borderStrong, radius: 7)
+        .flxOpacity(loadingCode != nil ? 0.78 : 1.0)
         .accessibilityHidden(true)
         .overlay {
-            SilentLanguagePopUpButton(
-                options: options,
-                selectedCode: selectedCode,
-                accessibilityTitle: a11yTitle,
-                onHover: { isLanguageMenuHovered = $0 },
-                onSelect: selectLocale
-            )
-            .flxFill()
+            SilentLanguagePopUpButton(options: options, selectedCode: selectedCode, accessibilityTitle: a11yTitle, onHover: { isLanguageMenuHovered = $0 }, onSelect: selectLocale).flxFill()
         }
         .flxShapeRR(8)
     }

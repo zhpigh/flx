@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from flx_feedback_sanitizer import sanitize_text, verify_clean
+from flx_i18n_packs import get_cached_pack, normalize_concrete_code
 from flx_wave18_models import OutboundNode
 
 FEEDBACK_SCHEMA_VERSION = "sovereign.feedback.v1"
@@ -266,7 +267,7 @@ WAVE3031_COPY: Dict[str, Dict[str, str]] = {
         "feedback_title": "Sovereign Feedback",
         "feedback_subtitle": "Zero silent reporting. Mandatory local redaction preview & explicit consent.",
     },
-    "zh-Hans": {
+    "zh-CN": {
         "circle_title": "畅联圈子（硬隔离）",
         "vpn_share": "按圈子共享 VPN",
         "groups_title": "自定义出口组",
@@ -274,18 +275,23 @@ WAVE3031_COPY: Dict[str, Dict[str, str]] = {
         "feedback_title": "主权脱敏反馈",
         "feedback_subtitle": "零静默上报：强制本地脱敏预览并经显式确认后方可提交。",
     },
-    "ja": {"circle_title": "メッシュサークル", "vpn_share": "VPN 共有", "groups_title": "カスタム出口グループ", "strict_hold": "StrictHold", "feedback_title": "匿名フィードバック", "feedback_subtitle": "無断送信ゼロ・必須プレビューと明示的同意。"},
-    "ko": {"circle_title": "메시 서클", "vpn_share": "VPN 공유", "groups_title": "사용자 지정 출구 그룹", "strict_hold": "StrictHold", "feedback_title": "익명 피드백", "feedback_subtitle": "무단 전송 없음 · 필수 마스킹 미리보기 및 명시적 동의."},
-    "de": {"circle_title": "Mesh-Kreis", "vpn_share": "VPN-Freigabe", "groups_title": "Ausgangsgruppen", "strict_hold": "StrictHold", "feedback_title": "Anonymes Feedback", "feedback_subtitle": "Keine stille Telemetrie. Pflichtvorschau und explizite Zustimmung."},
-    "es": {"circle_title": "Círculo Mesh", "vpn_share": "Compartir VPN", "groups_title": "Grupos de Salida", "strict_hold": "StrictHold", "feedback_title": "Comentarios Anónimos", "feedback_subtitle": "Cero telemetría silenciosa. Vista previa obligatoria y consentimiento."},
 }
 
 
 def resolve_wave3031_copy(locale: str) -> Dict[str, str]:
-    norm = (locale or "en").replace("_", "-")
-    if norm in WAVE3031_COPY:
-        return WAVE3031_COPY[norm]
-    if norm.startswith("zh"):
-        return WAVE3031_COPY["zh-Hans"]
-    base = norm.split("-")[0]
-    return WAVE3031_COPY.get(base, WAVE3031_COPY["en"])
+    canon = normalize_concrete_code(locale)
+    if canon == "zh-CN":
+        return WAVE3031_COPY["zh-CN"]
+    if canon != "en":
+        pack = get_cached_pack(canon)
+        if pack and isinstance(pack.get("harmony"), dict):
+            h = pack["harmony"]
+            return {
+                "circle_title": h.get("circleTitle", WAVE3031_COPY["en"]["circle_title"]),
+                "vpn_share": h.get("vpnShareLabel", WAVE3031_COPY["en"]["vpn_share"]),
+                "groups_title": h.get("groupsTitle", WAVE3031_COPY["en"]["groups_title"]),
+                "strict_hold": h.get("strictHoldLabel", WAVE3031_COPY["en"]["strict_hold"]),
+                "feedback_title": h.get("feedbackTitle", WAVE3031_COPY["en"]["feedback_title"]),
+                "feedback_subtitle": h.get("feedbackSubtitle", WAVE3031_COPY["en"]["feedback_subtitle"]),
+            }
+    return WAVE3031_COPY["en"]

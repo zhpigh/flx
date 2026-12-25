@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- SPDX-License-Identifier: Apache-2.0 -->
-<resources>
-    <string name="app_name">flx</string>
-    <string name="vpn_channel_name">Túnel flx</string>
-    <string name="vpn_notif_active">Túnel activo</string>
-</resources>

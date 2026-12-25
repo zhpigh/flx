@@ -17,9 +17,8 @@ V1_SRC = ROOT / "scripts" / "v1-copy-12locales.json"
 TABLES_SRC = ROOT / "scripts" / "static-tables.json"
 BRAND_BLOB = ROOT / "scripts" / "brand-icons-mono.lzma"
 OUT = ROOT / "Sources" / "FlxCopyBlob" / "FlxCopyBlob.c"
-LOCALES = ["en", "de", "zh-Hans", "zh-Hant", "ja", "ar"]
-EXTENDED_LOCALES = ["fr", "es", "pt", "ko", "ru", "hi"]
-PACK_LOCALE_ORDER = ["en", "de", "fr", "es", "pt", "zh-Hans", "zh-Hant", "ja", "ko", "ru", "ar", "hi"]
+LOCALES = ["en", "zh-Hans"]
+PACK_LOCALE_ORDER = ["en", "zh-Hans"]
 
 
 def _format_c_bytes(data: bytes) -> list[str]:
@@ -41,12 +40,8 @@ def main() -> int:
 
     key_idx = {k: i for i, k in enumerate(keys)}
     tables = {loc: [entries[k][loc] for k in keys] for loc in LOCALES}
-    for loc in EXTENDED_LOCALES:
-        vals = [entries[k].get(loc, "") if isinstance(entries[k].get(loc), str) else "" for k in keys]
-        if any(vals):
-            tables[loc] = vals
 
-    # Compact lossless unit-separator UTF-8 table with prefix-delta keys and language-family locale order
+    # Compact lossless unit-separator UTF-8 table with prefix-delta keys (built-in ONLY en + zh-Hans)
     for k in keys:
         if "\x1e" in k or "\x1f" in k:
             print(f"FAIL: control separator in key {k}", file=sys.stderr)
@@ -59,7 +54,7 @@ def main() -> int:
         packed_keys.append(f"{c}:{k[c:]}" if c >= 3 else k)
         prev_k = k
     parts = ["\x1f".join(packed_keys)]
-    ordered_locs = [loc for loc in PACK_LOCALE_ORDER if loc in tables] + [loc for loc in tables if loc not in PACK_LOCALE_ORDER]
+    ordered_locs = [loc for loc in PACK_LOCALE_ORDER if loc in tables]
     for loc in ordered_locs:
         vals = tables[loc]
         for v in vals:
@@ -77,7 +72,8 @@ def main() -> int:
         v1_entries = v1_data["entries"]
         v1_keys = sorted(v1_entries.keys())
         v1_key_count = len(v1_keys)
-        v1_locs = [loc for loc in ["en", "de", "fr", "es", "pt", "zh-TW", "ja", "ko", "ru", "ar", "hi"] if loc in v1_data["locales"]]
+        # Built-in ONLY zh-CN (keys) + en; the other 27 languages load dynamically via design/i18n/packs/<lang>.json
+        v1_locs = ["en"]
         v1_parts = ["\x1f".join(v1_keys)]
         for loc in v1_locs:
             vals = [v1_entries[k][loc] for k in v1_keys]

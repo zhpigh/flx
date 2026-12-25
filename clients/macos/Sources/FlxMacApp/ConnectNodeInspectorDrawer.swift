@@ -56,7 +56,7 @@ func ConnectNodeDetailCard(
         })
     }
     if !node.isBuiltin {
-        actionButtons.append(palette.b("编辑", "pencil", _bf(28, 10, 24, false, false)) {
+        actionButtons.append(palette.b(V1Copy.t(localeStore, "编辑"), "pencil", _bf(28, 10, 24, false, false)) {
             viewModel.openNodeEditModal(editing: node)
         })
         actionButtons.append(flxSpacer(4))

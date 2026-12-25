@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from flx_i18n_packs import get_cached_pack, normalize_concrete_code
 from flx_rpc_client import FlxLinuxRpcClient
 from flx_wave18_models import AUTO_FASTEST_OUTBOUND, OutboundNode
 from flx_wave86_l1_models import format_latency_ms
@@ -64,35 +65,31 @@ THEME_ICON_KEYS: Dict[str, str] = {"system": "monitor", "light": "sun", "dark": 
 
 
 def theme_label(theme_id: str, locale: str = "en") -> str:
-    """Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.)."""
-    norm = (locale or "en").replace("_", "-").lower()
-    if norm.startswith(("zh-hant", "zh-tw", "zh-hk")):
-        return {"system": "系統", "light": "淺色", "dark": "深色"}.get(theme_id, "系統")
-    if norm.startswith("zh"):
+    """Localized theme label (built-in `zh-CN` + `en`; other 27 languages load dynamically with silent `en` fallback)."""
+    canon = normalize_concrete_code(locale)
+    if canon == "zh-CN":
         return THEME_LABELS_ZH.get(theme_id, "系统")
-    if norm.startswith("ja"):
-        return {"system": "システム", "light": "ライト", "dark": "ダーク"}.get(theme_id, "システム")
-    if norm.startswith("ko"):
-        return {"system": "시스템", "light": "라이트", "dark": "다크"}.get(theme_id, "시스템")
-    if norm.startswith("ar"):
-        return {"system": "النظام", "light": "فاتح", "dark": "داكن"}.get(theme_id, "النظام")
+    if canon != "en":
+        pack = get_cached_pack(canon)
+        if pack and isinstance(pack.get("theme"), dict):
+            val = pack["theme"].get(theme_id)
+            if isinstance(val, str) and val:
+                return val
     return THEME_LABELS_EN.get(theme_id, "System")
 
 
 def theme_tooltip(theme_id: str, locale: str = "en") -> str:
     """Localized theme tooltip with localized prefix (zero Chinese leak in non-Chinese locales)."""
-    norm = (locale or "en").replace("_", "-").lower()
+    canon = normalize_concrete_code(locale)
     lbl = theme_label(theme_id, locale)
-    if norm.startswith(("zh-hant", "zh-tw", "zh-hk")):
-        return f"主題：{lbl}"
-    if norm.startswith("zh"):
+    if canon == "zh-CN":
         return f"主题：{lbl}"
-    if norm.startswith("ja"):
-        return f"テーマ：{lbl}"
-    if norm.startswith("ko"):
-        return f"테마: {lbl}"
-    if norm.startswith("ar"):
-        return f"المظهر: {lbl}"
+    if canon != "en":
+        pack = get_cached_pack(canon)
+        if pack and isinstance(pack.get("theme"), dict):
+            tpl = pack["theme"].get("tooltip")
+            if isinstance(tpl, str) and "{0}" in tpl:
+                return tpl.replace("{0}", lbl)
     return f"Theme: {lbl}"
 
 

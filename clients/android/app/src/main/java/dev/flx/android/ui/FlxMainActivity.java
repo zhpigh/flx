@@ -64,6 +64,7 @@ public final class FlxMainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        FlxStringsExtra.initCacheDir(new File(getFilesDir(), "i18n"));
         store = new FlxStateStore(this);
         rulesStore = new FlxRulesAuditStore(this);
 
@@ -77,6 +78,7 @@ public final class FlxMainActivity extends Activity {
         meshController = new FlxMeshController(this, store, localServer, io, main, this::renderUi);
         wave3031Controller = new FlxWave3031Controller(this, store, new FlxWave3031Store(this), io, main, this::renderUi);
         handleIncomingIntent(getIntent());
+        FlxStringsExtra.ensurePackAsync(store.getLocaleId(), io, main::post, this::renderUi);
         renderUi();
     }
 
@@ -312,7 +314,20 @@ public final class FlxMainActivity extends Activity {
     private SettingsTabView.Callbacks settingsCallbacks(FlxPalette p, FlxStrings s) {
         return new SettingsTabView.Callbacks() {
             @Override public void onOpenSubPage(String sub) { FlxSheets.dismissActive(); settingsSubPage = sub; renderUi(); }
-            @Override public void onSelectLocale(String loc) { store.setLocaleId(loc); rulesStore.appendLog("me", "locale.set", loc); renderUi(); }
+            @Override public void onSelectLocale(String loc) {
+                store.setLocaleId(loc);
+                rulesStore.appendLog("me", "locale.set", loc);
+                boolean loading = FlxStringsExtra.ensurePackAsync(loc, io, main::post, () -> {
+                    FlxSheets.dismissActive();
+                    renderUi();
+                });
+                if (!loading) {
+                    FlxSheets.dismissActive();
+                    renderUi();
+                } else {
+                    FlxSheets.showLanguageSheet(FlxMainActivity.this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), store, this);
+                }
+            }
             @Override public void onOpenLanguageSheet() { FlxSheets.showLanguageSheet(FlxMainActivity.this, p, s, store, this); }
             @Override public void onOpenDnsSheet() { FlxSheets.showDnsSheet(FlxMainActivity.this, p, s, store, FlxMainActivity.this::renderUi); }
             @Override public void onSelectTheme(String th) { store.setThemeId(th); rulesStore.appendLog("me", "theme.set", th); renderUi(); }
@@ -328,8 +343,8 @@ public final class FlxMainActivity extends Activity {
 
     private FlxV1Panels.V1Callbacks v1Callbacks() {
         return new FlxV1Panels.V1Callbacks() {
-            @Override public void onExportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, Intent.ACTION_CREATE_DOCUMENT, FlxV1Models.BACKUP_MIME_TYPE, "flx-backup." + FlxV1Models.BACKUP_EXTENSION, FlxActivityActions.REQ_SAF_EXPORT); }
-            @Override public void onImportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, Intent.ACTION_OPEN_DOCUMENT, "*/*", null, FlxActivityActions.REQ_SAF_IMPORT); }
+            @Override public void onExportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, FlxStrings.resolve(store.getLocaleId()), Intent.ACTION_CREATE_DOCUMENT, FlxV1Models.BACKUP_MIME_TYPE, "flx-backup." + FlxV1Models.BACKUP_EXTENSION, FlxActivityActions.REQ_SAF_EXPORT); }
+            @Override public void onImportBackupSaf() { FlxActivityActions.launchSaf(FlxMainActivity.this, FlxStrings.resolve(store.getLocaleId()), Intent.ACTION_OPEN_DOCUMENT, "*/*", null, FlxActivityActions.REQ_SAF_IMPORT); }
             @Override public void onResetPreferences() {
                 store.setRoutingMode("rule"); store.setThemeId("system"); store.setDnsMode("auto");
                 store.setMixedPort("7890"); store.setAllowLanShare(false); store.setFallbackRelay("");

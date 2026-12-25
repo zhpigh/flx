@@ -55,11 +55,11 @@ func DevicesView(
             let selfRow = flxH4(8,
                 flxIcon("laptopcomputer", 13, .regular, palette.textSecondary).flxFrame(width: 28, height: 28).flxBox(palette, 3, 5, 7),
                 flxV2(2,
-                    flxH2(5, palette.t(viewModel.v1State.selfDeviceName, _fs(26, 2, 21, 1)), palette.t("本机", _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 17).flxBg(palette, 10, 4)),
+                    flxH2(5, palette.t(viewModel.v1State.selfDeviceName, _fs(26, 2, 21, 1)), palette.t(V1Copy.t(localeStore, "本机"), _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 17).flxBg(palette, 10, 4)),
                     flxH2(4, CraftStatusDot(color: palette.statusGreen, size: 5.5), palette.n(viewModel.v1State.selfVirtualIp, _fs(22, 0, 22, 1)))
                 ),
                 flxSpacer(4),
-                palette.b("编辑", nil, _bf(24, 8, 22, false, false)) {
+                palette.b(V1Copy.t(localeStore, "编辑"), nil, _bf(24, 8, 22, false, false)) {
                     viewModel.openMeshDeviceEditModal(selfDevice: true)
                 }
             ).flxPadH(10).flxPad(.vertical, 8).flxBox(palette, 3, 5, 8)

@@ -154,7 +154,7 @@ export struct FlxMeshPanel {
                   .fontSize(14)
                   .fontColor(this.palette.textPrimary)
                 Blank()
-                Text(peer.ownership === 'mine' ? 'Auto Sync' : 'Approval')
+                Text(peer.ownership === 'mine' ? this.copy.autoSync : this.copy.approvalTag)
                   .fontSize(12)
                   .fontColor(this.palette.textSecondary)
               }
@@ -177,12 +177,12 @@ export struct FlxMeshPanel {
                     this.peers = this.peers.filter((p) => p.peerId !== peer.peerId);
                   })
                 } else {
-                  Button('Approve').height(40).onClick(() => {
+                  Button(this.copy.approve).height(40).onClick(() => {
                     this.peers = this.peers.map((p) =>
                       p.peerId === peer.peerId ? this.updatePeerState(p, 'connected', 12) : p
                     );
                   })
-                  Button('Reject').height(40).onClick(() => {
+                  Button(this.copy.rejectBtn).height(40).onClick(() => {
                     this.peers = this.peers.filter((p) => p.peerId !== peer.peerId);
                   })
                 }

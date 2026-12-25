@@ -37,7 +37,7 @@ export struct FlxNodesPanel {
   @Builder
   private nodeSwipeActions(nodeName: string) {
     Row({ space: 8 }) {
-      Button('Remove')
+      Button(this.copy.removeBtn)
         .fontColor(this.palette.accentContrast)
         .backgroundColor(this.palette.statusDanger)
         .onClick(() => {
@@ -114,7 +114,7 @@ export struct FlxNodesPanel {
         .alignItems(HorizontalAlign.Start)
         Blank()
         if (this.selectedOutbound === AUTO_FASTEST_OUTBOUND) {
-          Text('ACTIVE').fontSize(12).fontColor(this.palette.accent)
+          Text(this.copy.activeTag).fontSize(12).fontColor(this.palette.accent)
         }
       }
       .width('100%')

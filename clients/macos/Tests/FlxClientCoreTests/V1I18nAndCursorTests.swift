@@ -22,9 +22,19 @@ private final class V1LocaleAuditMockTransport: FlxRpcTransport, @unchecked Send
 
 @MainActor
 final class V1I18nAndCursorTests: XCTestCase {
-    func testV1CopySwitchesAllScreensAcrossZhEnJaTwAndBack() {
+    private func makeRepoPackStore() throws -> DynamicI18nPackStore {
+        let repoPacksURL = try XCTUnwrap(DynamicI18nPackStore.discoverRepoPacksDirectory())
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("flx-v1-i18n-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: cacheDir) }
+        return DynamicI18nPackStore(cacheDirectory: cacheDir, baseURLs: [repoPacksURL.absoluteString])
+    }
+
+    func testV1CopySwitchesAllScreensAcrossZhEnJaTwAndBack() async throws {
+        let packStore = try makeRepoPackStore()
+        _ = await packStore.fetchPack(code: "ja")
+        _ = await packStore.fetchPack(code: "zh-TW")
         let defaults = UserDefaults(suiteName: "flx.v1.i18n.test.\(UUID().uuidString)") ?? .standard
-        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["zh-Hans"], deferArchiveLoad: true)
+        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["zh-Hans"], deferArchiveLoad: true, packStore: packStore)
 
         let screenChecks: [(zh: String, en: String, ja: String)] = [
             // Sidebar & Settings 6 tabs
@@ -93,22 +103,29 @@ final class V1I18nAndCursorTests: XCTestCase {
         XCTAssertEqual(V1Copy.t(store, "首页"), "首页")
     }
 
-    func testV1CopyZeroChineseLeakageAndNativeCoverageAcrossAll12Languages() {
+    func testV1CopyZeroChineseLeakageAndNativeCoverageAcrossAll29Languages() async throws {
+        let packStore = try makeRepoPackStore()
         let keys = V1Copy.allKeys
-        XCTAssertGreaterThan(keys.count, 400, "V1Copy should cover all V1 UI copy keys")
+        XCTAssertGreaterThan(keys.count, 500, "V1Copy should cover all V1 UI copy keys")
+        XCTAssertEqual(V1Copy.bundledLocaleCodes, ["en"], "Built-in compiled V1Copy MUST contain only zh-CN keys + en")
+        XCTAssertEqual(UiCopyCatalog.bundledLocaleCodes, ["en", "zh-Hans"], "Built-in compiled UiCopyCatalog MUST contain only en + zh-Hans")
 
-        let nonHanCodes = ["en", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
+        for code in V1Copy.supportedConcreteCodes where !DynamicI18nPackStore.isBuiltin(code) {
+            let loaded = await packStore.fetchPack(code: code)
+            XCTAssertTrue(loaded, "Failed to dynamically load pack for \(code)")
+        }
+
+        let hanAllowed = Set(["zh-CN", "zh-TW", "ja"])
         for code in V1Copy.supportedConcreteCodes {
             for key in keys {
-                let resolved = V1Copy.resolve(code: code, zh: key)
+                let resolved = V1Copy.resolve(code: code, zh: key, packStore: packStore)
                 XCTAssertFalse(resolved.isEmpty, "Empty \(code) translation for \(key)")
-                if nonHanCodes.contains(code) {
+                if !hanAllowed.contains(code) {
                     XCTAssertFalse(V1Copy.containsHan(resolved), "\(code) leaked CJK for \(key): \(resolved)")
                 }
             }
         }
 
-        // Verify non-English native translations exist for every offered dropdown language
         let navChecks: [(code: String, home: String, settings: String, general: String)] = [
             ("zh-CN", "首页", "设置", "通用"),
             ("zh-TW", "首頁", "設定", "一般"),
@@ -124,15 +141,17 @@ final class V1I18nAndCursorTests: XCTestCase {
             ("hi", "होम", "सेटिंग्स", "सामान्य"),
         ]
         for check in navChecks {
-            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "首页"), check.home, "home mismatch for \(check.code)")
-            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "设置"), check.settings, "settings mismatch for \(check.code)")
-            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "通用"), check.general, "general mismatch for \(check.code)")
+            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "首页", packStore: packStore), check.home, "home mismatch for \(check.code)")
+            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "设置", packStore: packStore), check.settings, "settings mismatch for \(check.code)")
+            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "通用", packStore: packStore), check.general, "general mismatch for \(check.code)")
         }
     }
 
-    func testV1CopyFormattingInterpolation() {
+    func testV1CopyFormattingInterpolation() async throws {
+        let packStore = try makeRepoPackStore()
+        _ = await packStore.fetchPack(code: "ja")
         let defaults = UserDefaults(suiteName: "flx.v1.fmt.test.\(UUID().uuidString)") ?? .standard
-        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en"], deferArchiveLoad: true)
+        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["en"], deferArchiveLoad: true, packStore: packStore)
         store.setPreference("en")
 
         XCTAssertEqual(V1Copy.f(store, "{0} 节点", "42"), "42 nodes")
@@ -210,9 +229,7 @@ final class V1I18nAndCursorTests: XCTestCase {
         XCTAssertFalse(advSrc.contains("跟随系统"), "Settings General appearance must use 系统 instead of 跟随系统")
         XCTAssertTrue(advSrc.contains("labels: [L(\"系统\"), L(\"浅色\"), L(\"深色\")]"))
         XCTAssertEqual(V1Copy.resolve(code: "zh-CN", zh: "主题：{0}"), "主题：{0}")
-        XCTAssertEqual(V1Copy.resolve(code: "zh-TW", zh: "主题：{0}"), "主題：{0}")
         XCTAssertEqual(V1Copy.resolve(code: "en", zh: "主题：{0}"), "Theme: {0}")
-        XCTAssertEqual(V1Copy.resolve(code: "ja", zh: "主题：{0}"), "テーマ：{0}")
 
         // Verify sidebar (expanded + collapsed) and menubar footer quick theme switcher wiring
         XCTAssertTrue(mainSrc.contains("flxThemeSegmentedPill("), "Expanded sidebar must render flxThemeSegmentedPill")
@@ -324,9 +341,10 @@ final class V1I18nAndCursorTests: XCTestCase {
         XCTAssertTrue(topo.nodeOffsets.isEmpty)
     }
 
-    func testThemeTooltipsZeroChineseLeakAcrossAll10NonChineseLocalesAndReactiveHelpRefresh() throws {
+    func testThemeTooltipsZeroChineseLeakAcrossAllNonChineseLocalesAndReactiveHelpRefresh() async throws {
+        let packStore = try makeRepoPackStore()
         let defaults = UserDefaults(suiteName: "flx.theme.tip.test.\(UUID().uuidString)") ?? .standard
-        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["zh-Hans"], deferArchiveLoad: true)
+        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["zh-Hans"], deferArchiveLoad: true, packStore: packStore)
         let expectedSystemTips: [(code: String, expected: String)] = [
             ("zh-CN", "主题：系统"),
             ("zh-TW", "主題：系統"),
@@ -341,10 +359,11 @@ final class V1I18nAndCursorTests: XCTestCase {
             ("ar", "المظهر: النظام"),
             ("hi", "थीम: सिस्टम"),
         ]
-        let nonChineseCodes = ["en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
-        let nonHanCodes = ["en", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
+        let nonChineseCodes = Set(["en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"])
+        let nonHanCodes = Set(["en", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"])
         for check in expectedSystemTips {
             store.setPreference(check.code)
+            await store.waitForDynamicPackLoad()
             let sysTip = V1Copy.f(store, "主题：{0}", V1Copy.t(store, "系统"))
             XCTAssertEqual(sysTip, check.expected, "Theme tooltip mismatch for \(check.code)")
             for modeKey in ["系统", "浅色", "深色"] {

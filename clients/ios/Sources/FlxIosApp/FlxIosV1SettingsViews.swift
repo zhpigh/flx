@@ -41,7 +41,7 @@ public struct FlxIosPushedSettingsView: View {
                     .padding(.vertical, 12)
 
                 ForEach(FlxV1SettingsTab.allCases) { tab in
-                    Button(tabTitle(tab)) { selectedTab = tab }
+                    Button(FlxIosV1SettingsTabTitle.title(for: tab, locale: Locale.preferredLanguages.first ?? "en")) { selectedTab = tab }
                         .font(.system(size: 13, weight: selectedTab == tab ? .semibold : .regular))
                         .foregroundColor(selectedTab == tab ? palette.textPrimary.color : palette.textSecondary.color)
                         .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
@@ -71,15 +71,18 @@ public struct FlxIosPushedSettingsView: View {
             .background(palette.bgCanvas.color)
         }
     }
+}
 
-    private func tabTitle(_ tab: FlxV1SettingsTab) -> String {
+private enum FlxIosV1SettingsTabTitle {
+    static func title(for tab: FlxV1SettingsTab, locale: String) -> String {
+        let i18n = FlxIosDynamicI18n.shared
         switch tab {
-        case .general: return "General"
-        case .openAccess: return "Open Access"
-        case .permissions: return "Permissions"
-        case .logs: return "Audit Logs"
-        case .advanced: return "Advanced"
-        case .about: return "About"
+        case .general: return i18n.translate(zh: "通用", en: "General", locale: locale)
+        case .openAccess: return i18n.translate(zh: "开放接入", en: "Open Access", locale: locale)
+        case .permissions: return i18n.translate(zh: "系统权限", en: "Permissions", locale: locale)
+        case .logs: return i18n.translate(zh: "操作日志", en: "Activity Log", locale: locale)
+        case .advanced: return i18n.translate(zh: "高级", en: "Advanced", locale: locale)
+        case .about: return i18n.translate(zh: "关于", en: "About", locale: locale)
         }
     }
 }
@@ -111,7 +114,7 @@ public struct FlxIosSettingsMobileList: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(FlxV1SettingsTab.allCases) { tab in
-                        Button(tab.rawValue) { selectedTab = tab }
+                        Button(FlxIosV1SettingsTabTitle.title(for: tab, locale: Locale.preferredLanguages.first ?? "en")) { selectedTab = tab }
                             .font(.system(size: 12, weight: selectedTab == tab ? .semibold : .regular))
                             .padding(.horizontal, 10)
                             .frame(minHeight: 32)
@@ -162,8 +165,7 @@ public struct FlxIosSettingsTabDetail: View {
                 switch tab {
                 case .general:
                     let activeLocale = Locale.preferredLanguages.first ?? "en"
-                    let isZh = activeLocale.replacingOccurrences(of: "_", with: "-").lowercased().hasPrefix("zh")
-                    Text(isZh ? "主题（系统 / 浅色 / 深色）" : "Theme (System / Light / Dark)")
+                    Text(FlxIosDynamicI18n.shared.translate(zh: "外观", en: "Appearance", locale: activeLocale))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(palette.textPrimary.color)
                     HStack(spacing: 6) {

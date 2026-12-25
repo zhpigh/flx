@@ -29,9 +29,27 @@ public enum UiCopyCatalog {
 
     private static let loaded: DecodedCatalog = decodeCatalog()
 
+    public static var bundledLocaleCodes: [String] { Array(loaded.indexedTables.keys).sorted() }
+
     #if !FLX_LEAN_RELEASE
     public static var allEnglishKeys: Set<String> {
         loaded.allEnglishKeys
+    }
+
+    private static let auditRepoPacks: [String: [String: String]] = {
+        var out: [String: [String: String]] = [:]
+        for spec in SovereignLanguages.concreteSpecs where !DynamicI18nPackStore.isBuiltin(spec.code) {
+            if let pack = DynamicI18nPackStore.loadRepoPackForAudit(code: spec.code) {
+                out[spec.code] = pack.ui
+                if spec.code == "zh-TW" { out["zh-Hant"] = pack.ui }
+            }
+        }
+        return out
+    }()
+
+    private static var allowDebugAuditPackLookup: Bool {
+        let env = ProcessInfo.processInfo.environment
+        return env["FLX_I18N_PACK_BASE_URL"] == nil && env["FLX_I18N_CACHE_DIR"] == nil
     }
 
     internal static var allTablesForAudit: [String: [String: String]] {
@@ -44,6 +62,9 @@ public enum UiCopyCatalog {
             }
             out[loc] = d
         }
+        for loc in ["zh-Hant", "ja", "de", "ar", "ko", "fr", "es", "pt", "ru", "hi"] {
+            if let dict = auditRepoPacks[loc] { out[loc] = dict }
+        }
         return out
     }
 
@@ -53,42 +74,74 @@ public enum UiCopyCatalog {
     #endif
 
     public static func hasDirectTranslation(key: String, locale: String) -> Bool {
-        guard let idx = loaded.keyToIndex[key], let arr = loaded.indexedTables[locale], idx < arr.count else { return false }
-        return !arr[idx].isEmpty
+        if let idx = loaded.keyToIndex[key], let arr = loaded.indexedTables[locale], idx < arr.count, !arr[idx].isEmpty {
+            return true
+        }
+        #if !FLX_LEAN_RELEASE
+        if let v = auditRepoPacks[locale]?[key], !v.isEmpty { return true }
+        #endif
+        return false
     }
 
     @inline(never)
-    public static func translate(id: Int, chain: [String]) -> String {
+    public static func translate(
+        id: Int,
+        chain: [String],
+        packStore: DynamicI18nPackStore = .shared
+    ) -> String {
         guard id >= 0 && id < loaded.keys.count else { return "" }
+        let key = loaded.keys[id]
         for tag in chain {
             if let arr = loaded.indexedTables[tag], id < arr.count {
                 let v = arr[id]
                 if !v.isEmpty { return v }
             }
+            let canon = SovereignLanguages.normalizeStandardCode(tag)
+            if canon != "system" && !DynamicI18nPackStore.isBuiltin(canon) {
+                if let dyn = packStore.uiValue(code: canon, key: key), !dyn.isEmpty {
+                    return dyn
+                }
+                #if !FLX_LEAN_RELEASE
+                if packStore === DynamicI18nPackStore.shared && allowDebugAuditPackLookup,
+                   let auditVal = auditRepoPacks[tag]?[key] ?? auditRepoPacks[canon]?[key], !auditVal.isEmpty {
+                    return auditVal
+                }
+                #endif
+            }
         }
         if let en = loaded.indexedTables["en"], id < en.count, !en[id].isEmpty { return en[id] }
-        return loaded.keys[id]
+        return key
     }
 
     @inline(never)
-    public static func translate(id: Int, chain: [String], params: [String: String]) -> String {
-        let template = translate(id: id, chain: chain)
+    public static func translate(
+        id: Int,
+        chain: [String],
+        params: [String: String],
+        packStore: DynamicI18nPackStore = .shared
+    ) -> String {
+        let template = translate(id: id, chain: chain, packStore: packStore)
         return params.isEmpty ? template : GlobalLocaleStore.interpolate(template, params: params)
-    }
-
-    @inline(never)
-    public static func translate(key: String, chain: [String]) -> String {
-        guard let idx = loaded.keyToIndex[key] else { return key }
-        return translate(id: idx, chain: chain)
     }
 
     @inline(never)
     public static func translate(
         key: String,
         chain: [String],
-        params: [String: String]
+        packStore: DynamicI18nPackStore = .shared
     ) -> String {
-        let template = translate(key: key, chain: chain)
+        guard let idx = loaded.keyToIndex[key] else { return key }
+        return translate(id: idx, chain: chain, packStore: packStore)
+    }
+
+    @inline(never)
+    public static func translate(
+        key: String,
+        chain: [String],
+        params: [String: String],
+        packStore: DynamicI18nPackStore = .shared
+    ) -> String {
+        let template = translate(key: key, chain: chain, packStore: packStore)
         return params.isEmpty ? template : GlobalLocaleStore.interpolate(template, params: params)
     }
 

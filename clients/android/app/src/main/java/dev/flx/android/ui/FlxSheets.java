@@ -290,19 +290,7 @@ public final class FlxSheets {
         Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, SettingsTabView.Callbacks cb
     ) {
         dismissActive();
-        LinearLayout card = FlxUiKit.mobCard(act, p);
-        final Dialog[] dlg = new Dialog[1];
-        String cur = store.getLocaleId();
-        for (int i = 0; i < FlxStrings.LOCALE_OPTIONS.length; i++) {
-            final String id = FlxStrings.LOCALE_OPTIONS[i][0];
-            String lbl = "system".equals(id) ? s.t("settings.theme_system") : FlxStrings.LOCALE_OPTIONS[i][1];
-            if (i > 0) card.addView(FlxUiKit.hairline(act, p, 0));
-            card.addView(pickRow(act, p, lbl, null, id.equals(cur), v -> {
-                if (dlg[0] != null) dlg[0].dismiss();
-                cb.onSelectLocale(id);
-            }));
-        }
-        dlg[0] = track(FlxUiKit.showBottomSheet(act, p, s.t("settings.language"), card));
+        track(FlxUiKit.showBottomSheet(act, p, s.t("settings.language"), SettingsDetailView.buildLanguageSheetBody(act, p, s, store, cb)));
     }
 
     public static void showDnsSheet(Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, Runnable refresh) {
@@ -372,7 +360,7 @@ public final class FlxSheets {
             new Runnable[]{() -> cb.onDeleteRule(r.id)});
     }
 
-    private static View pickRow(
+    static View pickRow(
         Activity act, FlxPalette p, String title, String sub, boolean selected, View.OnClickListener onClick
     ) {
         LinearLayout row = new LinearLayout(act);

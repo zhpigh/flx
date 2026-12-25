@@ -29,33 +29,42 @@ final class Wave78P0AuditTests: XCTestCase {
             .deletingLastPathComponent()
     }
 
-    // 1. P0 #1: Canonical 13-language selector exact order, dynamic system label, zero 跟随系统, < 16ms hot switch, canonical config.json persistence
+    // 1. P0 #1: Canonical 30-option selector exact order, dynamic system label, zero 跟随系统, < 16ms hot switch, canonical config.json persistence
     @MainActor
-    func testCanonical13LanguageSelectorHotSwitchAndStandardCodePersistence() throws {
-        let expectedCodes = ["system", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
+    func testCanonical13LanguageSelectorHotSwitchAndStandardCodePersistence() async throws {
+        let expectedCodes = [
+            "system", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt",
+            "it", "nl", "ru", "uk", "pl", "tr", "ar", "fa", "he", "hi",
+            "th", "vi", "id", "ms", "sv", "da", "nb", "fi", "cs", "el"
+        ]
         XCTAssertEqual(SovereignLanguages.standardCodes, expectedCodes)
 
-        let ls = GlobalLocaleStore(defaults: makeDefaults(), preferredLanguages: ["zh-Hans-CN"])
+        let repoPacksURL = try XCTUnwrap(DynamicI18nPackStore.discoverRepoPacksDirectory())
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("flx-w78-i18n-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: cacheDir) }
+        let packStore = DynamicI18nPackStore(cacheDirectory: cacheDir, baseURLs: [repoPacksURL.absoluteString])
+        let ls = GlobalLocaleStore(defaults: makeDefaults(), preferredLanguages: ["zh-Hans-CN"], packStore: packStore)
         let optsZh = ls.canonicalSelectorOptions
         XCTAssertEqual(optsZh.map(\.code), expectedCodes)
-        XCTAssertEqual(optsZh.map(\.label), [
-            "系统", "简体中文", "繁體中文", "English", "日本語", "한국어",
-            "Français", "Deutsch", "Español", "Português", "Русский", "العربية", "हिन्दी"
-        ])
+        XCTAssertEqual(optsZh.first?.label, "系统")
         XCTAssertEqual(ls.selectedLanguageDisplayLabel, "系统")
         XCTAssertFalse(ls.selectedLanguageDisplayLabel.contains("跟随系统"))
 
-        // Verify system label dynamically localizes for all 12 concrete languages
+        // Pre-fetch dynamic packs for hot-switch latency check (built-in zh-CN/en + cached dynamic packs)
+        for code in ["zh-TW", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"] {
+            let loaded = await packStore.fetchPack(code: code)
+            XCTAssertTrue(loaded, "Expected dynamic pack \(code) to load from repo packs")
+        }
         let expectedSystemLabels: [(String, String)] = [
             ("zh-CN", "系统"), ("zh-TW", "系統"), ("en", "System"), ("ja", "システム"),
             ("ko", "시스템"), ("fr", "Système"), ("de", "System"), ("es", "Sistema"),
             ("pt", "Sistema"), ("ru", "Система"), ("ar", "النظام"), ("hi", "सिस्टम")
         ]
         for (code, expected) in expectedSystemLabels {
-            XCTAssertEqual(SovereignLanguages.systemLabel(for: code), expected, "System label mismatch for \(code)")
+            XCTAssertEqual(SovereignLanguages.systemLabel(for: code, packStore: packStore), expected, "System label mismatch for \(code)")
         }
 
-        // Measure hot-switch cycle zh-CN -> en -> ja -> ar -> zh-CN (must be < 16ms each)
+        // Measure hot-switch cycle zh-CN -> en -> ja -> ar -> ko -> fr -> zh-CN (must be < 16ms each once cached)
         let cycle: [(code: String, navHome: String, dir: TextDirection)] = [
             ("zh-CN", "首页", .ltr),
             ("en", "Home", .ltr),

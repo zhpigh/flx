@@ -74,17 +74,17 @@ func RulesPageView(
         }
         if viewModel.v1State.isDefaultRuleGroupActive {
             let rsCount = viewModel.v1State.remoteRuleSets.count
-            let rsSuffix = rsCount > 0 ? " · 已关联 \(rsCount) 个远程集" : ""
+            let rsSuffix = rsCount > 0 ? V1Copy.f(localeStore, " · 已关联 {0} 个远程集", "\(rsCount)") : ""
             rows.append(
                 flxH4(8,
-                    palette.n("内置规则库（GeoSite / GeoIP）· \(viewModel.v1State.geoVersion)\(rsSuffix)", _fs(22, 0, 23, 1)).flxFillWLead(),
+                    palette.n(V1Copy.f(localeStore, "内置规则库（GeoSite / GeoIP）· {0}{1}", viewModel.v1State.geoVersion, rsSuffix), _fs(22, 0, 23, 1)).flxFillWLead(),
                     flxSpacer(4),
-                    _flxPlainBtn(palette.t("管理", _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
+                    _flxPlainBtn(palette.t(V1Copy.t(localeStore, "管理"), _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
                         viewModel.v1State.isRuleDbSheetPresented = true
                         viewModel.v1State.notifyChange()
                         flxTask { await viewModel.refreshRemoteRuleSets() }
                     },
-                    _flxPlainTask(palette.t("检查更新", _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
+                    _flxPlainTask(palette.t(V1Copy.t(localeStore, "检查更新"), _fs(22, 1, 22)).flxPadH(6).flxFrame(height: 22)) {
                         await viewModel.triggerGeoSiteUpdate()
                     }
                 )
@@ -140,16 +140,16 @@ func RulesPageView(
         )
         if let quick = viewModel.instantRuleMatchPreview(for: b.s0) {
             let actColor: Color = quick.action == "direct" ? palette.statusGreen : (quick.action == "block" ? palette.statusRed : palette.accent)
-            let actText = quick.action == "direct" ? "直连" : (quick.action == "block" ? "拦截" : "代理")
+            let actText = V1Copy.t(localeStore, quick.action == "direct" ? "直连" : (quick.action == "block" ? "拦截" : "代理"))
             let exitSuffix = quick.outboundLabel.map { " · \($0)" } ?? ""
             items.append(
                 flxH5(8,
-                    palette.t("域名命中预演", _fs(22, 0, 23)),
+                    palette.t(V1Copy.t(localeStore, "域名命中预演"), _fs(22, 0, 23)),
                     palette.m(quick.query, _fs(22, 1, 21, 5)),
                     palette.t("→", _fs(22, 0, 23)),
                     flxText("\(quick.matchedRuleName) · \(actText)\(exitSuffix)", 11, .medium, actColor)
                         .flxPadH(7).flxFrame(height: 20).craftBg(actColor.opacity(palette.isDark ? 0.14 : 0.10), radius: 5),
-                    flxH2(6, flxSpacer(4), palette.b("+ 建规则", nil, _bf(22, 8, 22, false, false)) {
+                    flxH2(6, flxSpacer(4), palette.b(V1Copy.t(localeStore, "+ 建规则"), nil, _bf(22, 8, 22, false, false)) {
                         viewModel.openAddRuleSheet()
                     })
                 )

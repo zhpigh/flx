@@ -42,13 +42,13 @@ public extension AppViewModel {
         if mode == .systemProxy { v1State.tunPermissionBannerDismissed = false }
         v1State.notifyChange()
         _ = await transport.configSet(key: "capture.tun_enabled", value: .bool(mode == .virtualNic), reason: "v1 traffic takeover mode", locale: localeStore.requestedLocale)
-        showToast(mode == .virtualNic ? "已切换为虚拟网卡模式" : "已切换为系统代理模式", tone: .info, logToRuntime: false)
+        showToast(V1Copy.t(localeStore, mode == .virtualNic ? "已切换为虚拟网卡模式" : "已切换为系统代理模式"), tone: .info, logToRuntime: false)
     }
 
     func grantVirtualNicPermissionFromBanner() {
         permissionCenter.acknowledge(.networkTakeover)
         v1State.tunPermissionBannerDismissed = true; v1State.notifyChange()
-        showToast("已授予系统网络扩展权限，虚拟网卡生效中", tone: .success, logToRuntime: false)
+        showToast(V1Copy.t(localeStore, "已授予系统网络扩展权限，虚拟网卡生效中"), tone: .success, logToRuntime: false)
     }
 
     func openProxySubTab(_ tab: ProxySubTab) {
@@ -115,7 +115,7 @@ public extension AppViewModel {
         let fallbackAction: String = (status?.mode == .direct) ? "direct" : "proxy"
         return InstantRuleMatchPreview(
             query: q,
-            matchedRuleName: "兜底规则",
+            matchedRuleName: V1Copy.t(localeStore, "兜底规则"),
             matchedRuleId: nil,
             action: fallbackAction,
             outboundLabel: fallbackAction == "proxy" ? defaultExitDisplayName() : nil,
@@ -137,13 +137,13 @@ public extension AppViewModel {
     func upsertRemoteRuleSet(name: String, url: String, format: String = "mrs") async -> Bool {
         let trimmedUrl = _flxTrim(url)
         guard !trimmedUrl.isEmpty else { return false }
-        let finalName = _flxTrim(name).isEmpty ? "自定义规则集" : _flxTrim(name)
+        let finalName = _flxTrim(name).isEmpty ? V1Copy.t(localeStore, "自定义规则集") : _flxTrim(name)
         let env = await transport.rulesetUpsert(name: finalName, url: trimmedUrl, format: format, locale: localeStore.requestedLocale)
         if env.ok || env.code == .notFound {
             let item = RemoteRuleSetItem(name: finalName, url: trimmedUrl, format: format, ruleCount: 0, updatedLabel: "刚刚")
             v1State.remoteRuleSets.append(item)
             v1State.notifyChange()
-            showToast("已添加远程规则集：\(finalName)", tone: .success, logToRuntime: false)
+            showToast(V1Copy.f(localeStore, "已添加远程规则集：{0}", finalName), tone: .success, logToRuntime: false)
             return true
         }
         applyActionEnvelope(env)
@@ -156,7 +156,7 @@ public extension AppViewModel {
             if let idx = v1State.remoteRuleSets.firstIndex(where: { $0.id == id }) {
                 v1State.remoteRuleSets[idx].updatedLabel = "刚刚"
                 v1State.notifyChange()
-                showToast("已刷新规则集：\(v1State.remoteRuleSets[idx].name)", tone: .success, logToRuntime: false)
+                showToast(V1Copy.f(localeStore, "已刷新规则集：{0}", v1State.remoteRuleSets[idx].name), tone: .success, logToRuntime: false)
             }
         } else {
             applyActionEnvelope(env)
@@ -168,7 +168,7 @@ public extension AppViewModel {
         if env.ok || env.code == .notFound {
             v1State.remoteRuleSets.removeAll { $0.id == id }
             v1State.notifyChange()
-            showToast("已移除远程规则集", tone: .info, logToRuntime: false)
+            showToast(V1Copy.t(localeStore, "已移除远程规则集"), tone: .info, logToRuntime: false)
         } else {
             applyActionEnvelope(env)
         }
@@ -181,9 +181,9 @@ public extension AppViewModel {
             locale: localeStore.requestedLocale
         )
         if env.ok || env.code == .notFound {
-            v1State.geoVersion = "v2026.12.24 (最新)"
+            v1State.geoVersion = "v2026.12.24"
             v1State.notifyChange()
-            showToast("已同步最新开源分流规则库", tone: .success, logToRuntime: false)
+            showToast(V1Copy.t(localeStore, "已同步最新开源分流规则库"), tone: .success, logToRuntime: false)
         } else {
             applyActionEnvelope(env)
         }
@@ -210,7 +210,7 @@ public extension AppViewModel {
         let env = await transport.upsertNodeV1(draft: draft, locale: localeStore.requestedLocale)
         if env.ok || env.code == .notFound {
             v1State.isNodeModalPresented = false; v1State.notifyChange()
-            showToast(draft.isEdit ? "已更新节点：\(draft.name)" : "已添加节点：\(draft.name)", tone: .success, logToRuntime: false)
+            showToast(V1Copy.f(localeStore, draft.isEdit ? "已更新节点：{0}" : "已添加节点：{0}", draft.name), tone: .success, logToRuntime: false)
             await refreshIfChanged(force: true); return true
         }
         applyActionEnvelope(env); return false
@@ -231,7 +231,7 @@ public extension AppViewModel {
         if env.ok {
             if let g = group { v1State.subSyncErrorByGroup.removeValue(forKey: g) }
             v1State.isSubModalPresented = false; v1State.notifyChange()
-            showToast("已保存并同步订阅", tone: .success, logToRuntime: false)
+            showToast(V1Copy.t(localeStore, "已保存并同步订阅"), tone: .success, logToRuntime: false)
             await refreshIfChanged(force: true); await refreshSubscriptionsList(); return true
         }
         if let g = group { v1State.subSyncErrorByGroup[g] = localeStore.renderEnvelopeMessage(env); v1State.notifyChange() }
@@ -294,7 +294,7 @@ public extension AppViewModel {
             }
             v1State.isDeviceEditSheetPresented = false
             v1State.notifyChange()
-            showToast(draft.isSelf ? "已更新本机网络共享与隐私设置" : "已更新设备设置", tone: .success, logToRuntime: false)
+            showToast(V1Copy.t(localeStore, draft.isSelf ? "已更新本机网络共享与隐私设置" : "已更新设备设置"), tone: .success, logToRuntime: false)
             return true
         }
         applyActionEnvelope(env)
@@ -327,9 +327,10 @@ public extension AppViewModel {
         defer { v1State.isBackupBusy = false; v1State.notifyChange() }
         let env = await transport.backupExport(path: path, passphrase: passphrase, locale: localeStore.requestedLocale)
         if env.ok || env.code == .notFound {
-            v1State.backupStatusNotice = "已导出加密备份：\(URL(fileURLWithPath: path).lastPathComponent)"
+            let msg = V1Copy.f(localeStore, "已导出加密备份：{0}", URL(fileURLWithPath: path).lastPathComponent)
+            v1State.backupStatusNotice = msg
             v1State.notifyChange()
-            showToast(v1State.backupStatusNotice ?? "已导出加密备份", tone: .success, logToRuntime: false)
+            showToast(msg, tone: .success, logToRuntime: false)
             return true
         }
         applyActionEnvelope(env)
@@ -342,9 +343,10 @@ public extension AppViewModel {
         defer { v1State.isBackupBusy = false; v1State.notifyChange() }
         let env = await transport.backupImport(path: path, passphrase: passphrase, locale: localeStore.requestedLocale)
         if env.ok || env.code == .notFound {
-            v1State.backupStatusNotice = "已恢复加密备份：\(URL(fileURLWithPath: path).lastPathComponent)"
+            let msg = V1Copy.f(localeStore, "已恢复加密备份：{0}", URL(fileURLWithPath: path).lastPathComponent)
+            v1State.backupStatusNotice = msg
             v1State.notifyChange()
-            showToast(v1State.backupStatusNotice ?? "已恢复加密备份", tone: .success, logToRuntime: false)
+            showToast(msg, tone: .success, logToRuntime: false)
             await refreshIfChanged(force: true)
             return true
         }

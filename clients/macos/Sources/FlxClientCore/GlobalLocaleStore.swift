@@ -13,30 +13,42 @@ public final class GlobalLocaleStore: ObservableObject {
     @Published public private(set) var systemDetectedLocale: String
     @Published public private(set) var entries: [GlobalLocaleEntry] = []
     @Published public private(set) var loadedPacks: [String: [String: String]] = [:]
+    @Published public private(set) var loadingLanguageCode: String? = nil
+    @Published public private(set) var dynamicPackRevision: Int = 0
 
     private final class State {
         let explicitLocalesDir: URL?
         var resolvedLocalesDir: URL?
         var didDiscoverLocalesDir: Bool = false
         let defaults: UserDefaults
+        let packStore: DynamicI18nPackStore
         var entryIndex: [String: GlobalLocaleEntry] = [:]
         var packedTables: [String: [String: String]]?
         var archiveLoaded: Bool = false
         var prewarmTask: Task<Void, Never>?
-        init(explicitLocalesDir: URL?, defaults: UserDefaults) {
-            self.explicitLocalesDir = explicitLocalesDir; self.defaults = defaults
+        var packLoadTask: Task<Void, Never>?
+        var packLoadGeneration: UInt64 = 0
+        init(explicitLocalesDir: URL?, defaults: UserDefaults, packStore: DynamicI18nPackStore) {
+            self.explicitLocalesDir = explicitLocalesDir; self.defaults = defaults; self.packStore = packStore
         }
     }
     private let s: State
+
+    public var packStore: DynamicI18nPackStore { s.packStore }
+    public var isLoadingLanguagePack: Bool { loadingLanguageCode != nil }
+    public var loadingLanguageNativeName: String? {
+        loadingLanguageCode.map { SovereignLanguages.nativeSelfName(for: $0) }
+    }
 
     public init(
         localesDirectory: URL? = nil,
         defaults: UserDefaults = .standard,
         preferredLanguages: [String]? = nil,
         deferArchiveLoad: Bool = false,
-        initialPreference: String? = nil
+        initialPreference: String? = nil,
+        packStore: DynamicI18nPackStore = .shared
     ) {
-        self.s = State(explicitLocalesDir: localesDirectory, defaults: defaults)
+        self.s = State(explicitLocalesDir: localesDirectory, defaults: defaults, packStore: packStore)
         self.systemDetectedLocale = BCP47Resolver.detectSystemLocale(
             preferredLanguages: preferredLanguages ?? Locale.preferredLanguages
         )
@@ -61,9 +73,13 @@ public final class GlobalLocaleStore: ObservableObject {
         } else {
             ensureFullArchiveLoaded()
         }
+        ensureDynamicPackReadyOrFetch(for: activeCanonicalLanguageCode)
     }
 
-    deinit { s.prewarmTask?.cancel() }
+    deinit {
+        s.prewarmTask?.cancel()
+        s.packLoadTask?.cancel()
+    }
 
     private func currentLocalesDir() -> URL? {
         if !s.didDiscoverLocalesDir {
@@ -140,16 +156,18 @@ public final class GlobalLocaleStore: ObservableObject {
         return code == "system" ? SovereignLanguages.normalizeConcreteCode(systemDetectedLocale) : code
     }
 
-    /// Exact 13-item canonical language picker options (`sovereign-i18n-core` locked order).
+    /// Exact 30-item canonical language picker options (`FLX_LANG_OPTS` locked order).
     public var canonicalSelectorOptions: [SovereignLanguageOption] {
-        SovereignLanguages.selectorOptions(activeCode: activeCanonicalLanguageCode)
+        _ = dynamicPackRevision
+        return SovereignLanguages.selectorOptions(activeCode: activeCanonicalLanguageCode, packStore: s.packStore)
     }
 
     /// Display label for the currently selected language in Settings -> General (never `"跟随系统"`).
     public var selectedLanguageDisplayLabel: String {
+        _ = dynamicPackRevision
         let code = canonicalLanguageCode
         return code == "system"
-            ? SovereignLanguages.systemLabel(for: activeCanonicalLanguageCode)
+            ? SovereignLanguages.systemLabel(for: activeCanonicalLanguageCode, packStore: s.packStore)
             : SovereignLanguages.nativeSelfName(for: code)
     }
 
@@ -159,15 +177,45 @@ public final class GlobalLocaleStore: ObservableObject {
         if trimmed.isEmpty || _flxLow(trimmed) == "system" { normalized = "system" }
         else if let canon = BCP47Resolver.canonicalize(trimmed) { normalized = canon }
         else { return }
-        guard preference != normalized else { return }
-        preference = normalized
-        s.defaults.set(normalized, forKey: Self.storageKey)
+        let changed = (preference != normalized)
+        if changed {
+            preference = normalized
+            s.defaults.set(normalized, forKey: Self.storageKey)
+        }
+        let target = activeCanonicalLanguageCode
+        ensureDynamicPackReadyOrFetch(for: target)
+        guard changed else { return }
         if s.archiveLoaded {
             _ = ensureActivePacksLoaded()
         } else {
-            // Load loose single JSON if present (fast, zero LZMA), and hydrate archive off-main without cancelling prewarm.
             _ = loadLooseActivePacksIfPresent()
             prewarmArchiveInBackground()
+        }
+    }
+
+    public func waitForDynamicPackLoad() async {
+        await s.packLoadTask?.value
+    }
+
+    private func ensureDynamicPackReadyOrFetch(for concreteCode: String) {
+        let canon = SovereignLanguages.normalizeConcreteCode(concreteCode)
+        s.packLoadGeneration &+= 1
+        let gen = s.packLoadGeneration
+        s.packLoadTask?.cancel()
+        s.packLoadTask = nil
+        if DynamicI18nPackStore.isBuiltin(canon) || s.packStore.loadFromDiskCacheIfPresent(code: canon) {
+            if loadingLanguageCode != nil { loadingLanguageCode = nil }
+            dynamicPackRevision &+= 1
+            return
+        }
+        loadingLanguageCode = canon
+        let store = s.packStore
+        s.packLoadTask = Task { @MainActor [weak self] in
+            let ok = await store.fetchPack(code: canon)
+            guard let self, self.s.packLoadGeneration == gen else { return }
+            self.s.packLoadTask = nil
+            self.loadingLanguageCode = nil
+            if ok { self.dynamicPackRevision &+= 1 }
         }
     }
 
@@ -248,16 +296,16 @@ public final class GlobalLocaleStore: ObservableObject {
         return ui("err.internal")
     }
 
-    @inline(never) public func ui(_ key: String) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale)) }
-    @inline(never) public func ui(_ key: String, params: [String: String]) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: params) }
-    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: String) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: v1]) }
-    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: Int) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: String(v1)]) }
-    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: String, _ k2: String, _ v2: String) -> String { UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: v1, k2: v2]) }
-    @inline(never) public func ui(_ id: Int) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale)) }
-    @inline(never) public func ui(_ id: Int, params: [String: String]) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: params) }
-    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: String) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: v1]) }
-    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: Int) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: String(v1)]) }
-    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: String, _ k2: String, _ v2: String) -> String { UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: v1, k2: v2]) }
+    @inline(never) public func ui(_ key: String) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), packStore: s.packStore) }
+    @inline(never) public func ui(_ key: String, params: [String: String]) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: params, packStore: s.packStore) }
+    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: String) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: v1], packStore: s.packStore) }
+    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: Int) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: String(v1)], packStore: s.packStore) }
+    @inline(never) public func ui(_ key: String, _ k1: String, _ v1: String, _ k2: String, _ v2: String) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(key: key, chain: fallbackChain(for: requestedLocale), params: [k1: v1, k2: v2], packStore: s.packStore) }
+    @inline(never) public func ui(_ id: Int) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), packStore: s.packStore) }
+    @inline(never) public func ui(_ id: Int, params: [String: String]) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: params, packStore: s.packStore) }
+    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: String) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: v1], packStore: s.packStore) }
+    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: Int) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: String(v1)], packStore: s.packStore) }
+    @inline(never) public func ui(_ id: Int, _ k1: String, _ v1: String, _ k2: String, _ v2: String) -> String { _ = dynamicPackRevision; return UiCopyCatalog.translate(id: id, chain: fallbackChain(for: requestedLocale), params: [k1: v1, k2: v2], packStore: s.packStore) }
 
     @discardableResult
     public func loadAllBundledPacks() -> [String] {

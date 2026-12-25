@@ -2,19 +2,20 @@
 
 import Foundation
 
-/// Compact LZMA2-backed reactive V1 12-language copy catalog shared by all macOS V1 views,
-/// modals, Settings 6 tabs, and Menubar popover (`zh-CN`, `zh-TW`, `en`, `ja`, `ko`, `fr`,
-/// `de`, `es`, `pt`, `ru`, `ar`, `hi`). Shares the single `FlxCopyBlob` LZMA2 stream with
-/// `UiCopyCatalog` for maximum cross-dictionary compression.
+/// Compact LZMA2-backed reactive V1 copy catalog with built-in `zh-CN` + `en` ONLY.
+/// The other 27 languages are dynamically loaded & cached via `DynamicI18nPackStore`,
+/// silently falling back to built-in `en` on failure or while loading (zero Chinese leaks).
 public enum V1Copy {
     @MainActor @inline(never)
     public static func t(_ localeStore: GlobalLocaleStore, _ zh: String) -> String {
-        resolve(code: localeStore.activeCanonicalLanguageCode, zh: zh)
+        _ = localeStore.dynamicPackRevision
+        return resolve(code: localeStore.activeCanonicalLanguageCode, zh: zh, packStore: localeStore.packStore)
     }
 
     @MainActor @inline(never)
     public static func f(_ localeStore: GlobalLocaleStore, _ zh: String, _ args: String...) -> String {
-        var out = resolve(code: localeStore.activeCanonicalLanguageCode, zh: zh)
+        _ = localeStore.dynamicPackRevision
+        var out = resolve(code: localeStore.activeCanonicalLanguageCode, zh: zh, packStore: localeStore.packStore)
         for (idx, val) in args.enumerated() {
             out = out.replacingOccurrences(of: "{\(idx)}", with: val)
         }
@@ -22,14 +23,18 @@ public enum V1Copy {
     }
 
     @inline(never)
-    public static func resolve(code: String, zh: String) -> String {
+    public static func resolve(
+        code: String,
+        zh: String,
+        packStore: DynamicI18nPackStore = .shared
+    ) -> String {
         let canon = SovereignLanguages.normalizeConcreteCode(code)
         if canon == "zh-CN" { return zh }
+        if canon != "en", let dyn = packStore.v1Value(code: canon, zh: zh), !dyn.isEmpty {
+            return dyn
+        }
         let cat = catalog
         guard let idx = cat.keyToIndex[zh] else { return zh }
-        if let vals = cat.tables[canon], idx < vals.count, !vals[idx].isEmpty {
-            return vals[idx]
-        }
         if let enVals = cat.tables["en"], idx < enVals.count, !enVals[idx].isEmpty {
             return enVals[idx]
         }
@@ -37,6 +42,8 @@ public enum V1Copy {
     }
 
     public static var allKeys: [String] { catalog.keys }
+
+    public static var bundledLocaleCodes: [String] { Array(catalog.tables.keys).sorted() }
 
     public static let supportedConcreteCodes: [String] = SovereignLanguages.concreteSpecs.map(\.code)
 

@@ -34,10 +34,25 @@ enum V1AdvancedAndAboutViews {
                 trailing
             ).flxPad(14, 11)
         }
+        let langSubtitle: AnyView
+        if let loadingCode = localeStore.loadingLanguageCode {
+            let targetName = SovereignLanguages.nativeSelfName(for: loadingCode)
+            langSubtitle = flxH2(5,
+                V1SharedUI.monochromeSpinner(size: 11, lineWidth: 1.4, color: p.textSecondary),
+                p.t(V1Copy.f(localeStore, "正在加载 {0} 语言包…", targetName), _fs(23, 0, 22, 1))
+            )
+        } else {
+            langSubtitle = p.t(L("界面语言设置"), _fs(23, 0, 22, 1))
+        }
+        let langRow = flxH3(12,
+            flxV2(2, p.t(L("语言"), _fs(26, 1, 21, 1)), langSubtitle).flxFillWLead(),
+            flxSpacer(4),
+            languagePicker
+        ).flxPad(14, 11)
         let appearanceCard = flxVL(0, [
             row(L("外观"), L("选择系统、浅色或深色模式"), themeSeg),
             p.div(),
-            row(L("语言"), L("界面语言设置"), languagePicker)
+            langRow
         ]).craftElevatedCard(palette: p, cornerRadius: 10)
         var startupRows: [AnyView] = [
             row(L("开机自动启动"), L("登录 macOS 时自动在后台启动 flx"),
