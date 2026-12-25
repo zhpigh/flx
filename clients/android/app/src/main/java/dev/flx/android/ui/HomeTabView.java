@@ -266,6 +266,7 @@ public final class HomeTabView {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4));
+        row.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
         row.setOnClickListener(onClick);
         row.addView(FlxUiKit.label(ctx, p, label, 12, true));
         ImageView ch = new ImageView(ctx);
@@ -288,6 +289,7 @@ public final class HomeTabView {
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         cell.setAlpha(alpha);
         cell.setContentDescription(debugId);
+        cell.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
         cell.setOnClickListener(onClick);
 
         TextView t1 = FlxUiKit.muted(ctx, p, l1, 10);
@@ -334,6 +336,7 @@ public final class HomeTabView {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11));
         if (ipAddr != null && !ipAddr.isEmpty()) {
+            row.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
             row.setOnClickListener(v -> {
                 ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-ip", ipAddr));

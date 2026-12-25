@@ -257,7 +257,7 @@ public final class NodesTabView {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(selected ? p.bgExpand : p.bgCard);
+        row.setBackground(FlxUiKit.pressableRect(ctx, selected ? p.bgExpand : p.bgCard, 0, 0, !p.isLightSurface, false));
         row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
         row.setOnClickListener(v -> cb.onSelectNode(node.id));
 
@@ -325,6 +325,7 @@ public final class NodesTabView {
     private static View miniIconBtn(Context ctx, FlxPalette p, FlxIcons.Kind kind, View.OnClickListener onClick) {
         FrameLayout f = new FrameLayout(ctx);
         f.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 28), FlxUiKit.dp(ctx, 28)));
+        f.setBackground(FlxUiKit.pressableOval(ctx, android.graphics.Color.TRANSPARENT, 0, !p.isLightSurface, false));
         ImageView iv = new ImageView(ctx);
         iv.setImageDrawable(FlxIcons.create(kind, p.textSecondary, FlxUiKit.dp(ctx, 14)));
         iv.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));

@@ -248,6 +248,7 @@ public final class ProxyRulesView {
 
         FrameLayout more = new FrameLayout(ctx);
         more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 32), FlxUiKit.dp(ctx, 32)));
+        more.setBackground(FlxUiKit.pressableOval(ctx, android.graphics.Color.TRANSPARENT, 0, !p.isLightSurface, false));
         ImageView mIc = new ImageView(ctx);
         mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 15)));
         mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));

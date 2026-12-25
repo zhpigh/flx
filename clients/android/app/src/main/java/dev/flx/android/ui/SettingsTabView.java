@@ -113,6 +113,7 @@ public final class SettingsTabView {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(FlxUiKit.dp(ctx, 48));
+        row.setBackground(FlxUiKit.pressableRect(ctx, p.bgCard, 0, 0, !p.isLightSurface, false));
         row.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         row.setOnClickListener(onClick);
 

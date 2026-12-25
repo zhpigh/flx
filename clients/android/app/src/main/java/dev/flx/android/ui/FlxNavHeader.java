@@ -82,6 +82,8 @@ public final class FlxNavHeader {
             LinearLayout back = new LinearLayout(act);
             back.setOrientation(LinearLayout.HORIZONTAL);
             back.setGravity(Gravity.CENTER_VERTICAL);
+            back.setBackground(FlxUiKit.pressableRect(act, android.graphics.Color.TRANSPARENT, 0, 8, !p.isLightSurface, false));
+            back.setPadding(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 4), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 4));
             back.setOnClickListener(v -> ha.onSettingsBack());
             ImageView bIc = new ImageView(act);
             bIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.BACK, p.textPrimary, FlxUiKit.dp(act, 16)));

@@ -3,8 +3,8 @@
 package dev.flx.android.ui;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
@@ -67,7 +67,7 @@ public final class FlxV1Panels {
         tv.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8));
         tv.setMinHeight(FlxUiKit.dp(ctx, 36));
         tv.setGravity(Gravity.CENTER_VERTICAL);
-        if (active) tv.setBackground(FlxUiKit.roundedRect(ctx, p.bgSidebarActive, 0, 7));
+        tv.setBackground(FlxUiKit.pressableRect(ctx, active ? p.bgSidebarActive : Color.TRANSPARENT, 0, 7, !p.isLightSurface, false));
         tv.setOnClickListener(onClick);
         return tv;
     }
@@ -95,6 +95,7 @@ public final class FlxV1Panels {
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
             item.setMinimumHeight(FlxUiKit.dp(ctx, 48));
+            item.setBackground(FlxUiKit.pressableRect(ctx, Color.TRANSPARENT, 0, 10, !p.isLightSurface, false));
             item.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             item.setOnClickListener(v -> cb.onSelectTab(idx));
 
@@ -137,11 +138,7 @@ public final class FlxV1Panels {
         int size = FlxUiKit.dp(ctx, 40);
         FrameLayout fab = new FrameLayout(ctx);
         fab.setContentDescription(s.t("fb.title"));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(p.bgCard);
-        bg.setStroke(FlxUiKit.hairlinePx(ctx), p.borderStrong);
-        fab.setBackground(bg);
+        fab.setBackground(FlxUiKit.pressableOval(ctx, p.bgCard, p.borderStrong, !p.isLightSurface, false));
         fab.setElevation(FlxUiKit.dp(ctx, 4));
 
         ImageView ic = new ImageView(ctx);

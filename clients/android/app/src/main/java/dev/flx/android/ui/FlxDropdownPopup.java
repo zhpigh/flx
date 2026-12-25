@@ -92,10 +92,11 @@ final class FlxDropdownPopup {
         btn.setOrientation(LinearLayout.HORIZONTAL);
         btn.setGravity(Gravity.CENTER_VERTICAL);
         if (chipBg) {
-            btn.setBackground(FlxUiKit.roundedRect(ctx, p.bgCard, p.borderStrong, 8));
+            btn.setBackground(FlxUiKit.pressableRect(ctx, p.bgCard, p.borderStrong, 8, !p.isLightSurface, false));
             btn.setMinimumHeight(FlxUiKit.dp(ctx, 28));
             btn.setPadding(FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, 4));
         } else {
+            btn.setBackground(FlxUiKit.pressableRect(ctx, Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
             btn.setPadding(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 7), 0);
         }
 

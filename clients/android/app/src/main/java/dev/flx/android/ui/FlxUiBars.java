@@ -45,6 +45,7 @@ final class FlxUiBars {
             if (i > 0) pill.addView(FlxUiKit.vHairline(ctx, p));
             FrameLayout cell = new FrameLayout(ctx);
             cell.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 36), FlxUiKit.dp(ctx, 34)));
+            cell.setBackground(FlxUiKit.pressableRect(ctx, Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
             ImageView iv = new ImageView(ctx);
             iv.setImageDrawable(FlxIcons.create(kinds[i], p.textSecondary, FlxUiKit.dp(ctx, 15)));
             iv.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
@@ -71,7 +72,7 @@ final class FlxUiBars {
         btn.setOrientation(LinearLayout.HORIZONTAL);
         btn.setGravity(Gravity.CENTER);
         btn.setMinimumHeight(FlxUiKit.dp(ctx, 36));
-        btn.setBackground(FlxUiKit.roundedRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 9));
+        btn.setBackground(FlxUiKit.pressableRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 9, !p.isLightSurface, primary));
         btn.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 6));
         btn.setOnClickListener(onClick);
         int fg = primary ? p.accentContrast : p.textPrimary;
@@ -116,11 +117,8 @@ final class FlxUiBars {
         if (leftLabel != null) {
             LinearLayout lBtn = FlxDropdownPopup.caretButton(ctx, p, leftLabel, 12, false, onLeft);
             lBtn.setContentDescription("flx_filter_left");
-            lBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-            ));
-            bar.addView(lBtn);
-            bar.addView(FlxUiKit.vHairline(ctx, p));
+            lBtn.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+            bar.addView(lBtn); bar.addView(FlxUiKit.vHairline(ctx, p));
         }
 
         EditText et = new EditText(ctx);

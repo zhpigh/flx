@@ -5,9 +5,12 @@ package dev.flx.android.ui;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -42,6 +45,27 @@ public final class FlxUiKit {
         d.setCornerRadius(dp(ctx, radiusDp));
         if (strokeColor != 0) d.setStroke(hairlinePx(ctx), strokeColor);
         return d;
+    }
+
+    /** Monochrome native ripple button/row surface preserving exact 1px border and corner radius. */
+    public static Drawable pressableRect(
+        Context ctx, int fillColor, int strokeColor, int radiusDp, boolean isDark, boolean isPrimary
+    ) {
+        int ripple = isPrimary ? (isDark ? 0x22000000 : 0x33FFFFFF) : (isDark ? 0x22FFFFFF : 0x16000000);
+        return new RippleDrawable(ColorStateList.valueOf(ripple), roundedRect(ctx, fillColor, strokeColor, radiusDp), roundedRect(ctx, Color.WHITE, 0, radiusDp));
+    }
+
+    /** Monochrome native circular ripple surface for icon-only buttons and FABs. */
+    public static Drawable pressableOval(Context ctx, int fillColor, int strokeColor, boolean isDark, boolean isPrimary) {
+        int ripple = isPrimary ? (isDark ? 0x22000000 : 0x33FFFFFF) : (isDark ? 0x22FFFFFF : 0x16000000);
+        GradientDrawable content = new GradientDrawable();
+        content.setShape(GradientDrawable.OVAL);
+        content.setColor(fillColor);
+        if (strokeColor != 0) content.setStroke(hairlinePx(ctx), strokeColor);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(Color.WHITE);
+        return new RippleDrawable(ColorStateList.valueOf(ripple), content, mask);
     }
 
     public static GradientDrawable topRoundedRect(Context ctx, int fillColor, int strokeColor, int radiusDp) {
@@ -139,7 +163,7 @@ public final class FlxUiKit {
         LinearLayout pill = new LinearLayout(ctx);
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(roundedRect(ctx, bg, 0, 6));
+        pill.setBackground(pressableRect(ctx, bg, 0, 6, !p.isLightSurface, false));
         pill.setPadding(dp(ctx, 6), dp(ctx, 2), dp(ctx, 7), dp(ctx, 2));
         View dot = statusDot(ctx, fg, 6);
         ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(dp(ctx, 4));
@@ -204,7 +228,7 @@ public final class FlxUiKit {
         int sz = dp(ctx, 36);
         FrameLayout btn = new FrameLayout(ctx);
         btn.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
-        btn.setBackground(roundedRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 9));
+        btn.setBackground(pressableRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 9, !p.isLightSurface, primary));
         ImageView iv = new ImageView(ctx);
         iv.setImageDrawable(FlxIcons.create(kind, primary ? p.accentContrast : p.textPrimary, dp(ctx, 16)));
         iv.setLayoutParams(new FrameLayout.LayoutParams(dp(ctx, 16), dp(ctx, 16), Gravity.CENTER));
@@ -232,7 +256,7 @@ public final class FlxUiKit {
         btn.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         btn.setGravity(Gravity.CENTER);
         btn.setMinHeight(dp(ctx, 38));
-        btn.setBackground(roundedRect(ctx, p.accent, 0, 9));
+        btn.setBackground(pressableRect(ctx, p.accent, 0, 9, !p.isLightSurface, true));
         btn.setPadding(dp(ctx, 13), dp(ctx, 8), dp(ctx, 13), dp(ctx, 8));
         btn.setOnClickListener(onClick);
         return btn;
@@ -245,7 +269,7 @@ public final class FlxUiKit {
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         btn.setGravity(Gravity.CENTER);
         btn.setMinHeight(dp(ctx, 38));
-        btn.setBackground(roundedRect(ctx, p.bgCard, p.borderStrong, 9));
+        btn.setBackground(pressableRect(ctx, p.bgCard, p.borderStrong, 9, !p.isLightSurface, false));
         btn.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7));
         btn.setOnClickListener(onClick);
         return btn;
@@ -256,6 +280,7 @@ public final class FlxUiKit {
         tv.setText(text);
         tv.setTextColor(p.textSecondary);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setBackground(pressableRect(ctx, Color.TRANSPARENT, 0, 6, !p.isLightSurface, false));
         tv.setPadding(dp(ctx, 6), dp(ctx, 4), dp(ctx, 2), dp(ctx, 4));
         tv.setOnClickListener(onClick);
         return tv;
@@ -319,7 +344,7 @@ public final class FlxUiKit {
             }
             tab.setTypeface(Typeface.create("sans-serif-medium", selected ? Typeface.BOLD : Typeface.NORMAL));
             tab.setTextColor(selected ? p.textPrimary : p.textSecondary);
-            tab.setBackground(selected ? roundedRect(ctx, p.bgSegActive, p.isLightSurface ? p.borderHairline : 0, 7) : null);
+            tab.setBackground(pressableRect(ctx, selected ? p.bgSegActive : Color.TRANSPARENT, selected && p.isLightSurface ? p.borderHairline : 0, 7, !p.isLightSurface, false));
             tab.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             tab.setOnClickListener(v -> listener.onSelectMode(id));
             bar.addView(tab);

@@ -22,7 +22,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -34,18 +33,21 @@ import android.widget.ScrollView;
  * - Single seamless Path combining rounded rect (10dp) + pointing caret triangle (7dp x 14dp),
  *   filled with `p.bgCard` and stroked with true integer 1px `p.borderStrong` (zero seam line).
  * - Genuine floating drop shadow (Light `0x2E000000`, Dark `0xB8000000`) inside transparent margin.
- * - Full-screen translucent backdrop scrim (`FLAG_DIM_BEHIND`, Light `0.18f`, Dark `0.42f`).
+ * - Status-bar-safe & nav-bar-safe translucent scrim View inside the Activity/Dialog root container
+ *   (NEVER uses FLAG_DIM_BEHIND, so top status bar & bottom 3-button nav bar stay 100% undimmed!).
  * - Exact trigger-centered arrow alignment, auto-flip above trigger if space below is tight,
  *   and strict clearance above Android 3-button virtual navigation bar.
  */
 public final class FlxPopoverBubble {
     private static PopupWindow activePopup;
+    private static View activeScrim;
 
     private FlxPopoverBubble() { }
 
     static boolean isShowing() { return activePopup != null && activePopup.isShowing(); }
 
     static void dismissActive() {
+        removeActiveScrim(false);
         PopupWindow p = activePopup;
         activePopup = null;
         if (p != null) {
@@ -78,8 +80,10 @@ public final class FlxPopoverBubble {
         pop.setClippingEnabled(false);
         ImageView caret = anchor.getTag() instanceof ImageView ? (ImageView) anchor.getTag() : null;
         float closedRot = anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 180f : 0f;
+        final View[] ownScrim = new View[1];
         pop.setOnDismissListener(() -> {
             if (activePopup == pop) activePopup = null;
+            if (ownScrim[0] != null) { detachScrimView(ownScrim[0], true); ownScrim[0] = null; }
             if (caret != null) caret.animate().rotation(closedRot).setDuration(140).start();
         });
         activePopup = pop;
@@ -168,9 +172,10 @@ public final class FlxPopoverBubble {
             pop.setContentView(host);
             if (caret != null) caret.animate().rotation(90f).setDuration(140).start();
             try {
+                ownScrim[0] = attachBodyScrim(anchor, p, statusH, navH, screenH);
                 pop.showAtLocation(anchor, Gravity.NO_GRAVITY, bubbleLeft - padH, bubbleTop - padTop);
-                applyBackdropScrim(ctx, pop, p.isLightSurface ? 0.18f : 0.42f);
             } catch (Throwable ignored) {
+                if (ownScrim[0] != null) { detachScrimView(ownScrim[0], false); ownScrim[0] = null; }
                 if (caret != null) caret.setRotation(closedRot);
             }
         };
@@ -180,22 +185,56 @@ public final class FlxPopoverBubble {
         return pop;
     }
 
-    private static void applyBackdropScrim(Context ctx, PopupWindow pop, float dimAmount) {
-        WindowManager wm = (WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
-        if (wm == null || pop.getContentView() == null) return;
-        View target = pop.getContentView().getRootView();
-        if (target == null || !(target.getLayoutParams() instanceof WindowManager.LayoutParams)) {
-            Object parent = pop.getContentView().getParent();
-            if (parent instanceof View && ((View) parent).getLayoutParams() instanceof WindowManager.LayoutParams) {
-                target = (View) parent;
-            }
+    /**
+     * Adds a translucent scrim strictly between status bar (`statusH`) and bottom nav bar (`screenH - navH`),
+     * leaving the top status bar and bottom 3-button virtual nav bar 100% undimmed.
+     */
+    private static View attachBodyScrim(View anchor, FlxPalette p, int statusH, int navH, int screenH) {
+        removeActiveScrim(false);
+        View root = anchor.getRootView();
+        if (root == null) return null;
+        View content = root.findViewById(android.R.id.content);
+        ViewGroup host = (content instanceof ViewGroup) ? (ViewGroup) content
+            : ((root instanceof ViewGroup) ? (ViewGroup) root : null);
+        if (host == null) return null;
+
+        int[] hostLoc = new int[2];
+        host.getLocationOnScreen(hostLoc);
+        int topMargin = Math.max(0, statusH - hostLoc[1]);
+        int hostBot = hostLoc[1] + host.getHeight();
+        int botMargin = Math.max(0, hostBot - (screenH - navH));
+
+        View scrim = new View(anchor.getContext());
+        scrim.setBackgroundColor(p.isLightSurface ? 0x26000000 : 0x6B000000);
+        scrim.setClickable(false);
+        scrim.setFocusable(false);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        );
+        lp.topMargin = topMargin;
+        lp.bottomMargin = botMargin;
+        scrim.setAlpha(0f);
+        host.addView(scrim, lp);
+        scrim.animate().alpha(1f).setDuration(120).start();
+        activeScrim = scrim;
+        return scrim;
+    }
+
+    private static void removeActiveScrim(boolean animate) {
+        View s = activeScrim;
+        activeScrim = null;
+        if (s != null) detachScrimView(s, animate);
+    }
+
+    private static void detachScrimView(View scrim, boolean animate) {
+        if (activeScrim == scrim) activeScrim = null;
+        if (!animate) {
+            if (scrim.getParent() instanceof ViewGroup) ((ViewGroup) scrim.getParent()).removeView(scrim);
+            return;
         }
-        if (target != null && target.getLayoutParams() instanceof WindowManager.LayoutParams) {
-            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) target.getLayoutParams();
-            lp.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-            lp.dimAmount = dimAmount;
-            try { wm.updateViewLayout(target, lp); } catch (Throwable ignored) { }
-        }
+        scrim.animate().alpha(0f).setDuration(100).withEndAction(() -> {
+            if (scrim.getParent() instanceof ViewGroup) ((ViewGroup) scrim.getParent()).removeView(scrim);
+        }).start();
     }
 
     private static Activity resolveActivity(Context ctx) {
