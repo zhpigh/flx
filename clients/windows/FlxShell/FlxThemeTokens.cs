@@ -43,7 +43,35 @@ namespace Flx.Windows.Shell
     public static class FlxThemeTokens
     {
         public const double RetinaHairlinePx = 0.5;
+        public const double OpticalAlphaScale1x = 0.415;
+        public const double IconStrokeWidth = 1.3;
         public const bool ZeroCardShadows = true;
+
+        /// Exact physical 1px hairline width in DIPs (`1.0` at 1x, `0.5` at 2x).
+        public static double HairlineWidthForScale(double displayScale) =>
+            1.0 / Math.Max(displayScale, 1.0);
+
+        /// Optical-thinning multiplier matching Chromium 0.5px subpixel coverage on 1x displays.
+        public static double OpticalBorderAlphaFactor(double displayScale) =>
+            displayScale < 1.5 ? OpticalAlphaScale1x : 0.80;
+
+        public static string ResolveBorderHairline(bool isDark, double displayScale)
+        {
+            if (displayScale < 1.5)
+            {
+                return isDark ? "rgba(255, 255, 255, 0.062)" : "rgba(0, 0, 0, 0.058)";
+            }
+            return isDark ? Dark.BorderHairline : Light.BorderHairline;
+        }
+
+        public static string ResolveBorderStrong(bool isDark, double displayScale)
+        {
+            if (displayScale < 1.5)
+            {
+                return isDark ? "rgba(255, 255, 255, 0.105)" : "rgba(0, 0, 0, 0.098)";
+            }
+            return isDark ? Dark.BorderStrong : Light.BorderStrong;
+        }
 
         public static readonly IReadOnlyList<string> ThemeIds = new[]
         {
@@ -68,8 +96,8 @@ namespace Flx.Windows.Shell
             BgInput: "rgba(0, 0, 0, 0.045)",
             BgTrack: "rgba(0, 0, 0, 0.08)",
             BgSegActive: "#FFFFFF",
-            BorderHairline: "rgba(0, 0, 0, 0.145)",
-            BorderStrong: "rgba(0, 0, 0, 0.24)",
+            BorderHairline: "rgba(0, 0, 0, 0.115)",
+            BorderStrong: "rgba(0, 0, 0, 0.19)",
             TextPrimary: "#111111",
             TextSecondary: "#474747",
             TextMuted: "#666666",
@@ -98,8 +126,8 @@ namespace Flx.Windows.Shell
             BgInput: "#121212",
             BgTrack: "#131313",
             BgSegActive: "#2C2C2C",
-            BorderHairline: "rgba(255, 255, 255, 0.15)",
-            BorderStrong: "rgba(255, 255, 255, 0.25)",
+            BorderHairline: "rgba(255, 255, 255, 0.12)",
+            BorderStrong: "rgba(255, 255, 255, 0.20)",
             TextPrimary: "#F5F5F5",
             TextSecondary: "#B2B2B2",
             TextMuted: "#8C8C8C",

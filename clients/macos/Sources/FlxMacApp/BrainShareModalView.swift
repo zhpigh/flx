@@ -63,7 +63,7 @@ enum FlxBrainShareUI {
             ]
             if sel { row.append(p.ic("checkmark", _fs(22, 2, 21)).flxPad(.top, 3)) }
             cards.append(_flxPlainBtn(flxHList(alignment: .top, spacing: 10, row).flxPad(12).flxFillWLead().craftBoxSurface(
-                fill: sel ? p.rowSelectedFill : p.cardSecondary, border: sel ? p.textSecondary.opacity(0.5) : p.hairline, radius: 10, lineWidth: sel ? 1.0 : 0.5
+                fill: sel ? p.rowSelectedFill : p.cardSecondary, border: sel ? p.textSecondary.opacity(0.5) : p.hairline, radius: 10, lineWidth: 0.5
             )) { vm.brainState.shareTarget = item.0; vm.brainState.notifyChange() })
         }
         return flxVC(8, cards)

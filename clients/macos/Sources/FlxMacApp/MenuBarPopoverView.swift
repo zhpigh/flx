@@ -164,7 +164,7 @@ struct MenuBarPopoverView: View {
                         _flxPlainTask(p.ic("arrow.clockwise", _fs(21, 0, 22)).flxFrame(width: 22, height: 22)) {
                             await viewModel.refreshAllSubscriptions()
                         }.flxHelp(V1Copy.t(localeStore, "全部刷新")),
-                        _flxPlainBtn(p.ic(isNodesExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
+                        _flxPlainBtn(p.ic(isNodesExpanded ? "chevron.down" : "chevron.right", _fs(18, 1, 23)).flxFrame(width: 20, height: 20)) {
                             isNodesExpanded.toggle()
                         }.flxHelp(V1Copy.t(localeStore, isNodesExpanded ? "收起" : "展开"))
                     )
@@ -224,7 +224,7 @@ struct MenuBarPopoverView: View {
                     p.b(V1Copy.t(localeStore, "配对"), nil, _bf(22, 8, 21, false, false)) {
                         viewModel.openQuickPairSheet(joinMode: false); openMainWindow()
                     },
-                    peers.isEmpty ? AnyView(EmptyView()) : _flxPlainBtn(p.ic(isMeshExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
+                    peers.isEmpty ? AnyView(EmptyView()) : _flxPlainBtn(p.ic(isMeshExpanded ? "chevron.down" : "chevron.right", _fs(18, 1, 23)).flxFrame(width: 20, height: 20)) {
                         isMeshExpanded.toggle()
                     }.flxHelp(V1Copy.t(localeStore, isMeshExpanded ? "收起" : "展开"))
                 )

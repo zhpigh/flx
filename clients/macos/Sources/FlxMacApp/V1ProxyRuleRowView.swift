@@ -24,7 +24,15 @@ func v1RuleRowView(
     let exitTxt: String? = action == "proxy" ? viewModel.humanizedRuleOutboundLabel(for: rule.outbound) : nil
     let title = v1RuleDisplayTitle(rule, localeStore: localeStore)
 
-    let chev = p.ic(expanded ? "chevron.down" : "chevron.right", _fs(19, 2, 22)).flxFrame(width: 24, height: 24)
+    let toggleExpand: () -> Void = {
+        if expanded { viewModel.v1State.expandedRuleIds.remove(rule.id) }
+        else { viewModel.v1State.expandedRuleIds.insert(rule.id) }
+        viewModel.v1State.notifyChange()
+    }
+    let chev = _flxPlainBtn(
+        flxActionIcon(expanded ? .chevDown : .chevRight, size: 14, color: p.textSecondary).flxFrame(width: 26, height: 26),
+        action: toggleExpand
+    ).flxA11yLabel(L(expanded ? "收起" : "展开") + " " + title)
     var leftParts: [AnyView] = [chev, p.t(title, _fs(25, 1, 21, 1))]
     if isHit {
         leftParts.append(
@@ -39,15 +47,15 @@ func v1RuleRowView(
         }
     )
 
-    var moreItems: [FlxMenuItem] = [.item(L("编辑"), icon: "pencil") { viewModel.openEditRuleSheet(rule) }]
+    var moreEntries: [V1PopEntry] = [.item(title: L("编辑")) { viewModel.openEditRuleSheet(rule) }]
     if index > 0 {
-        moreItems.append(.item(L("上移"), icon: "arrow.up") { flxTask { _ = await viewModel.moveRule(id: rule.id, by: -1) } })
+        moreEntries.append(.item(title: L("上移")) { flxTask { _ = await viewModel.moveRule(id: rule.id, by: -1) } })
     }
     if index < total - 1 {
-        moreItems.append(.item(L("下移"), icon: "arrow.down") { flxTask { _ = await viewModel.moveRule(id: rule.id, by: 1) } })
+        moreEntries.append(.item(title: L("下移")) { flxTask { _ = await viewModel.moveRule(id: rule.id, by: 1) } })
     }
-    moreItems.append(.divider)
-    moreItems.append(.item(L("删除"), icon: "trash", destructive: true) {
+    moreEntries.append(.divider)
+    moreEntries.append(.item(title: L("删除"), destructive: true) {
         flxTask { _ = await viewModel.deleteRule(id: rule.id) }
     })
 
@@ -62,9 +70,9 @@ func v1RuleRowView(
             CraftToggleSwitch(isOn: rule.enabled, activeColor: p.accent, palette: p, compact: true, disabled: testing, accessibilityLabel: title) { next in
                 flxTask { _ = await viewModel.toggleRule(id: rule.id, enabled: next) }
             },
-            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 26, boxH: 24, help: L("更多操作"))
+            V1SharedUI.morePopButton(entries: moreEntries, palette: p, boxW: 26, boxH: 26, minWidth: 120, help: L("更多操作"))
         )
-        .flxPad(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10))
+        .flxPad(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 6))
         .flxFillBg(isHit ? hitCol.opacity(p.isDark ? 0.12 : 0.08) : (hovered ? p.rowHoverFill : .clear))
         .flxOverlay(alignment: .leading, isHit ? Rectangle().fill(hitCol).flxFrame(width: 2) : AnyView(EmptyView()))
     }
@@ -73,19 +81,20 @@ func v1RuleRowView(
     if expanded {
         let tagLabel = L(v1IsAppRule(rule) ? "应用" : "地址")
         let items = v1RuleExpandedItems(rule)
-        var chips: [AnyView] = []
-        for item in items {
-            chips.append(
-                p.n(item, _fs(21, 0, 21, 5))
-                    .flxPadH(7).flxFrame(height: 21)
-                    .craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 5, lineWidth: 0.5)
-            )
-        }
-        let expandRow = flxH3(8,
-            p.t(tagLabel, _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 18).flxBg(p, 10, 4),
-            flxHL(6, chips),
-            flxSpacer(0)
+        let wrappedChips = AnyView(
+            V1WrapChipLayout(spacing: 5) {
+                ForEach(0..<items.count, id: \.self) { i in
+                    p.m(items[i], _fs(21, 0, 21, 5))
+                        .flxPadH(7).flxFrame(height: 21)
+                        .craftBoxSurface(fill: p.cardSurface, border: p.cardBorder, radius: 5, lineWidth: 0.5)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         )
+        let expandRow = flxHList(alignment: .top, spacing: 8, [
+            p.t(tagLabel, _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 18).flxBg(p, 10, 4).flxPad(.top, 1.5),
+            wrappedChips
+        ])
         .flxPad(EdgeInsets(top: 8, leading: 36, bottom: 8, trailing: 12))
         .flxFillBg(p.cardSecondary)
         stack.append(p.div())
@@ -108,19 +117,19 @@ func v1FallbackRuleRowView(
     let fbHit = testing && (testMatch?.isFallback ?? false)
     let fbDimmed = testing && testMatch != nil && !fbHit
     let fbHitCol = v1RuleActionColor(fbAction, palette: p)
-    let fbMenuItems: [FlxMenuItem] = [
-        .item(L("代理（默认出口）"), icon: fbAction == "proxy" ? "checkmark" : nil) {
+    let fbEntries: [V1PopEntry] = [
+        .item(title: L("代理（默认出口）"), selected: fbAction == "proxy", showCheck: true) {
             viewModel.v1State.fallbackRuleAction = "proxy"; viewModel.v1State.notifyChange()
         },
-        .item(L("直连"), icon: fbAction == "direct" ? "checkmark" : nil) {
+        .item(title: L("直连"), selected: fbAction == "direct", showCheck: true) {
             viewModel.v1State.fallbackRuleAction = "direct"; viewModel.v1State.notifyChange()
         },
-        .item(L("拦截"), icon: fbAction == "block" ? "checkmark" : nil) {
+        .item(title: L("拦截"), selected: fbAction == "block", showCheck: true) {
             viewModel.v1State.fallbackRuleAction = "block"; viewModel.v1State.notifyChange()
         }
     ]
     var fbLeft: [AnyView] = [
-        flxActionIcon(.fallbackPin, size: 12.5, color: p.textTertiary).flxFrame(width: 24, height: 24),
+        flxActionIcon(.fallbackPin, size: 12.5, color: p.textTertiary).flxFrame(width: 26, height: 26),
         p.t(L("兜底规则"), _fs(25, 1, 21, 1))
     ]
     if fbHit {
@@ -130,20 +139,23 @@ func v1FallbackRuleRowView(
                 .craftBg(fbHitCol.opacity(p.isDark ? 0.14 : 0.10), radius: 4)
         )
     }
+    let fbDotColor: Color = fbAction == "direct" ? p.statusGreen : (fbAction == "block" ? p.statusRed : p.statusBlue)
+    let fbActionText: String = L(fbAction == "direct" ? "直连" : (fbAction == "block" ? "拦截" : "代理"))
     fbLeft.append(
-        flxMenu(
-            fbMenuItems,
-            label: V1SharedUI.rulePill(action: fbAction, exitLabel: nil, palette: p, localeStore: localeStore, disabled: testing) {},
-            fixed: true
-        )
+        v1PopMenuButton(entries: fbEntries, palette: p, minWidth: 152, accessibilityLabel: L("兜底规则"), help: L("点击编辑兜底规则")) { isOpen in
+            flxHL(5, [CraftStatusDot(color: fbDotColor, size: 5.5), p.t(fbActionText, _fs(23, 0, 22, 1))])
+                .flxPadH(7).flxFrame(height: 22)
+                .craftBg(isOpen ? p.rowHoverFill : .clear, radius: 6)
+                .flxShapeRR(6)
+        }
     )
     return flxH4(8,
         flxHL(6, fbLeft).flxFillWLead(),
         flxSpacer(4),
         CraftToggleSwitch(isOn: true, activeColor: p.accent, palette: p, compact: true, disabled: true, accessibilityLabel: L("兜底规则")) { _ in },
-        V1SharedUI.moreMenuButton(items: fbMenuItems, palette: p, boxW: 26, boxH: 24, help: L("更多操作"))
+        V1SharedUI.morePopButton(entries: fbEntries, palette: p, boxW: 26, boxH: 26, minWidth: 152, help: L("更多操作"))
     )
-    .flxPad(EdgeInsets(top: 9, leading: 8, bottom: 9, trailing: 10))
+    .flxPad(EdgeInsets(top: 9, leading: 8, bottom: 9, trailing: 6))
     .flxFillBg(fbHit ? fbHitCol.opacity(p.isDark ? 0.12 : 0.08) : p.cardSecondary)
     .flxOpacity(fbDimmed ? 0.4 : 1.0)
 }

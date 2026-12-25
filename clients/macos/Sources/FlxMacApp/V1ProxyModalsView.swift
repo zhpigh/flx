@@ -26,7 +26,7 @@ func V1NodeEditModalView(
             .item(pr, icon: draft.protocolName.caseInsensitiveCompare(pr) == .orderedSame ? "checkmark" : nil) {
                 viewModel.v1State.nodeEditDraft.protocolName = pr; viewModel.v1State.notifyChange()
             }
-        }, label: flxH2(4, p.t(draft.protocolName, _fs(24, 1, 21, 1)), p.ic("chevron.down", _fs(18, 2, 23)))
+        }, label: flxH2(4, p.t(draft.protocolName, _fs(24, 1, 21, 1)), p.ic("chevron.down", _fs(18, 1, 23)))
             .flxPadH(9).flxFrame(width: 110, height: 30).flxBox(p, 9, 5, 7), fixed: true)
 
         let noneDirect = V1Copy.t(localeStore, "无（直连）")
@@ -42,11 +42,11 @@ func V1NodeEditModalView(
             })
         }
         let dialerLabel = draft.dialerProxy.isEmpty ? noneDirect : viewModel.humanizedNodeLabel(forOutboundName: draft.dialerProxy)
-        let dialerMenu = flxMenu(dialerItems, label: flxH2(4, p.t(dialerLabel, _fs(23, 0, 21, 1)), p.ic("chevron.down", _fs(17, 2, 23)))
+        let dialerMenu = flxMenu(dialerItems, label: flxH2(4, p.t(dialerLabel, _fs(23, 0, 21, 1)), p.ic("chevron.down", _fs(17, 1, 23)))
             .flxPadH(8).flxFrame(height: 26).flxBox(p, 3, 5, 6), fixed: true)
 
         var rows: [AnyView] = [
-            flxSp2(8, p.t(V1Copy.t(localeStore, draft.isEdit ? "编辑节点" : "新增节点"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26)) {
+            flxSp2(8, p.t(V1Copy.t(localeStore, draft.isEdit ? "编辑节点" : "新增节点"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 1, 22)).flxFrame(width: 26, height: 26)) {
                 viewModel.v1State.isNodeModalPresented = false; viewModel.v1State.notifyChange()
             }),
             flxV2(5, p.t(V1Copy.t(localeStore, "节点名称"), _fs(22, 1, 22)), flxTextField(V1Copy.t(localeStore, "例如：香港专线 01"), text: nameBind, color: p.textPrimary).flxPad(10, 7).flxBox(p, 9, 5, 7)),
@@ -56,7 +56,7 @@ func V1NodeEditModalView(
                 flxV2(5, p.t(V1Copy.t(localeStore, "端口"), _fs(22, 1, 22)), flxTextField("443", text: portBind, color: p.textPrimary).flxPad(8, 7).flxFrame(width: 68).flxBox(p, 9, 5, 7).ltrTechnicalField())
             ),
             p.div(),
-            _flxPlainBtn(flxH2(5, p.ic(advOpen ? "chevron.down" : "chevron.right", _fs(19, 2, 22)), p.t(V1Copy.t(localeStore, "高级协议参数与链式跳板"), _fs(23, 1, 22))).flxFrame(height: 24)) {
+            _flxPlainBtn(flxH2(5, p.ic(advOpen ? "chevron.down" : "chevron.right", _fs(19, 1, 22)), p.t(V1Copy.t(localeStore, "高级协议参数与链式跳板"), _fs(23, 1, 22))).flxFrame(height: 24)) {
                 _flxSetBit(st, 1, !advOpen)
             }
         ]
@@ -116,18 +116,18 @@ func V1SubEditModalView(
             .item(opt.1, icon: draft.refreshInterval == opt.0 ? "checkmark" : nil) {
                 viewModel.v1State.subEditDraft.refreshInterval = opt.0; viewModel.v1State.notifyChange()
             }
-        }, label: flxH3(8, p.t(refLabel, _fs(24, 0, 21)), flxSpacer(4), p.ic("chevron.down", _fs(18, 2, 23)))
+        }, label: flxH3(8, p.t(refLabel, _fs(24, 0, 21)), flxSpacer(4), p.ic("chevron.down", _fs(18, 1, 23)))
             .flxPadH(10).flxFrame(height: 30).flxBox(p, 9, 5, 7), fixed: true)
 
         var rows: [AnyView] = [
-            flxSp2(8, p.t(V1Copy.t(localeStore, draft.isEdit ? "编辑订阅" : "新增订阅"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26)) {
+            flxSp2(8, p.t(V1Copy.t(localeStore, draft.isEdit ? "编辑订阅" : "新增订阅"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 1, 22)).flxFrame(width: 26, height: 26)) {
                 viewModel.v1State.isSubModalPresented = false; viewModel.v1State.notifyChange()
             }),
             flxV2(5, p.t(V1Copy.t(localeStore, "订阅名称"), _fs(22, 1, 22)), flxTextField(V1Copy.t(localeStore, "例如：主力线路"), text: nameBind, color: p.textPrimary).flxPad(10, 7).flxBox(p, 9, 5, 7)),
             flxV2(5, p.t(V1Copy.t(localeStore, "订阅链接"), _fs(22, 1, 22)), flxTextField("https://sub.flx.dev/subscribe", text: urlBind, color: p.textPrimary).flxPad(10, 8).flxBox(p, 9, 5, 7).ltrTechnicalField()),
             flxV2(5, p.t(V1Copy.t(localeStore, "自动刷新"), _fs(22, 1, 22)), refMenu),
             p.div(),
-            _flxPlainBtn(flxH2(5, p.ic(advOpen ? "chevron.down" : "chevron.right", _fs(19, 2, 22)), p.t(V1Copy.t(localeStore, "更多拉取选项"), _fs(23, 1, 22))).flxFrame(height: 24)) {
+            _flxPlainBtn(flxH2(5, p.ic(advOpen ? "chevron.down" : "chevron.right", _fs(19, 1, 22)), p.t(V1Copy.t(localeStore, "更多拉取选项"), _fs(23, 1, 22))).flxFrame(height: 24)) {
                 _flxSetBit(st, 1, !advOpen)
             }
         ]

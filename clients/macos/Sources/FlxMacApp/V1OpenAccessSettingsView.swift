@@ -144,7 +144,7 @@ enum V1OpenAccessSettingsView {
             .item(pair.1, icon: st.selectedMcpClient == pair.0 ? "checkmark" : nil) {
                 vm.v1State.selectedMcpClient = pair.0; vm.v1State.notifyChange()
             }
-        }, label: flxH2(5, p.t(clients.first(where: { $0.0 == st.selectedMcpClient })?.1 ?? "Claude", _fs(23, 1, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7), fixed: true)
+        }, label: flxH2(5, p.t(clients.first(where: { $0.0 == st.selectedMcpClient })?.1 ?? "Claude", _fs(23, 1, 21)), p.ic("chevron.down", _fs(17, 1, 23))).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7), fixed: true)
 
         let snippet: String = {
             if st.httpEnabled && !st.stdioEnabled {
@@ -258,7 +258,7 @@ enum V1OpenAccessSettingsView {
                             p.t(L(grp.name), _fs(25, 2, 21)),
                             p.n("\(onInGrp)/\(items.count)", _fs(21, 0, 23)),
                             flxSpacer(4),
-                            p.ic(expanded ? "chevron.down" : "chevron.right", _fs(19, 2, 23))
+                            p.ic(expanded ? "chevron.down" : "chevron.right", _fs(19, 1, 23))
                         ).flxPad(14, 10).flxShapeRect()
                     ) {
                         if bag.wrappedValue.set.contains(grp.id) { bag.wrappedValue.set.remove(grp.id) }
@@ -332,7 +332,7 @@ enum V1OpenAccessSettingsView {
                 .item(o.1, icon: val == o.0 ? "checkmark" : nil) {
                     vm.v1State.resourcePermOverrides[res.0] = o.0; vm.v1State.notifyChange(); onSaved()
                 }
-            }, label: flxH2(4, p.t(label, _fs(23, 0, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(8).flxFrame(height: 26).flxBox(p, 9, 5, 6), fixed: true)
+            }, label: flxH2(4, p.t(label, _fs(23, 0, 21)), p.ic("chevron.down", _fs(17, 1, 23))).flxPadH(8).flxFrame(height: 26).flxBox(p, 9, 5, 6), fixed: true)
             resRows.append(flxH3(8, p.t(res.1, _fs(24, 1, 21)), flxSpacer(4), menu).flxPad(14, 10))
         }
 

@@ -18,13 +18,18 @@ struct FlxSidebarResizer: View {
     let onDragEnd: () -> Void
     let onDoubleClickReset: () -> Void
 
+    @Environment(\.displayScale) private var displayScale
     @State private var isHovered: Bool = false
     @State private var dragStartWidth: CGFloat? = nil
 
     var body: some View {
         let active = dragStartWidth != nil
-        let lineColor: Color = active ? palette.borderStrong : (isHovered ? palette.borderStrong : palette.hairline)
-        let lineWidth: CGFloat = (active || isHovered) ? 1.0 : 0.5
+        let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        let optical = flxHairlineOpticalScale(displayScale)
+        let lineColor: Color = (active || isHovered)
+            ? palette.borderStrong.opacity(optical)
+            : palette.hairline.opacity(optical)
+        let lineWidth: CGFloat = (active || isHovered) ? max(px, 1.0) : px
         ZStack {
             Rectangle()
                 .fill(Color.clear)

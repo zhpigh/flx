@@ -36,6 +36,7 @@ private struct _TopoPeerSpec {
 }
 
 private struct _HomeTopologyInteractiveView: View {
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject var viewModel: AppViewModel
     let palette: FlxCraftPalette
     @ObservedObject var localeStore: GlobalLocaleStore
@@ -71,10 +72,11 @@ private struct _HomeTopologyInteractiveView: View {
         let downSpd = _compactTopoSpeed(viewModel.trafficStats.downBps)
         let upSpd = _compactTopoSpeed(viewModel.trafficStats.upBps)
 
+        let inactiveWire: Color = p.borderStrong.opacity(flxHairlineOpticalScale(displayScale))
         let peerSpecs: [_TopoPeerSpec] = peers.isEmpty
             ? [_TopoPeerSpec(
                 key: "peer:empty", icon: "plus", title: L("设备组网"), sub: L("点击配对新设备"),
-                dot: p.textTertiary, wireColor: p.borderStrong, dashed: true,
+                dot: p.textTertiary, wireColor: inactiveWire, dashed: true,
                 action: { viewModel.openQuickPairSheet(joinMode: false) }
             )]
             : peers.prefix(3).enumerated().map { idx, dev in
@@ -83,7 +85,7 @@ private struct _HomeTopologyInteractiveView: View {
                 return _TopoPeerSpec(
                     key: "peer:\(idx)", icon: DevicesDisplayHelper.symbol(for: dev.name),
                     title: dev.name, sub: dev.virtualIp.isEmpty ? "100.64.1.2" : dev.virtualIp,
-                    dot: dot, wireColor: !dev.isConnected ? p.borderStrong : (isRelay ? p.statusAmber : p.statusGreen),
+                    dot: dot, wireColor: !dev.isConnected ? inactiveWire : (isRelay ? p.statusAmber.opacity(0.82) : p.statusGreen.opacity(0.82)),
                     dashed: !dev.isConnected,
                     action: { viewModel.openMeshDeviceEditModal(selfDevice: false, peer: dev) }
                 )
@@ -106,8 +108,8 @@ private struct _HomeTopologyInteractiveView: View {
         let directOff = transform.offset(for: "direct")
         let directCenter = CGPoint(x: 734 + directOff.width, y: 222 + directOff.height)
 
-        let proxyCol = isProxyOn ? V1SharedUI.proxyModeTint(curMode, palette: p) : p.borderStrong
-        let directCol = (!isProxyOn || curMode != .global) ? p.statusGreen : p.borderStrong
+        let proxyCol = isProxyOn ? V1SharedUI.proxyModeTint(curMode, palette: p).opacity(0.82) : inactiveWire
+        let directCol = (!isProxyOn || curMode != .global) ? p.statusGreen.opacity(0.82) : inactiveWire
         let hasActivePeer = peers.contains(where: \.isConnected)
         let leftPillMid = peerCenters.first.map {
             CGPoint(x: ($0.x + cardW * 0.5 + selfCenter.x - cardW * 0.5) * 0.5, y: ($0.y + selfCenter.y) * 0.5)
@@ -313,7 +315,7 @@ private struct _HomeTopologyInteractiveView: View {
         let isHovered = hoveredKey == key
         let isDragging = draggingNodeKey == key
         let borderCol = accentBorder ?? ((isHovered || isDragging) ? p.textPrimary : p.cardBorder)
-        let borderW: CGFloat = (accentBorder != nil || isDragging) ? 1.0 : 0.5
+        let borderW: CGFloat = 0.5
         return AnyView(
             flxH3(9,
                 V1SharedUI.deviceIconTile(symbol: icon, isOnline: !dimmed, dotColor: dot, palette: p, tileSize: 28),
@@ -361,8 +363,8 @@ private func _strokeTopoBezier(
         control2: CGPoint(x: to.x - dx, y: to.y)
     )
     let style = dashed
-        ? StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: [4, 3.5])
-        : StrokeStyle(lineWidth: 1.5, lineCap: .round)
+        ? StrokeStyle(lineWidth: 1.0, lineCap: .round, dash: [3.5, 3.5])
+        : StrokeStyle(lineWidth: 1.15, lineCap: .round)
     ctx.stroke(path, with: .color(color), style: style)
 }
 

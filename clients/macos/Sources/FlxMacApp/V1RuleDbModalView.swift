@@ -114,7 +114,7 @@ func V1RuleDbModalView(
         rsSection.append(rsListCard)
 
         return flxVL(14, [
-            flxSp2(8, p.t(V1Copy.t(localeStore, "分流规则库管理"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26)) {
+            flxSp2(8, p.t(V1Copy.t(localeStore, "分流规则库管理"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 1, 22)).flxFrame(width: 26, height: 26)) {
                 viewModel.v1State.isRuleDbSheetPresented = false; viewModel.v1State.notifyChange()
             }),
             flxV2(6, p.t(V1Copy.t(localeStore, "内置开源规则库（GeoSite / GeoIP）"), _fs(23, 1, 22)), geoCard),

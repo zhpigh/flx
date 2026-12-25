@@ -129,9 +129,9 @@ final class Wave78P0AuditTests: XCTestCase {
     func testSplitterZeroGapLiveConnNoOkErrorAndPhase2Simplifications() async throws {
         let root = macosRoot()
 
-        // 0px Splitter: 0.5pt hairline layout width + overlay hit-zone
+        // 0px Splitter: physical 1px hairline layout width (`flxVDivider`) + overlay hit-zone
         let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
-        XCTAssertTrue(controlsSrc.contains(".flxFrame(width: 0.5)"))
+        XCTAssertTrue(controlsSrc.contains("flxVDivider(palette.hairline)"))
         XCTAssertTrue(controlsSrc.contains(".overlay {"))
         XCTAssertTrue(controlsSrc.contains(".zIndex(10)"))
         XCTAssertFalse(controlsSrc.contains(".flxFrame(width: 6)"), "Splitter must NEVER occupy 6pt layout width")

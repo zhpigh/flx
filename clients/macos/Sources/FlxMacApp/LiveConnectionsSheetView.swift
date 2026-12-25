@@ -152,7 +152,7 @@ struct LiveConnectionsSheetView: View {
                 st.notifyChange()
             }, p.upbt(localeStore, _Uk.liveconn_confirm_close_all_btn, nil, _bf(26, 11, 24, false, st.isClosingAll)) { _ = await viewModel.closeAllLiveConnections() })
         .flxPad(14, 10)
-        .craftBoxSurface(fill: p.cardSurface, border: p.statusAmber.opacity(0.45), radius: 10, lineWidth: 0.75)
+        .craftBoxSurface(fill: p.cardSurface, border: p.statusAmber.opacity(0.45), radius: 10, lineWidth: 0.5)
     }
 
     private func inlineBanner(_ text: String, isError: Bool, p: FlxCraftPalette) -> AnyView {

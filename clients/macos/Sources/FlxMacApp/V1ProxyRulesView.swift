@@ -26,17 +26,23 @@ func V1ProxyRulesView(
         )
         let testBind = Binding<String>(get: { bag.wrappedValue.s2 }, set: { bag.wrappedValue.s2 = $0 })
 
-        let groupItems: [FlxMenuItem] = [
-            .item(V1Copy.f(localeStore, "默认规则（{0}）", "\(viewModel.userRules.count)"), icon: viewModel.v1State.isDefaultRuleGroupActive ? "checkmark" : nil) {
+        let groupEntries: [V1PopEntry] = [
+            .section(L("系统内置")),
+            .item(
+                title: L("默认规则"),
+                count: "\(viewModel.userRules.count)",
+                selected: viewModel.v1State.isDefaultRuleGroupActive,
+                showCheck: true
+            ) {
                 viewModel.v1State.isDefaultRuleGroupActive = true
                 viewModel.v1State.notifyChange()
             },
             .divider,
-            .item(L("恢复默认推荐规则"), icon: "arrow.counterclockwise") {
+            .item(title: L("恢复默认推荐规则")) {
                 flxTask { _ = await viewModel.applyRecommendedSplitRules() }
             }
         ]
-        let groupMenu = V1SharedUI.unifiedSegMenu(label: L("默认规则"), items: groupItems, palette: p)
+        let groupMenu = V1SharedUI.unifiedSegPopButton(label: L("默认规则"), entries: groupEntries, palette: p, minWidth: 210)
         let testMatch: InstantRuleMatchPreview? = testing && !testInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? v1MatchRuleForTest(query: testInput, kind: testKind, viewModel: viewModel, localeStore: localeStore)
             : nil
@@ -44,15 +50,12 @@ func V1ProxyRulesView(
         let unifiedBar: AnyView
         if testing {
             let kindLabel = L(testKind == "app" ? "应用" : "地址")
-            let kindMenu = V1SharedUI.unifiedSegMenu(
-                label: kindLabel,
-                items: [
-                    .item(L("地址"), icon: testKind == "addr" ? "checkmark" : nil) { bag.wrappedValue.s1 = "addr" },
-                    .item(L("应用"), icon: testKind == "app" ? "checkmark" : nil) { bag.wrappedValue.s1 = "app" }
-                ],
-                palette: p
-            )
-            let vDiv = Rectangle().fill(p.borderStrong.opacity(0.85)).flxFrame(width: 0.5, height: 18)
+            let kindEntries: [V1PopEntry] = [
+                .item(title: L("地址"), selected: testKind == "addr", showCheck: true) { bag.wrappedValue.s1 = "addr" },
+                .item(title: L("应用"), selected: testKind == "app", showCheck: true) { bag.wrappedValue.s1 = "app" }
+            ]
+            let kindMenu = V1SharedUI.unifiedSegPopButton(label: kindLabel, entries: kindEntries, palette: p, minWidth: 112)
+            let vDiv = flxVDivider(p.hairline, height: 16)
             let placeholder = L(testKind == "app" ? "输入应用名称测试命中（如 Cursor、WeChat）..." : "输入域名或 IP 测试命中（如 claude.ai、baidu.com）...")
             var rightParts: [AnyView] = []
             if let hit = testMatch {
@@ -71,7 +74,7 @@ func V1ProxyRulesView(
                 )
             }
             rightParts.append(
-                _flxPlainBtn(p.ic("xmark", _fs(20, 2, 22)).flxFrame(width: 24, height: 24)) {
+                _flxPlainBtn(p.ic("xmark", _fs(20, 1, 22)).flxFrame(width: 24, height: 24)) {
                     viewModel.v1State.rulesTestMode = false
                     bag.wrappedValue.s2 = ""
                     viewModel.v1State.notifyChange()
@@ -86,13 +89,10 @@ func V1ProxyRulesView(
         } else {
             let filterOpts: [(String, String)] = [("all", L("全部")), ("proxy", L("代理")), ("direct", L("直连")), ("block", L("拦截"))]
             let filterLbl = filterOpts.first(where: { $0.0 == actionFilter })?.1 ?? L("全部")
-            let actionMenu = V1SharedUI.unifiedSegMenu(
-                label: filterLbl,
-                items: filterOpts.map { opt in
-                    .item(opt.1, icon: actionFilter == opt.0 ? "checkmark" : nil) { bag.wrappedValue.s0 = opt.0 }
-                },
-                palette: p
-            )
+            let actionEntries: [V1PopEntry] = filterOpts.map { opt in
+                .item(title: opt.1, selected: actionFilter == opt.0, showCheck: true) { bag.wrappedValue.s0 = opt.0 }
+            }
+            let actionMenu = V1SharedUI.unifiedSegPopButton(label: filterLbl, entries: actionEntries, palette: p, minWidth: 112)
             unifiedBar = V1SharedUI.unifiedBar(
                 left: groupMenu,
                 center: flxTextField(L("搜索规则、地址、应用或节点..."), text: searchBind, size: 12, color: p.textPrimary).flxPadH(10),

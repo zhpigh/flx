@@ -44,7 +44,7 @@ func AddRuleAppPickerPanel(
 
     var chkBox: [AnyView] = [
         flxRR(4).fill(includeKids ? palette.accent : palette.cardSurface).flxFrame(width: 14, height: 14)
-            .craftBoxSurface(fill: includeKids ? palette.accent : palette.cardSurface, border: includeKids ? palette.accent : palette.cardBorder, radius: 4, lineWidth: 0.75)
+            .craftBoxSurface(fill: includeKids ? palette.accent : palette.cardSurface, border: includeKids ? palette.accent : palette.cardBorder, radius: 4, lineWidth: 0.5)
     ]
     if includeKids { chkBox.append(palette.ic("checkmark", _fs(17, 3, 27))) }
 

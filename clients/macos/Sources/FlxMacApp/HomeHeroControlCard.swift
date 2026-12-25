@@ -165,7 +165,7 @@ func HomeHeroControlCard(
         let menuLabel = AnyView(
             (Text(value).font(.system(size: 12.5, weight: .semibold)).foregroundColor(p.textPrimary)
              + Text(" ").font(.system(size: 11))
-             + Text(Image(systemName: "chevron.down")).font(.system(size: 8.5, weight: .semibold)).foregroundColor(p.textTertiary))
+             + Text(Image(systemName: "chevron.down")).font(.system(size: 8.5, weight: .medium)).foregroundColor(p.textTertiary))
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .minimumScaleFactor(0.85)

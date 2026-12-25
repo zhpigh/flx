@@ -233,7 +233,7 @@ final class V1I18nAndCursorTests: XCTestCase {
 
         // Verify sidebar (expanded + collapsed) and menubar footer quick theme switcher wiring
         XCTAssertTrue(mainSrc.contains("flxThemeSegmentedPill("), "Expanded sidebar must render flxThemeSegmentedPill")
-        XCTAssertTrue(mainSrc.contains("flxThemeModeIcon(cur, size: 17, strokeWidth: 1.4"), "Collapsed sidebar must render frameless 17pt theme cycle icon")
+        XCTAssertTrue(mainSrc.contains("flxThemeModeIcon(cur, size: 17, strokeWidth: 1.3"), "Collapsed sidebar must render frameless 17pt theme cycle icon")
         XCTAssertTrue(mainSrc.contains("flxNextThemePreference("), "Collapsed sidebar button must cycle system -> light -> dark")
         let mbSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MenuBarPopoverView.swift"), encoding: .utf8)
         XCTAssertTrue(mbSrc.contains("flxThemeSegmentedPill(") && mbSrc.contains(".flxFrame(width: 92)"), "Menubar footer must render 92pt quick theme switcher")

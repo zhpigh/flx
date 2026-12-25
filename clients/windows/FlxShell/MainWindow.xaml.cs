@@ -108,6 +108,12 @@ namespace Flx.Windows.Shell
         public Color PrepareZeroFoucBackground(bool systemIsDark) =>
             FlxThemeTokens.ResolveWebViewDefaultBackground(_persistedThemePreference, systemIsDark);
 
+        public double ResolveHairlineWidth(double displayScale) =>
+            FlxThemeTokens.HairlineWidthForScale(displayScale);
+
+        public string ResolveHairlineColor(bool systemIsDark, double displayScale) =>
+            FlxThemeTokens.ResolveBorderHairline(FlxThemeTokens.Resolve(_persistedThemePreference, systemIsDark).IsDark, displayScale);
+
         public void SelectTheme(string themeId)
         {
             foreach (string allowed in FlxThemeTokens.ThemeIds)

@@ -18,7 +18,10 @@
                     <SolidColorBrush x:Key="FlxBgInput" Color="#121212" />
                     <SolidColorBrush x:Key="FlxBgTrack" Color="#131313" />
                     <SolidColorBrush x:Key="FlxBgSegActive" Color="#2C2C2C" />
-                    <SolidColorBrush x:Key="FlxBorderHairline" Color="#26FFFFFF" />
+                    <SolidColorBrush x:Key="FlxBorderHairline" Color="#1FFFFFFF" />
+                    <SolidColorBrush x:Key="FlxBorderHairline1x" Color="#10FFFFFF" />
+                    <SolidColorBrush x:Key="FlxBorderStrong" Color="#33FFFFFF" />
+                    <SolidColorBrush x:Key="FlxBorderStrong1x" Color="#1BFFFFFF" />
                     <SolidColorBrush x:Key="FlxTextPrimary" Color="#F5F5F5" />
                     <SolidColorBrush x:Key="FlxTextSecondary" Color="#B2B2B2" />
                     <SolidColorBrush x:Key="FlxTextMuted" Color="#8C8C8C" />
@@ -39,7 +42,10 @@
                     <SolidColorBrush x:Key="FlxBgInput" Color="#0C000000" />
                     <SolidColorBrush x:Key="FlxBgTrack" Color="#14000000" />
                     <SolidColorBrush x:Key="FlxBgSegActive" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="FlxBorderHairline" Color="#25000000" />
+                    <SolidColorBrush x:Key="FlxBorderHairline" Color="#1D000000" />
+                    <SolidColorBrush x:Key="FlxBorderHairline1x" Color="#0F000000" />
+                    <SolidColorBrush x:Key="FlxBorderStrong" Color="#30000000" />
+                    <SolidColorBrush x:Key="FlxBorderStrong1x" Color="#19000000" />
                     <SolidColorBrush x:Key="FlxTextPrimary" Color="#111111" />
                     <SolidColorBrush x:Key="FlxTextSecondary" Color="#474747" />
                     <SolidColorBrush x:Key="FlxTextMuted" Color="#666666" />

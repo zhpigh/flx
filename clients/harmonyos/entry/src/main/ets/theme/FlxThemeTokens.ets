@@ -32,6 +32,7 @@ export interface FlxHarmonyPalette {
   statusDanger: string;
   statusAmber: string;
   hairlineVp: number;
+  hairlinePx: string;
   zeroShadows: boolean;
 }
 
@@ -61,8 +62,8 @@ export const FLX_PALETTES: FlxHarmonyPalettes = {
     bgInput: 'rgba(0, 0, 0, 0.045)',
     bgTrack: 'rgba(0, 0, 0, 0.08)',
     bgSegActive: '#FFFFFF',
-    borderHairline: 'rgba(0, 0, 0, 0.145)',
-    borderStrong: 'rgba(0, 0, 0, 0.24)',
+    borderHairline: 'rgba(0, 0, 0, 0.115)',
+    borderStrong: 'rgba(0, 0, 0, 0.19)',
     textPrimary: '#111111',
     textSecondary: '#474747',
     textMuted: '#666666',
@@ -72,6 +73,7 @@ export const FLX_PALETTES: FlxHarmonyPalettes = {
     statusDanger: '#C92A2A',
     statusAmber: '#A85400',
     hairlineVp: 0.5,
+    hairlinePx: '1px',
     zeroShadows: true
   },
   dark: {
@@ -91,8 +93,8 @@ export const FLX_PALETTES: FlxHarmonyPalettes = {
     bgInput: '#121212',
     bgTrack: '#131313',
     bgSegActive: '#2C2C2C',
-    borderHairline: 'rgba(255, 255, 255, 0.15)',
-    borderStrong: 'rgba(255, 255, 255, 0.25)',
+    borderHairline: 'rgba(255, 255, 255, 0.12)',
+    borderStrong: 'rgba(255, 255, 255, 0.20)',
     textPrimary: '#F5F5F5',
     textSecondary: '#B2B2B2',
     textMuted: '#8C8C8C',
@@ -102,6 +104,7 @@ export const FLX_PALETTES: FlxHarmonyPalettes = {
     statusDanger: '#F56565',
     statusAmber: '#F5B82E',
     hairlineVp: 0.5,
+    hairlinePx: '1px',
     zeroShadows: true
   }
 };

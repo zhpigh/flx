@@ -7,6 +7,7 @@ import SwiftUI
 /// and `deviceTypeIconSvg()` in `flx-design.html`. Reuses `_FlxSvgCanvasView` (zero duplicate View metadata).
 enum FlxActionIconKind {
     case speed, setExit, plus, refresh, probe, fallbackPin, qrScan, ellipsis, copy, cmdKey
+    case chevRight, chevDown, check, edit, restore
     case devLaptop, devPhone, devTablet, devDesktop
 
     static func forDeviceSymbol(_ symbol: String) -> FlxActionIconKind {
@@ -38,6 +39,11 @@ private enum FlxActionIconDraw {
         case .ellipsis: drawEllipsis(&ctx, color)
         case .copy: drawCopy(&ctx, color)
         case .cmdKey: drawCmdKey(&ctx, color)
+        case .chevRight: drawChevRight(&ctx, color)
+        case .chevDown: drawChevDown(&ctx, color)
+        case .check: drawCheck(&ctx, color)
+        case .edit: drawEdit(&ctx, color)
+        case .restore: drawRestore(&ctx, color)
         case .devLaptop: drawDevLaptop(&ctx, color)
         case .devPhone: drawDevPhone(&ctx, color)
         case .devTablet: drawDevTablet(&ctx, color)
@@ -54,28 +60,28 @@ private enum FlxActionIconDraw {
         p.move(to: CGPoint(x: 13, y: 3)); p.addLine(to: CGPoint(x: 4, y: 13.5)); p.addLine(to: CGPoint(x: 11.8, y: 13.5))
         p.addLine(to: CGPoint(x: 11, y: 21)); p.addLine(to: CGPoint(x: 20, y: 10.5)); p.addLine(to: CGPoint(x: 12.2, y: 10.5))
         p.closeSubpath()
-        ctx.stroke(p, with: .color(color), style: st(1.4))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
     }
 
     @inline(__always) private static func drawSetExit(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.move(to: CGPoint(x: 3, y: 11.2)); p.addLine(to: CGPoint(x: 21, y: 3))
         p.addLine(to: CGPoint(x: 12.8, y: 21)); p.addLine(to: CGPoint(x: 10.6, y: 13.4)); p.closeSubpath()
-        ctx.stroke(p, with: .color(color), style: st(1.4))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
     }
 
     @inline(__always) private static func drawPlus(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.move(to: CGPoint(x: 12, y: 5)); p.addLine(to: CGPoint(x: 12, y: 19))
         p.move(to: CGPoint(x: 5, y: 12)); p.addLine(to: CGPoint(x: 19, y: 12))
-        ctx.stroke(p, with: .color(color), style: st(1.8))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
     }
 
     @inline(__always) private static func drawRefresh(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.addArc(center: CGPoint(x: 12, y: 12), radius: 8.2, startAngle: .degrees(0), endAngle: .degrees(315), clockwise: false)
         p.move(to: CGPoint(x: 20.2, y: 3.8)); p.addLine(to: CGPoint(x: 20.2, y: 9.2)); p.addLine(to: CGPoint(x: 14.8, y: 9.2))
-        ctx.stroke(p, with: .color(color), style: st(1.4))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
     }
 
     @inline(__always) private static func drawProbe(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -83,7 +89,7 @@ private enum FlxActionIconDraw {
         p.addEllipse(in: CGRect(x: 2.5, y: 2.5, width: 16, height: 16))
         p.move(to: CGPoint(x: 21, y: 21)); p.addLine(to: CGPoint(x: 16.4, y: 16.4))
         p.move(to: CGPoint(x: 7.5, y: 10.5)); p.addLine(to: CGPoint(x: 9.8, y: 12.8)); p.addLine(to: CGPoint(x: 13.8, y: 8.5))
-        ctx.stroke(p, with: .color(color), style: st(1.4))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
     }
 
     @inline(__always) private static func drawFallbackPin(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -91,7 +97,7 @@ private enum FlxActionIconDraw {
         p.move(to: CGPoint(x: 12, y: 4)); p.addLine(to: CGPoint(x: 12, y: 15))
         p.move(to: CGPoint(x: 7.5, y: 10.5)); p.addLine(to: CGPoint(x: 12, y: 15)); p.addLine(to: CGPoint(x: 16.5, y: 10.5))
         p.move(to: CGPoint(x: 5, y: 20)); p.addLine(to: CGPoint(x: 19, y: 20))
-        ctx.stroke(p, with: .color(color), style: st(1.45))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
     }
 
     @inline(__always) private static func drawQrScan(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -113,7 +119,7 @@ private enum FlxActionIconDraw {
         p.addRoundedRect(in: CGRect(x: 13, y: 8, width: 3, height: 3), cornerSize: CGSize(width: 0.5, height: 0.5))
         p.addRoundedRect(in: CGRect(x: 8, y: 13, width: 3, height: 3), cornerSize: CGSize(width: 0.5, height: 0.5))
         p.move(to: CGPoint(x: 13, y: 13)); p.addLine(to: CGPoint(x: 16, y: 13)); p.addLine(to: CGPoint(x: 16, y: 16))
-        ctx.stroke(p, with: .color(color), style: st(1.4))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
     }
 
     @inline(__always) private static func drawEllipsis(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -133,7 +139,7 @@ private enum FlxActionIconDraw {
         p.addLine(to: CGPoint(x: 13, y: 3))
         p.addCurve(to: CGPoint(x: 15, y: 5), control1: CGPoint(x: 13 + k, y: 3), control2: CGPoint(x: 15, y: 5 - k))
         p.addLine(to: CGPoint(x: 15, y: 6))
-        ctx.stroke(p, with: .color(color), style: st(1.45))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
     }
 
     @inline(__always) private static func drawCmdKey(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -143,28 +149,62 @@ private enum FlxActionIconDraw {
         p.addArc(center: CGPoint(x: 18, y: 6), radius: 3, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: false)
         p.addArc(center: CGPoint(x: 18, y: 18), radius: 3, startAngle: .degrees(270), endAngle: .degrees(180), clockwise: false)
         p.addArc(center: CGPoint(x: 6, y: 18), radius: 3, startAngle: .degrees(0), endAngle: .degrees(270), clockwise: false)
-        ctx.stroke(p, with: .color(color), style: st(2.0))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
+    }
+
+    @inline(__always) private static func drawChevRight(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 9, y: 6)); p.addLine(to: CGPoint(x: 15, y: 12)); p.addLine(to: CGPoint(x: 9, y: 18))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+    }
+
+    @inline(__always) private static func drawChevDown(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 6, y: 9)); p.addLine(to: CGPoint(x: 12, y: 15)); p.addLine(to: CGPoint(x: 18, y: 9))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+    }
+
+    @inline(__always) private static func drawCheck(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 5, y: 12.5)); p.addLine(to: CGPoint(x: 10, y: 17.5)); p.addLine(to: CGPoint(x: 19, y: 7))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
+    }
+
+    @inline(__always) private static func drawEdit(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 12, y: 20)); p.addLine(to: CGPoint(x: 21, y: 20))
+        p.move(to: CGPoint(x: 16.5, y: 3.5)); p.addLine(to: CGPoint(x: 19.5, y: 6.5))
+        p.addLine(to: CGPoint(x: 7, y: 19)); p.addLine(to: CGPoint(x: 3, y: 20)); p.addLine(to: CGPoint(x: 4, y: 16))
+        p.closeSubpath()
+        ctx.stroke(p, with: .color(color), style: st(1.35))
+    }
+
+    @inline(__always) private static func drawRestore(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addArc(center: CGPoint(x: 12, y: 12), radius: 8.2, startAngle: .degrees(180), endAngle: .degrees(225), clockwise: true)
+        p.move(to: CGPoint(x: 3, y: 3)); p.addLine(to: CGPoint(x: 3, y: 8)); p.addLine(to: CGPoint(x: 8, y: 8))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
     }
 
     @inline(__always) private static func drawDevLaptop(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.addRoundedRect(in: CGRect(x: 3.5, y: 4.5, width: 17, height: 11.5), cornerSize: CGSize(width: 2, height: 2))
         p.move(to: CGPoint(x: 2, y: 18.5)); p.addLine(to: CGPoint(x: 22, y: 18.5))
-        ctx.stroke(p, with: .color(color), style: st(1.35))
+        ctx.stroke(p, with: .color(color), style: st(1.25))
     }
 
     @inline(__always) private static func drawDevPhone(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.addRoundedRect(in: CGRect(x: 6, y: 2.5, width: 12, height: 19), cornerSize: CGSize(width: 2.5, height: 2.5))
         p.move(to: CGPoint(x: 10.5, y: 18.2)); p.addLine(to: CGPoint(x: 13.5, y: 18.2))
-        ctx.stroke(p, with: .color(color), style: st(1.35))
+        ctx.stroke(p, with: .color(color), style: st(1.25))
     }
 
     @inline(__always) private static func drawDevTablet(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.addRoundedRect(in: CGRect(x: 4, y: 3, width: 16, height: 18), cornerSize: CGSize(width: 2.2, height: 2.2))
         p.move(to: CGPoint(x: 10.5, y: 18)); p.addLine(to: CGPoint(x: 13.5, y: 18))
-        ctx.stroke(p, with: .color(color), style: st(1.35))
+        ctx.stroke(p, with: .color(color), style: st(1.25))
     }
 
     @inline(__always) private static func drawDevDesktop(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -172,7 +212,7 @@ private enum FlxActionIconDraw {
         p.addRoundedRect(in: CGRect(x: 3, y: 4, width: 18, height: 12), cornerSize: CGSize(width: 2, height: 2))
         p.move(to: CGPoint(x: 8, y: 20)); p.addLine(to: CGPoint(x: 16, y: 20))
         p.move(to: CGPoint(x: 12, y: 16)); p.addLine(to: CGPoint(x: 12, y: 20))
-        ctx.stroke(p, with: .color(color), style: st(1.35))
+        ctx.stroke(p, with: .color(color), style: st(1.25))
     }
 }
 
@@ -182,7 +222,7 @@ private enum FlxActionIconDraw {
 func flxThemeModeIcon(
     _ pref: ThemePreference,
     size: CGFloat = 13.5,
-    strokeWidth: CGFloat = 1.65,
+    strokeWidth: CGFloat = 1.30,
     color: Color
 ) -> AnyView {
     AnyView(_FlxSvgCanvasView(size: size, color: color) { ctx, col in

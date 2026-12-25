@@ -18,7 +18,7 @@ enum V1SharedUI {
         }
     }
 
-    /// `28x28` solid monochrome primary `+` button (`plus-primary-btn`).
+    /// `30x30` solid monochrome primary `+` button (`.plus-primary-btn` in `flx-design.html`).
     @inline(never)
     static func primaryPlusButton(
         help: String,
@@ -29,33 +29,33 @@ enum V1SharedUI {
         _flxHoverState { hovered in
             _flxPlainBtn(
                 flxActionIcon(.plus, size: 14, color: p.chipActiveText)
-                    .flxFrame(width: 28, height: 28)
-                    .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 7)
+                    .flxFrame(width: 30, height: 30)
+                    .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 8)
                     .flxOpacity(disabled ? 0.35 : 1.0)
-                    .flxShapeRR(7),
+                    .flxShapeRR(8),
                 action: action
             )
             .flxDisabled(disabled).flxHelp(help).flxA11yLabel(help)
         }
     }
 
-    /// `28x28` solid monochrome primary `+` menu button (opens universal Add Sub/Node picker).
+    /// `30x30` solid monochrome primary `+` menu button.
     @inline(never)
     static func primaryPlusMenu(items: [FlxMenuItem], help: String, palette p: FlxCraftPalette) -> AnyView {
         _flxHoverState { hovered in
             flxMenu(
                 items,
                 label: flxActionIcon(.plus, size: 14, color: p.chipActiveText)
-                    .flxFrame(width: 28, height: 28)
-                    .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 7)
-                    .flxShapeRR(7),
+                    .flxFrame(width: 30, height: 30)
+                    .craftBg(p.chipActiveFill.opacity(hovered ? 0.88 : 1.0), radius: 8)
+                    .flxShapeRR(8),
                 fixed: true,
                 accessibilityLabel: help
             ).flxHelp(help)
         }
     }
 
-    /// Compact `28pt` bordered icon button group (`sub-top-actions` / `rule-top-actions`).
+    /// Compact `30pt` bordered icon button capsule (`.sub-top-actions` / `.rule-top-actions` in `flx-design.html`).
     @inline(never)
     static func compactIconGroup(_ items: [AnyView], palette p: FlxCraftPalette) -> AnyView {
         var row: [AnyView] = []
@@ -64,8 +64,8 @@ enum V1SharedUI {
             row.append(items[idx])
         }
         return flxHL(0, row)
-            .flxFrame(height: 28)
-            .craftBoxSurface(fill: p.btnBg, border: p.btnBorder, radius: 7, lineWidth: 0.5)
+            .flxFrame(height: 30)
+            .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 8, lineWidth: 0.5)
     }
 
     @inline(never)
@@ -130,7 +130,7 @@ enum V1SharedUI {
 
     /// Pure-neutral monochrome circular ring spinner (exact `flx-design.html` `.flx-spinner`).
     @inline(never)
-    static func monochromeSpinner(size: CGFloat = 12, lineWidth: CGFloat = 1.4, color: Color) -> AnyView {
+    static func monochromeSpinner(size: CGFloat = 12, lineWidth: CGFloat = 1.25, color: Color) -> AnyView {
         AnyView(
             TimelineView(.animation) { timeline in
                 let angle = (timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.72) / 0.72) * 360.0
@@ -145,13 +145,13 @@ enum V1SharedUI {
         )
     }
 
-    /// Individual hover-aware `⋯` menu trigger.
+    /// Individual hover-aware `⋯` menu trigger (supports native menu OR sleek monochrome `.pop-menu` popover).
     @inline(never)
     static func moreMenuButton(
         items: [FlxMenuItem],
         palette p: FlxCraftPalette,
-        boxW: CGFloat = 30,
-        boxH: CGFloat = 28,
+        boxW: CGFloat = 34,
+        boxH: CGFloat = 30,
         help: String = ""
     ) -> AnyView {
         _flxHoverState { hovered in
@@ -168,22 +168,72 @@ enum V1SharedUI {
         }
     }
 
-    /// Single connected `34pt` `unified-bar` (`[left | center | right]`) with physical 1px vertical dividers.
+    /// Sleek monochrome `.pop-menu` `⋯` popover trigger matching `flx-design.html`.
+    @inline(never)
+    static func morePopButton(
+        entries: [V1PopEntry],
+        palette p: FlxCraftPalette,
+        boxW: CGFloat = 34,
+        boxH: CGFloat = 30,
+        minWidth: CGFloat = 132,
+        help: String = ""
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            v1PopMenuButton(
+                entries: entries,
+                palette: p,
+                minWidth: minWidth,
+                accessibilityLabel: help.isEmpty ? "…" : help,
+                help: help
+            ) { isOpen in
+                flxActionIcon(.ellipsis, size: 14, color: (hovered || isOpen) ? p.textPrimary : p.textSecondary)
+                    .flxFrame(width: boxW, height: boxH)
+                    .craftBg((hovered || isOpen) ? p.rowHoverFill : .clear, radius: 6)
+                    .flxShapeRR(6)
+            }
+        }
+    }
+
+    /// Single connected `32pt` `unified-bar` (`[left | center | right]`) with physical 1px vertical dividers.
     @inline(never)
     static func unifiedBar(
         left: AnyView,
         center: AnyView,
         right: AnyView?,
         palette p: FlxCraftPalette,
-        height: CGFloat = 34
+        height: CGFloat = 32
     ) -> AnyView {
         let barBg: Color = p.isDark ? Color(hex: 0x121212) : p.cardSurface
-        let vDiv = flxVDivider(p.hairline, height: max(14, height - 14))
+        let vDiv = flxVDivider(p.hairline, height: max(14, height - 12))
         var cells: [AnyView] = [left, vDiv, center.flxFillWLead()]
         if let right { cells.append(vDiv); cells.append(right) }
         return flxHL(0, cells)
             .flxFrame(height: height)
-            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 9, lineWidth: 0.5)
+            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+    }
+
+    /// Monochrome popover trigger segment inside `unified-bar` (`label ▾`).
+    @inline(never)
+    static func unifiedSegPopButton(
+        label: String,
+        entries: [V1PopEntry],
+        palette p: FlxCraftPalette,
+        minWidth: CGFloat = 160,
+        height: CGFloat = 32
+    ) -> AnyView {
+        _flxHoverState { hovered in
+            v1PopMenuButton(
+                entries: entries,
+                palette: p,
+                minWidth: minWidth,
+                accessibilityLabel: label
+            ) { isOpen in
+                flxH2(5, p.t(label, _fs(24, 1, 21, 1)), flxActionIcon(.chevDown, size: 11.5, color: (hovered || isOpen) ? p.textPrimary : p.textSecondary))
+                    .flxPadH(10).flxFrame(height: height)
+                    .craftBg((hovered || isOpen) ? p.rowHoverFill : .clear, radius: 6)
+                    .flxShapeRR(6)
+            }
+        }
     }
 
     /// Segment menu button inside `unified-bar` (`label ▾`).
@@ -192,16 +242,16 @@ enum V1SharedUI {
         label: String,
         items: [FlxMenuItem],
         palette p: FlxCraftPalette,
-        height: CGFloat = 34,
+        height: CGFloat = 32,
         allowShrink: Bool = false
     ) -> AnyView {
         _flxHoverState { hovered in
             flxMenu(
                 items,
-                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)).flxLineLimit(1, trunc: .tail), p.ic("chevron.down", _fs(17, 2, 23)))
+                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)).flxLineLimit(1, trunc: .tail), flxActionIcon(.chevDown, size: 11.5, color: p.textSecondary))
                     .flxPadH(10).flxFrame(height: height)
-                    .craftBg(hovered ? p.rowHoverFill : .clear, radius: 7)
-                    .flxShapeRR(7),
+                    .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6)
+                    .flxShapeRR(6),
                 fixed: !allowShrink,
                 accessibilityLabel: label
             )
