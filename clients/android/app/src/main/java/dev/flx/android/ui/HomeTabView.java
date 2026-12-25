@@ -33,10 +33,10 @@ import java.util.Locale;
 public final class HomeTabView {
     public interface Callbacks {
         void onToggleVpn();
-        void onOpenModeSheet();
-        void onOpenScopeSheet();
-        void onOpenStrategySheet();
-        void onOpenExitSheet();
+        void onOpenModePopover(View anchor);
+        void onOpenScopePopover(View anchor);
+        void onOpenStrategyPopover(View anchor);
+        void onOpenExitPopover(View anchor);
         void onPingAll();
         void onOpenProxyTab();
         void onOpenMeshTab();
@@ -136,10 +136,10 @@ public final class HomeTabView {
             : s.t("home.enable_to_route");
 
         boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenModeSheet());
-        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenScopeSheet());
-        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, true, connected ? 1f : 0.80f, v -> cb.onOpenStrategySheet());
-        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, v -> cb.onOpenExitSheet());
+        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, "flx_home_mode", cb::onOpenModePopover);
+        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, "flx_home_scope", cb::onOpenScopePopover);
+        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, true, connected ? 1f : 0.80f, "flx_home_strat", cb::onOpenStrategyPopover);
+        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, "flx_home_exit", cb::onOpenExitPopover);
 
         if (isTablet) {
             LinearLayout r = new LinearLayout(ctx);
@@ -272,13 +272,14 @@ public final class HomeTabView {
 
     private static View buildGridCell(
         Context ctx, FlxPalette p, String l1, String l2, String l3,
-        boolean showCaret, float alpha, View.OnClickListener onClick
+        boolean showCaret, float alpha, String debugId, View.OnClickListener onClick
     ) {
         LinearLayout cell = new LinearLayout(ctx);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         cell.setAlpha(alpha);
+        cell.setContentDescription(debugId);
         cell.setOnClickListener(onClick);
 
         TextView t1 = FlxUiKit.muted(ctx, p, l1, 10);
@@ -302,9 +303,10 @@ public final class HomeTabView {
         vRow.addView(t2);
         if (showCaret) {
             ImageView caret = new ImageView(ctx);
-            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_DOWN, p.textMuted, FlxUiKit.dp(ctx, 12)));
-            caret.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12)));
+            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_DOWN, p.textMuted, FlxUiKit.dp(ctx, 11)));
+            caret.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 11)));
             vRow.addView(caret);
+            cell.setTag(caret);
         }
         cell.addView(vRow);
 

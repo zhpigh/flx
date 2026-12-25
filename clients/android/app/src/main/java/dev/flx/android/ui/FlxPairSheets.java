@@ -46,6 +46,8 @@ final class FlxPairSheets {
         final String[] inputDraft = {prefillInput == null ? "" : prefillInput};
         final PairingCodec.PairingSession[] sessionRef = {ensureActiveSession(localServer, cb)};
         final Dialog[] dlg = new Dialog[1];
+        LinearLayout subHeadHost = new LinearLayout(act);
+        subHeadHost.setOrientation(LinearLayout.VERTICAL);
         LinearLayout bodyHost = new LinearLayout(act);
         bodyHost.setOrientation(LinearLayout.VERTICAL);
         LinearLayout footerHost = new LinearLayout(act);
@@ -54,10 +56,11 @@ final class FlxPairSheets {
         Runnable rebuild = new Runnable() {
             @Override
             public void run() {
+                subHeadHost.removeAllViews();
                 bodyHost.removeAllViews();
                 footerHost.removeAllViews();
 
-                // Top 2-tab segmented control
+                // Pinned sticky top 2-tab segmented control (stays fixed above ScrollView!)
                 LinearLayout tabBar = FlxUiKit.segmentedControl(
                     act, p,
                     new String[]{"gen", "input"},
@@ -66,12 +69,10 @@ final class FlxPairSheets {
                     tab[0],
                     k -> { tab[0] = k; run(); }
                 );
-                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                tabBar.setLayoutParams(new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-                tLp.bottomMargin = FlxUiKit.dp(act, 12);
-                tabBar.setLayoutParams(tLp);
-                bodyHost.addView(tabBar);
+                ));
+                subHeadHost.addView(tabBar);
 
                 if ("gen".equals(tab[0])) {
                     buildGenBody(act, p, s, sessionRef, showRelay, customRelay, bodyHost, footerHost, localServer, cb, dlg, this);
@@ -82,7 +83,7 @@ final class FlxPairSheets {
         };
         rebuild.run();
 
-        dlg[0] = FlxUiBars.showBottomSheet(act, p, s.t("mesh.pair_sheet_gen"), null, bodyHost, footerHost, false);
+        dlg[0] = FlxUiBars.showBottomSheet(act, p, s.t("mesh.pair_sheet_gen"), null, subHeadHost, bodyHost, footerHost, false);
         return dlg[0];
     }
 
@@ -104,30 +105,27 @@ final class FlxPairSheets {
         PairingCodec.PairingSession sess = sessionRef[0];
         boolean zh = s.isZh();
 
-        // Target LAN bar
+        // Target LAN bar: 2-line stacked left ("目标局域网" + "100.64.1.0/24") + right anchored dropdown
         LinearLayout lanBar = new LinearLayout(act);
         lanBar.setOrientation(LinearLayout.HORIZONTAL);
         lanBar.setGravity(Gravity.CENTER_VERTICAL);
         lanBar.setBackground(FlxUiKit.roundedRect(act, p.bgExpand, p.borderHairline, 9));
-        lanBar.setPadding(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8));
-        LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        lLp.bottomMargin = FlxUiKit.dp(act, 12);
-        lanBar.setLayoutParams(lLp);
+        lanBar.setPadding(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 8));
+        LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lLp.bottomMargin = FlxUiKit.dp(act, 12); lanBar.setLayoutParams(lLp);
 
-        lanBar.addView(FlxUiKit.label(act, p, zh ? "\u76EE\u6807\u5C40\u57DF\u7F51" : "Target LAN", 12, true));
-        TextView cidr = FlxUiKit.monoBadge(act, p, "100.64.1.0/24", p.bgCard, p.textSecondary);
-        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        cLp.setMarginStart(FlxUiKit.dp(act, 6));
-        cidr.setLayoutParams(cLp);
-        lanBar.addView(cidr);
-        View sp = new View(act);
-        sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        lanBar.addView(sp);
-        lanBar.addView(FlxUiKit.label(act, p, s.t("mesh.default_lan"), 12, false));
+        LinearLayout lanLeft = new LinearLayout(act);
+        lanLeft.setOrientation(LinearLayout.VERTICAL);
+        lanLeft.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView lanTitle = FlxUiKit.label(act, p, zh ? "\u76EE\u6807\u5C40\u57DF\u7F51" : "Target LAN", 12, true);
+        lanTitle.setSingleLine(true); lanLeft.addView(lanTitle);
+        TextView cidr = FlxUiKit.muted(act, p, "100.64.1.0/24", 11);
+        cidr.setTypeface(Typeface.MONOSPACE); cidr.setSingleLine(true); lanLeft.addView(cidr);
+        lanBar.addView(lanLeft);
+
+        String[] lanKeys = {"default"}, lanLbls = {s.t("mesh.default_lan")};
+        lanBar.addView(FlxDropdownPopup.caretButton(act, p, s.t("mesh.default_lan"), 12, true,
+            anchor -> FlxDropdownPopup.show(anchor, p, lanKeys, lanLbls, "default", true, k -> { })));
         body.addView(lanBar);
 
         // Centered crisp white QR Card (scannable in BOTH Dark & Light themes)
@@ -165,20 +163,20 @@ final class FlxPairSheets {
         hint.setLayoutParams(hLp);
         body.addView(hint);
 
-        // Short Pairing Code Card
+        // Pairing Link Card FIRST (matching primary bottom CTA "复制链接")
+        body.addView(copyableFieldCard(act, p,
+            zh ? "\u914D\u5BF9\u94FE\u63A5" : "Pairing Link",
+            zh ? "\u590D\u5236\u94FE\u63A5" : "Copy Link",
+            sess.uri, false,
+            v -> copyAndToast(act, s, sess.uri)));
+
+        // Short Pairing Code Card SECOND
         String shortCode = formatPairDisplayCode(sess);
         body.addView(copyableFieldCard(act, p,
             zh ? "\u77ED\u914D\u5BF9\u7801" : "Short Code",
             zh ? "\u590D\u5236\u77ED\u7801" : "Copy Code",
             shortCode, true,
             v -> copyAndToast(act, s, shortCode)));
-
-        // Pairing Link Card
-        body.addView(copyableFieldCard(act, p,
-            zh ? "\u914D\u5BF9\u94FE\u63A5" : "Pairing Link",
-            zh ? "\u590D\u5236\u94FE\u63A5" : "Copy Link",
-            sess.uri, false,
-            v -> copyAndToast(act, s, sess.uri)));
 
         // Subtle security note
         TextView secNote = FlxUiKit.muted(act, p,

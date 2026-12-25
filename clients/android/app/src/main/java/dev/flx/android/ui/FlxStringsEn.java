@@ -57,6 +57,12 @@ final class FlxStringsEn {
         p(m, "home.cell_strategy", "Node Strategy");
         p(m, "home.cell_exit", "Active Exit");
         p(m, "home.all_nodes", "All Nodes");
+        p(m, "home.plus_scan", "Scan QR");
+        p(m, "home.plus_scan_sub", "Auto-detect proxy subscription or mesh pair");
+        p(m, "home.plus_add_sub", "Add subscription or node");
+        p(m, "home.plus_add_sub_sub", "Import proxy subscription or node link");
+        p(m, "home.plus_pair", "Pair new device");
+        p(m, "home.plus_pair_sub", "Generate QR or enter pairing code");
         p(m, "home.strat_fastest", "Fastest");
         p(m, "home.strat_fastest_desc", "Auto test and pick lowest latency node");
         p(m, "home.strat_order", "Failover");

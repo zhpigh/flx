@@ -167,10 +167,18 @@ final class FlxUiBars {
     }
 
     static Dialog showBottomSheet(
+        Activity activity, FlxPalette p, String title, View headerRightView,
+        View contentView, View footerView, boolean cardSurface
+    ) {
+        return showBottomSheet(activity, p, title, headerRightView, null, contentView, footerView, cardSurface);
+    }
+
+    static Dialog showBottomSheet(
         Activity activity,
         FlxPalette p,
         String title,
         View headerRightView,
+        View stickySubHeaderView,
         View contentView,
         View footerView,
         boolean cardSurface
@@ -203,7 +211,8 @@ final class FlxUiBars {
         int surfaceColor = cardSurface ? p.bgCard : p.bgCanvas;
         int cardSidePad = FlxUiKit.dp(activity, 16);
         int cardBotPad = FlxUiKit.dp(activity, 16);
-        int reservedHeaderFooter = FlxUiKit.dp(activity, footerView != null ? 156 : 96);
+        int reservedHeaderFooter = FlxUiKit.dp(activity,
+            (footerView != null ? 156 : 96) + (stickySubHeaderView != null ? 48 : 0));
 
         int initMaxCardH = Math.max(FlxUiKit.dp(activity, 220),
             Math.min(screenH - initTopInset - initNavInset - FlxUiKit.dp(activity, 48), (int) (screenH * 0.82f)));
@@ -263,6 +272,15 @@ final class FlxUiBars {
             closeBtn.setOnClickListener(v -> dialog.dismiss());
             titleRow.addView(closeBtn);
             sheet.addView(titleRow);
+        }
+
+        if (stickySubHeaderView != null) {
+            LinearLayout.LayoutParams shLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            shLp.bottomMargin = FlxUiKit.dp(activity, 10);
+            stickySubHeaderView.setLayoutParams(shLp);
+            sheet.addView(stickySubHeaderView);
         }
 
         int initMaxBodyH = Math.max(FlxUiKit.dp(activity, 140), initMaxCardH - reservedHeaderFooter);

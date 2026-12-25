@@ -93,9 +93,11 @@ final class FlxDropdownPopup {
         pop.setOnDismissListener(() -> { if (caret != null) caret.setRotation(0f); });
         popRef[0] = pop;
 
+        if (!anchor.isAttachedToWindow() || anchor.getWindowToken() == null) return;
         if (caret != null) caret.setRotation(180f);
         int xOff = alignRight ? (anchor.getWidth() - popW) : 0;
-        pop.showAsDropDown(anchor, xOff, FlxUiKit.dp(ctx, 4));
+        try { pop.showAsDropDown(anchor, xOff, FlxUiKit.dp(ctx, 4)); }
+        catch (Throwable ignored) { if (caret != null) caret.setRotation(0f); }
     }
 
     static LinearLayout caretButton(

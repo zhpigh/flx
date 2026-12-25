@@ -21,6 +21,7 @@ import dev.flx.android.vpn.FlxRoutingEngine.UserRule;
 public final class FlxSheets {
     public interface HeaderActions {
         void onScan(String mode);
+        void onOpenHomePlusMenu(View anchor);
         void onAddNode();
         void onAddRule();
         void onPingAll();
@@ -45,7 +46,7 @@ public final class FlxSheets {
 
     private FlxSheets() { }
 
-    public static boolean isShowing() { return activeDialog != null && activeDialog.isShowing(); }
+    public static boolean isShowing() { return (activeDialog != null && activeDialog.isShowing()) || FlxHomePopovers.isShowing(); }
 
     public static void bindFabView(View fab) {
         boundFab = fab;
@@ -53,6 +54,7 @@ public final class FlxSheets {
     }
 
     public static void dismissActive() {
+        FlxHomePopovers.dismissActive();
         Dialog d = activeDialog;
         activeDialog = null;
         if (boundFab != null) boundFab.setVisibility(View.VISIBLE);

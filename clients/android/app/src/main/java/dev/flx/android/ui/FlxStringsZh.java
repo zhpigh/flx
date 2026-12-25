@@ -57,6 +57,12 @@ final class FlxStringsZh {
         p(m, "home.cell_strategy", "\u8282\u70B9\u7B56\u7565");
         p(m, "home.cell_exit", "\u5F53\u524D\u51FA\u53E3\u8282\u70B9");
         p(m, "home.all_nodes", "\u5168\u90E8\u8282\u70B9");
+        p(m, "home.plus_scan", "\u626B\u4E00\u626B");
+        p(m, "home.plus_scan_sub", "\u81EA\u52A8\u8BC6\u522B\u4EE3\u7406\u8BA2\u9605\u6216\u7EC4\u7F51\u914D\u5BF9");
+        p(m, "home.plus_add_sub", "\u6DFB\u52A0\u8BA2\u9605\u6216\u8282\u70B9");
+        p(m, "home.plus_add_sub_sub", "\u5BFC\u5165\u4EE3\u7406\u8BA2\u9605\u6216\u5355\u6761\u8282\u70B9\u94FE\u63A5");
+        p(m, "home.plus_pair", "\u914D\u5BF9\u65B0\u8BBE\u5907");
+        p(m, "home.plus_pair_sub", "\u751F\u6210\u4E8C\u7EF4\u7801\u6216\u8F93\u5165\u914D\u5BF9\u7801\u7EC4\u7F51");
         p(m, "home.strat_fastest", "\u901F\u5EA6\u4F18\u5148");
         p(m, "home.strat_fastest_desc", "\u81EA\u52A8\u6D4B\u901F\u5E76\u9009\u7528\u5EF6\u8FDF\u6700\u4F4E\u7684\u53EF\u7528\u8282\u70B9");
         p(m, "home.strat_order", "\u6545\u969C\u8F6C\u79FB");

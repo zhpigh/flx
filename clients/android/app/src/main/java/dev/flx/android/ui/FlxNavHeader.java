@@ -46,10 +46,9 @@ public final class FlxNavHeader {
             TextView brand = FlxUiKit.heading(act, p, "flx", 18);
             brand.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             bar.addView(brand);
-            View scan = FlxUiKit.squareIconButton(act, p, FlxIcons.Kind.SCAN, false, v -> ha.onScan("any"));
-            ((LinearLayout.LayoutParams) scan.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 6));
-            bar.addView(scan);
-            bar.addView(FlxUiKit.squareIconButton(act, p, FlxIcons.Kind.PLUS, true, v -> ha.onAddNode()));
+            View plus = FlxUiKit.squareIconButton(act, p, FlxIcons.Kind.PLUS, true, ha::onOpenHomePlusMenu);
+            plus.setTag("flx_home_plus");
+            bar.addView(plus);
         } else if (currentTab == 1) {
             TextView title = FlxUiKit.heading(act, p, s.t("tab.nodes"), 18);
             title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
