@@ -99,6 +99,43 @@ public final class FlxVpnService extends VpnService {
         return virtualLan.resolveMagicDns(hostname);
     }
 
+    /**
+     * Builds the JSON config handed to `flx_tunnel_start_with_fd` on Android `VpnService`:
+     * disables 4-byte BSD `utun` PI framing (`IFF_NO_PI` raw L3 IPv4/IPv6) and passes
+     * `local_mesh_ipv4` so `flx-capture`'s `tun_icmp` pipeline responds to self-VIP ICMP.
+     */
+    public static String buildTunnelStartConfigJson(String mode, int mtu, String localMeshIpv4) {
+        String safeMode = FlxRoutingEngine.MODE_GLOBAL.equals(mode)
+            ? FlxRoutingEngine.MODE_GLOBAL
+            : FlxRoutingEngine.MODE_RULE;
+        int safeMtu = Math.max(576, Math.min(65535, mtu));
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"mode\":\"").append(safeMode)
+            .append("\",\"mtu\":").append(safeMtu)
+            .append(",\"utun_pi_header\":false");
+        if (FlxMeshVirtualLan.isValidCgnatHostIp(localMeshIpv4)) {
+            sb.append(",\"local_mesh_ipv4\":\"").append(localMeshIpv4).append("\"");
+        }
+        sb.append("}");
+        return sb.toString();
+    }
+
+    /**
+     * Wraps `VpnService.protect(int)` so probing the TUN device fd itself does not fail with
+     * `ENOTSOCK` on Android `/dev/tun`, while every real outbound socket fd is still protected.
+     */
+    public static FlxFfiBridge.ProtectSocketCallback createSocketProtectCallback(
+        int tunFd,
+        FlxFfiBridge.ProtectSocketCallback platformProtect
+    ) {
+        return socketFd -> {
+            if (socketFd == tunFd) {
+                return true;
+            }
+            return platformProtect != null && platformProtect.protectSocket(socketFd);
+        };
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : ACTION_START;
@@ -203,11 +240,16 @@ public final class FlxVpnService extends VpnService {
         tunInterface = pfd;
         FlxFfiBridge.ProbeResult probe = FlxFfiBridge.probe();
         engineBackend = probe.backend;
-        String cfg = "{\"mode\":\"" + activeMode + "\",\"mtu\":" + DEFAULT_MTU + "}";
-        nativeEngineHandle = FlxFfiBridge.createEngineOrFallback(cfg);
+        int tunFd = pfd.getFd();
+        String engineCfg = "{\"mode\":\"" + activeMode + "\",\"mtu\":" + DEFAULT_MTU + "}";
+        String tunCfg = buildTunnelStartConfigJson(activeMode, DEFAULT_MTU, meshVirtualIp);
+        nativeEngineHandle = FlxFfiBridge.createEngineOrFallback(engineCfg);
         if (nativeEngineHandle != 0L) {
-            FlxFfiBridge.attachProtectCallbackOrFallback(nativeEngineHandle, this::protect);
-            FlxFfiBridge.startTunnelOrFallback(nativeEngineHandle, pfd.getFd(), cfg);
+            FlxFfiBridge.attachProtectCallbackOrFallback(
+                nativeEngineHandle,
+                createSocketProtectCallback(tunFd, this::protect)
+            );
+            FlxFfiBridge.startTunnelOrFallback(nativeEngineHandle, tunFd, tunCfg);
         }
         connectedSinceMs = System.currentTimeMillis();
         ACTIVE.set(true);
