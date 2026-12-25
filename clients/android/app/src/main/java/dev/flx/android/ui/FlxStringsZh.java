@@ -42,7 +42,7 @@ final class FlxStringsZh {
         p(m, "home.manage_mesh", "\u7BA1\u7406\u7EC4\u7F51");
         p(m, "home.proxy_on", "\u4EE3\u7406\u5DF2\u5F00\u542F");
         p(m, "home.proxy_off", "\u4EE3\u7406\u5DF2\u5173\u95ED");
-        p(m, "home.proxy_off_desc", "\u5F53\u524D\u4E0D\u7ECF\u8FC7\u4EE3\u7406\uFF0C\u4E0B\u65B9\u4ECD\u53EF\u9884\u5148\u8C03\u6574");
+        p(m, "home.proxy_off_desc", "\u5F53\u524D\u4E0D\u7ECF\u8FC7 flx \u4EE3\u7406\uFF0C\u5168\u90E8\u6D41\u91CF\u76F4\u63A5\u8FDE\u63A5");
         p(m, "home.mode_rule", "\u89C4\u5219");
         p(m, "home.mode_rule_full", "\u89C4\u5219 \u00B7 \u9ED8\u8BA4\u89C4\u5219");
         p(m, "home.mode_rule_desc", "\u6309\u5206\u6D41\u89C4\u5219\u81EA\u52A8\u51B3\u5B9A\u4EE3\u7406\u6216\u76F4\u8FDE");

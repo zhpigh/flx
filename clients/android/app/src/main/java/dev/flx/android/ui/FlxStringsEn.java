@@ -42,7 +42,7 @@ final class FlxStringsEn {
         p(m, "home.manage_mesh", "Manage Mesh");
         p(m, "home.proxy_on", "Proxy Enabled");
         p(m, "home.proxy_off", "Proxy Off");
-        p(m, "home.proxy_off_desc", "Traffic is direct; adjust settings below anytime");
+        p(m, "home.proxy_off_desc", "Not routed via flx proxy; all traffic connects directly");
         p(m, "home.mode_rule", "Rule");
         p(m, "home.mode_rule_full", "Rule \u00B7 Default");
         p(m, "home.mode_rule_desc", "Auto proxy or direct by split rules");

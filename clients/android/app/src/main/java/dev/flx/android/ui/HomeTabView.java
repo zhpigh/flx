@@ -75,34 +75,33 @@ public final class HomeTabView {
         LinearLayout masterMeta = new LinearLayout(ctx);
         masterMeta.setOrientation(LinearLayout.VERTICAL);
         masterMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        FlxFlowLayout titleFlow = new FlxFlowLayout(ctx, FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, 2));
-        TextView hdrTv = FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 15);
-        hdrTv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-        titleFlow.addView(hdrTv);
-        if (connected) {
-            TextView spd = FlxUiKit.muted(ctx, p, trafficMeter != null ? trafficMeter.currentLabel() : FlxTrafficMeter.formatPair(0, 0), 11);
-            spd.setTypeface(Typeface.MONOSPACE);
-            spd.setFontFeatureSettings("tnum");
-            spd.setContentDescription("flx_home_live_speed");
-            spd.setPadding(0, FlxUiKit.dp(ctx, 3), 0, 0);
-            spd.setLayoutParams(new android.view.ViewGroup.LayoutParams(
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
-            titleFlow.addView(spd);
-            if (trafficMeter != null) trafficMeter.bindView(spd, true);
-        } else if (trafficMeter != null) {
-            trafficMeter.bindView(null, false);
-        }
-        masterMeta.addView(titleFlow);
-        String statusDesc = connected
-            ? ("global".equals(mode) ? s.t("home.mode_global_desc")
-                : ("direct".equals(mode) ? s.t("home.mode_direct_desc") : s.t("home.mode_rule_desc")))
-            : s.t("home.proxy_off_desc");
-        TextView descTv = FlxUiKit.muted(ctx, p, statusDesc, 11);
-        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        TextView hdrTv = FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 14);
+        hdrTv.setSingleLine(true);
+        hdrTv.setEllipsize(TextUtils.TruncateAt.END);
+        masterMeta.addView(hdrTv);
+
+        // Fixed 2nd line (0px height delta between ON & OFF): live speed when ON, direct-traffic copy when OFF
+        TextView line2 = new TextView(ctx);
+        line2.setTextColor(p.textMuted);
+        line2.setSingleLine(true);
+        line2.setEllipsize(TextUtils.TruncateAt.END);
+        line2.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, FlxUiKit.dp(ctx, 18));
         dLp.topMargin = FlxUiKit.dp(ctx, 3);
-        descTv.setLayoutParams(dLp);
-        masterMeta.addView(descTv);
+        line2.setLayoutParams(dLp);
+        if (connected) {
+            line2.setText(trafficMeter != null ? trafficMeter.currentLabel() : FlxTrafficMeter.formatPair(0, 0));
+            line2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            line2.setTypeface(Typeface.MONOSPACE);
+            line2.setFontFeatureSettings("tnum");
+            line2.setContentDescription("flx_home_live_speed");
+            if (trafficMeter != null) trafficMeter.bindView(line2, true);
+        } else {
+            line2.setText(s.t("home.proxy_off_desc"));
+            line2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+            if (trafficMeter != null) trafficMeter.bindView(null, false);
+        }
+        masterMeta.addView(line2);
         masterRow.addView(masterMeta);
 
         View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, p.statusSuccess, v -> cb.onToggleVpn());
