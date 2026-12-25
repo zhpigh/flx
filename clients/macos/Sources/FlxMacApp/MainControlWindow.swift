@@ -269,7 +269,7 @@ struct MainControlWindow: View {
             ?? flxIcon(fallbackSymbol ?? "circle", 13.5, isSelected ? .medium : .regular, fg)
         var items: [AnyView] = [iconView.flxFrame(width: 19, alignment: .center)]
         if !isRailCollapsed {
-            items.append(flxText(title, 13, isSelected ? .semibold : .regular, fg).flxLineLimit(1))
+            items.append(flxFitText(title, size: 13, weight: isSelected ? .semibold : .regular, color: fg, minScale: 0.9))
             items.append(flxSpacer(4))
             if let badgeDot { items.append(CraftStatusDot(color: badgeDot)) }
         }

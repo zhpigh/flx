@@ -43,8 +43,10 @@ public struct FlxIosPushedSettingsView: View {
                 ForEach(FlxV1SettingsTab.allCases) { tab in
                     Button(FlxIosV1SettingsTabTitle.title(for: tab, locale: Locale.preferredLanguages.first ?? "en")) { selectedTab = tab }
                         .font(.system(size: 13, weight: selectedTab == tab ? .semibold : .regular))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .foregroundColor(selectedTab == tab ? palette.textPrimary.color : palette.textSecondary.color)
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         .padding(.horizontal, 10)
                         .background(selectedTab == tab ? palette.bgSidebarActive.color : Color.clear)
                         .clipShape(RoundedRectangle(cornerRadius: 7))
@@ -116,8 +118,9 @@ public struct FlxIosSettingsMobileList: View {
                     ForEach(FlxV1SettingsTab.allCases) { tab in
                         Button(FlxIosV1SettingsTabTitle.title(for: tab, locale: Locale.preferredLanguages.first ?? "en")) { selectedTab = tab }
                             .font(.system(size: 12, weight: selectedTab == tab ? .semibold : .regular))
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 32)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 40)
                             .background(selectedTab == tab ? palette.bgSegActive.color : palette.bgTrack.color)
                             .foregroundColor(palette.textPrimary.color)
                             .clipShape(Capsule())
@@ -171,7 +174,11 @@ public struct FlxIosSettingsTabDetail: View {
                     HStack(spacing: 6) {
                         ForEach(FlxThemeId.allCases) { tid in
                             Button(tid.displayLabel(locale: activeLocale)) { themeStore.select(tid) }
-                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .padding(.horizontal, 6)
+                                .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(themeStore.preference == tid ? palette.bgSegActive.color : palette.bgTrack.color)
                                 .foregroundColor(palette.textPrimary.color)
                                 .clipShape(RoundedRectangle(cornerRadius: 7))
@@ -184,7 +191,11 @@ public struct FlxIosSettingsTabDetail: View {
                     HStack(spacing: 6) {
                         ForEach(FlxSubFetchVia.allCases) { via in
                             Button(via.rawValue) { v1Store.subFetchVia = via }
-                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .padding(.horizontal, 6)
+                                .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(v1Store.subFetchVia == via ? palette.bgSegActive.color : palette.bgTrack.color)
                                 .foregroundColor(palette.textPrimary.color)
                                 .clipShape(RoundedRectangle(cornerRadius: 7))
@@ -193,7 +204,11 @@ public struct FlxIosSettingsTabDetail: View {
                     HStack(spacing: 6) {
                         ForEach(FlxSubUserAgent.allCases) { ua in
                             Button(ua.rawValue) { v1Store.subUserAgent = ua }
-                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.78)
+                                .padding(.horizontal, 6)
+                                .frame(maxWidth: .infinity, minHeight: 40)
                                 .background(v1Store.subUserAgent == ua ? palette.bgSegActive.color : palette.bgTrack.color)
                                 .foregroundColor(palette.textPrimary.color)
                                 .clipShape(RoundedRectangle(cornerRadius: 7))

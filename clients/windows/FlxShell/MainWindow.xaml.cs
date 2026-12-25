@@ -22,6 +22,10 @@ namespace Flx.Windows.Shell
     public sealed class MainWindowController
     {
         public const string PipeName = "flx-daemon";
+        public const int MinWindowWidth = 780;
+        public const int MinWindowHeight = 520;
+        public const int ExpandedSidebarWidth = 156;
+        public const int CollapsedSidebarWidth = 72;
 
         private readonly FlxWindowsRpcClient _rpc;
         private readonly FlxYoukunMotionController _brandMotion = new();
@@ -77,6 +81,18 @@ namespace Flx.Windows.Shell
         public void Navigate(string navId) { _activeNav = navId; _settingsOpen = false; }
         public void SetSidebarCollapsed(bool collapsed) { _isSidebarCollapsed = collapsed; }
         public void ToggleSidebarCollapsed() { _isSidebarCollapsed = !_isSidebarCollapsed; }
+        public int EffectiveSidebarWidth => _isSidebarCollapsed ? CollapsedSidebarWidth : ExpandedSidebarWidth;
+
+        /// <summary>
+        /// Enforces minimum window bounds (`780 × 520`) on WinUI 3 `AppWindow.Presenter` (`OverlappedPresenter`).
+        /// </summary>
+        public static void ConfigureMinimumWindowSize(object? overlappedPresenter)
+        {
+            if (overlappedPresenter == null) return;
+            var t = overlappedPresenter.GetType();
+            t.GetProperty("PreferredMinimumWidth")?.SetValue(overlappedPresenter, MinWindowWidth);
+            t.GetProperty("PreferredMinimumHeight")?.SetValue(overlappedPresenter, MinWindowHeight);
+        }
         public void OpenSettings(string tab = "general") { _settingsTab = tab; _settingsOpen = true; }
         public void CloseSettings() { _settingsOpen = false; }
         public void SetVirtualNicEnabled(bool enabled) { _virtualNicEnabled = enabled; }

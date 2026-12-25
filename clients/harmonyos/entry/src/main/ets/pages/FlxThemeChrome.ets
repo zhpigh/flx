@@ -167,16 +167,26 @@ export struct FlxMobileBottomTabBar {
   @Link activeTab: FlxV1NavTab;
 
   build() {
-    Row({ space: 4 }) {
+    Row({ space: 2 }) {
       ForEach(MOBILE_BOTTOM_TABS as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-        Button(tab)
-          .layoutWeight(1)
-          .height(44)
-          .fontSize(11)
-          .fontColor(this.activeTab === tab ? this.palette.textPrimary : this.palette.textSecondary)
-          .backgroundColor(this.activeTab === tab ? this.palette.bgSidebarActive : Color.Transparent)
-          .borderRadius(8)
-          .onClick(() => { this.activeTab = tab; })
+        Column() {
+          Text(tab)
+            .fontSize(11)
+            .minFontSize(9)
+            .maxFontSize(11)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .fontWeight(this.activeTab === tab ? FontWeight.Medium : FontWeight.Regular)
+            .fontColor(this.activeTab === tab ? this.palette.textPrimary : this.palette.textSecondary)
+        }
+        .layoutWeight(1)
+        .height(48)
+        .padding({ left: 2, right: 2 })
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .backgroundColor(this.activeTab === tab ? this.palette.bgSidebarActive : Color.Transparent)
+        .borderRadius(8)
+        .onClick(() => { this.activeTab = tab; })
       }, (tab: FlxV1NavTab) => tab)
     }
     .width('100%')

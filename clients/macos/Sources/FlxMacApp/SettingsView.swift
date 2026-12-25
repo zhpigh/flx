@@ -209,7 +209,7 @@ struct SettingsView: View {
         let fg: Color = isSelected ? p.sidebarSelectedText : (isHovered ? p.textPrimary : p.textSecondary)
         let row: [AnyView] = [
             flxDesignIcon(FlxDesignIconKind.forSettingsSection(section), size: 16, color: fg).flxFrame(width: 17, alignment: .center),
-            flxText(title, 12.5, isSelected ? .semibold : .medium, fg).flxLineLimit(1),
+            flxFitText(title, size: 12.5, weight: isSelected ? .semibold : .medium, color: fg, minScale: 0.9),
             flxSpacer(0)
         ]
         return _flxPlainBtn(

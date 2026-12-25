@@ -33,90 +33,99 @@ export struct FlxV1ZeroTabFeedbackPanel {
   @State submitted: boolean = false;
 
   build() {
-    Column({ space: 12 }) {
-      Text('Feedback')
-        .fontSize(18)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.palette.textPrimary)
-
-      if (this.submitted) {
-        Text('Thank you. Feedback recorded locally with sensitive values redacted.')
-          .fontSize(13)
-          .fontColor(this.palette.statusSuccess)
-      } else {
-        TextArea({ placeholder: 'Share an issue or suggestion...', text: this.draft.text })
-          .height(110)
-          .fontSize(14)
+    Scroll() {
+      Column({ space: 12 }) {
+        Text('Feedback')
+          .fontSize(18)
+          .fontWeight(FontWeight.Medium)
           .fontColor(this.palette.textPrimary)
-          .backgroundColor(this.palette.bgInput)
-          .borderWidth(this.palette.hairlineVp)
-          .borderColor(this.palette.borderHairline)
-          .borderRadius(8)
-          .onChange((val: string) => { this.draft.text = val; })
 
-        Row({ space: 8 }) {
-          Button(`Add Screenshot (${this.draft.screenshots.length}/4)`)
-            .height(34)
-            .fontSize(12)
+        if (this.submitted) {
+          Text('Thank you. Feedback recorded locally with sensitive values redacted.')
+            .fontSize(13)
+            .fontColor(this.palette.statusSuccess)
+        } else {
+          TextArea({ placeholder: 'Share an issue or suggestion...', text: this.draft.text })
+            .height(110)
+            .fontSize(14)
             .fontColor(this.palette.textPrimary)
-            .backgroundColor(this.palette.bgElevated)
+            .backgroundColor(this.palette.bgInput)
+            .borderWidth(this.palette.hairlineVp)
+            .borderColor(this.palette.borderHairline)
+            .borderRadius(8)
+            .onChange((val: string) => { this.draft.text = val; })
+
+          Column({ space: 8 }) {
+            Button(`Add Screenshot (${this.draft.screenshots.length}/4)`)
+              .width('100%')
+              .height(38)
+              .fontSize(12)
+              .fontColor(this.palette.textPrimary)
+              .backgroundColor(this.palette.bgElevated)
+              .onClick(() => {
+                if (this.draft.screenshots.length < 4) {
+                  this.draft.screenshots = [...this.draft.screenshots, `shot-${this.draft.screenshots.length + 1}.png`];
+                }
+              })
+            TextInput({ placeholder: 'Contact (optional)', text: this.draft.contact })
+              .width('100%')
+              .height(38)
+              .fontSize(12)
+              .backgroundColor(this.palette.bgInput)
+              .onChange((v: string) => { this.draft.contact = v; })
+          }
+          .width('100%')
+
+          Row() {
+            Text('Include redacted diagnostics')
+              .fontSize(13)
+              .fontColor(this.palette.textPrimary)
+              .layoutWeight(1)
+              .maxLines(2)
+            Button(this.draft.previewDiagnostics ? 'Hide Preview' : 'Preview')
+              .height(32)
+              .fontSize(11)
+              .fontColor(this.palette.textSecondary)
+              .backgroundColor(Color.Transparent)
+              .onClick(() => { this.draft.previewDiagnostics = !this.draft.previewDiagnostics; })
+            Toggle({ type: ToggleType.Switch, isOn: this.draft.includeDiagnostics })
+              .onChange((on: boolean) => { this.draft.includeDiagnostics = on; })
+          }
+          .width('100%')
+
+          if (this.draft.previewDiagnostics) {
+            Text('Version: v1.0.0 · OS: HarmonyOS NEXT · Privacy: Redacted')
+              .fontSize(11)
+              .fontColor(this.palette.textSecondary)
+              .padding(8)
+              .width('100%')
+              .backgroundColor(this.palette.bgExpand)
+              .borderRadius(6)
+          }
+
+          Button('Send Feedback')
+            .width('100%')
+            .height(44)
+            .fontColor(this.palette.accentContrast)
+            .backgroundColor(this.palette.accent)
+            .borderRadius(9)
             .onClick(() => {
-              if (this.draft.screenshots.length < 4) {
-                this.draft.screenshots = [...this.draft.screenshots, `shot-${this.draft.screenshots.length + 1}.png`];
+              if (this.draft.text.trim().length > 0 || this.draft.screenshots.length > 0) {
+                this.submitted = true;
               }
             })
-          TextInput({ placeholder: 'Contact (optional)', text: this.draft.contact })
-            .layoutWeight(1)
-            .height(34)
-            .fontSize(12)
-            .backgroundColor(this.palette.bgInput)
-            .onChange((v: string) => { this.draft.contact = v; })
-        }
 
-        Row() {
-          Text('Include redacted diagnostics').fontSize(13).fontColor(this.palette.textPrimary)
-          Blank()
-          Button(this.draft.previewDiagnostics ? 'Hide Preview' : 'Preview')
-            .height(28)
+          Text('GitHub: zhpigh/flx · Email: feedback@flx.dev · Telegram')
             .fontSize(11)
-            .fontColor(this.palette.textSecondary)
-            .backgroundColor(Color.Transparent)
-            .onClick(() => { this.draft.previewDiagnostics = !this.draft.previewDiagnostics; })
-          Toggle({ type: ToggleType.Switch, isOn: this.draft.includeDiagnostics })
-            .onChange((on: boolean) => { this.draft.includeDiagnostics = on; })
+            .fontColor(this.palette.textMuted)
         }
-        .width('100%')
-
-        if (this.draft.previewDiagnostics) {
-          Text('Version: v1.0.0 · OS: HarmonyOS NEXT · Privacy: Redacted')
-            .fontSize(11)
-            .fontColor(this.palette.textSecondary)
-            .padding(8)
-            .width('100%')
-            .backgroundColor(this.palette.bgExpand)
-            .borderRadius(6)
-        }
-
-        Button('Send Feedback')
-          .width('100%')
-          .height(44)
-          .fontColor(this.palette.accentContrast)
-          .backgroundColor(this.palette.accent)
-          .borderRadius(9)
-          .onClick(() => {
-            if (this.draft.text.trim().length > 0 || this.draft.screenshots.length > 0) {
-              this.submitted = true;
-            }
-          })
-
-        Text('GitHub: zhpigh/flx · Email: feedback@flx.dev · Telegram')
-          .fontSize(11)
-          .fontColor(this.palette.textMuted)
       }
+      .width('100%')
+      .padding(16)
+      .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .padding(16)
-    .alignItems(HorizontalAlign.Start)
+    .height('100%')
   }
 }
 
@@ -142,7 +151,8 @@ export struct FlxV1SettingsPanel {
   @State backupNotice: string = '';
 
   build() {
-    Column({ space: 12 }) {
+    Scroll() {
+      Column({ space: 12 }) {
       if (this.scope.usesDesktopSidebar && this.onBack) {
         Button('Back')
           .height(32)
@@ -152,17 +162,22 @@ export struct FlxV1SettingsPanel {
           .onClick(() => { if (this.onBack) this.onBack(); })
       }
 
-      Row({ space: 6 }) {
-        ForEach(V1_SETTINGS_TABS as FlxV1SettingsTab[], (tab: FlxV1SettingsTab) => {
-          Button(tab)
-            .height(32)
-            .fontSize(12)
-            .fontColor(this.settingsTab === tab ? this.palette.textPrimary : this.palette.textSecondary)
-            .backgroundColor(this.settingsTab === tab ? this.palette.bgSegActive : this.palette.bgTrack)
-            .borderRadius(6)
-            .onClick(() => { this.settingsTab = tab; })
-        }, (tab: FlxV1SettingsTab) => tab)
+      Scroll() {
+        Row({ space: 6 }) {
+          ForEach(V1_SETTINGS_TABS as FlxV1SettingsTab[], (tab: FlxV1SettingsTab) => {
+            Button(tab)
+              .height(34)
+              .fontSize(12)
+              .fontColor(this.settingsTab === tab ? this.palette.textPrimary : this.palette.textSecondary)
+              .backgroundColor(this.settingsTab === tab ? this.palette.bgSegActive : this.palette.bgTrack)
+              .borderRadius(6)
+              .onClick(() => { this.settingsTab = tab; })
+          }, (tab: FlxV1SettingsTab) => tab)
+        }
       }
+      .scrollable(ScrollDirection.Horizontal)
+      .scrollBar(BarState.Off)
+      .width('100%')
 
       if (this.settingsTab === 'general') {
         Text(resolveHarmonyCopy(this.locale).themeHeading).fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
@@ -283,9 +298,12 @@ export struct FlxV1SettingsPanel {
         Text('Apache-2.0 · Pure-Neutral Mirrored Dual-Theme · Sovereign Mesh & Proxy')
           .fontSize(12).fontColor(this.palette.textSecondary)
       }
+      }
+      .width('100%')
+      .padding(16)
+      .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
-    .padding(16)
-    .alignItems(HorizontalAlign.Start)
+    .height('100%')
   }
 }

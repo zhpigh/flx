@@ -8,6 +8,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -199,13 +200,13 @@ public final class FlxUiKit {
     }
 
     public static View squareIconButton(Context ctx, FlxPalette p, FlxIcons.Kind kind, boolean primary, View.OnClickListener onClick) {
-        int sz = dp(ctx, 30);
+        int sz = dp(ctx, 36);
         FrameLayout btn = new FrameLayout(ctx);
         btn.setLayoutParams(new LinearLayout.LayoutParams(sz, sz));
-        btn.setBackground(roundedRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 8));
+        btn.setBackground(roundedRect(ctx, primary ? p.accent : p.bgCard, primary ? 0 : p.borderStrong, 9));
         ImageView iv = new ImageView(ctx);
-        iv.setImageDrawable(FlxIcons.create(kind, primary ? p.accentContrast : p.textPrimary, dp(ctx, 15)));
-        iv.setLayoutParams(new FrameLayout.LayoutParams(dp(ctx, 15), dp(ctx, 15), Gravity.CENTER));
+        iv.setImageDrawable(FlxIcons.create(kind, primary ? p.accentContrast : p.textPrimary, dp(ctx, 16)));
+        iv.setLayoutParams(new FrameLayout.LayoutParams(dp(ctx, 16), dp(ctx, 16), Gravity.CENTER));
         btn.addView(iv);
         btn.setOnClickListener(onClick);
         return btn;
@@ -309,8 +310,12 @@ public final class FlxUiKit {
             tab.setGravity(Gravity.CENTER);
             tab.setSingleLine(true);
             tab.setEllipsize(TextUtils.TruncateAt.END);
-            tab.setMinHeight(dp(ctx, 29));
+            tab.setPadding(dp(ctx, 4), 0, dp(ctx, 4), 0);
+            tab.setMinHeight(dp(ctx, 34));
             tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            if (Build.VERSION.SDK_INT >= 26) {
+                tab.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            }
             tab.setTypeface(Typeface.create("sans-serif-medium", selected ? Typeface.BOLD : Typeface.NORMAL));
             tab.setTextColor(selected ? p.textPrimary : p.textSecondary);
             tab.setBackground(selected ? roundedRect(ctx, p.bgSegActive, p.isLightSurface ? p.borderHairline : 0, 7) : null);

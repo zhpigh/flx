@@ -75,35 +75,38 @@ public struct FlxIosNodesView: View {
                 .background(palette.bgSubtle.color)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
-            HStack(spacing: 10) {
-                Menu {
-                    ForEach(FlxNodeFilterScope.allCases) { scope in
-                        Button(scope.rawValue.capitalized) { viewModel.filterScope = scope }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    Menu {
+                        ForEach(FlxNodeFilterScope.allCases) { scope in
+                            Button(scope.rawValue.capitalized) { viewModel.filterScope = scope }
+                        }
+                    } label: {
+                        Text("Filter: \(viewModel.filterScope.rawValue)")
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                            .foregroundColor(palette.textSecondary.color)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
+                            .background(palette.bgSubtle.color)
+                            .clipShape(Capsule())
                     }
-                } label: {
-                    Text("Filter: \(viewModel.filterScope.rawValue)")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(palette.textSecondary.color)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-                        .background(palette.bgSubtle.color)
-                        .clipShape(Capsule())
-                }
 
-                Menu {
-                    ForEach(FlxNodeSortMode.allCases) { sort in
-                        Button(sort.rawValue.capitalized) { viewModel.sortMode = sort }
+                    Menu {
+                        ForEach(FlxNodeSortMode.allCases) { sort in
+                            Button(sort.rawValue.capitalized) { viewModel.sortMode = sort }
+                        }
+                    } label: {
+                        Text("Sort: \(viewModel.sortMode.rawValue)")
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                            .foregroundColor(palette.textSecondary.color)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
+                            .background(palette.bgSubtle.color)
+                            .clipShape(Capsule())
                     }
-                } label: {
-                    Text("Sort: \(viewModel.sortMode.rawValue)")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(palette.textSecondary.color)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: FlxMobileMetrics.minTouchTargetPt)
-                        .background(palette.bgSubtle.color)
-                        .clipShape(Capsule())
                 }
-                Spacer()
             }
         }
         .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)

@@ -192,16 +192,17 @@ enum V1SharedUI {
         label: String,
         items: [FlxMenuItem],
         palette p: FlxCraftPalette,
-        height: CGFloat = 34
+        height: CGFloat = 34,
+        allowShrink: Bool = false
     ) -> AnyView {
         _flxHoverState { hovered in
             flxMenu(
                 items,
-                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)), p.ic("chevron.down", _fs(17, 2, 23)))
+                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)).flxLineLimit(1, trunc: .tail), p.ic("chevron.down", _fs(17, 2, 23)))
                     .flxPadH(10).flxFrame(height: height)
                     .craftBg(hovered ? p.rowHoverFill : .clear, radius: 7)
                     .flxShapeRR(7),
-                fixed: true,
+                fixed: !allowShrink,
                 accessibilityLabel: label
             )
         }
@@ -288,7 +289,7 @@ enum V1SharedUI {
             accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
         ) { viewModel.requestHeroMasterSwitchFromUI($0) }.flxPadH(9)
         let modeBtn = unifiedSegMenu(label: modeText, items: modeItems, palette: p, height: 32).flxOpacity(isOn ? 1.0 : 0.68)
-        let exitBtn = unifiedSegMenu(label: exitLabel, items: exitItems, palette: p, height: 32).flxOpacity(curMode == .direct ? 0.5 : 1.0)
+        let exitBtn = unifiedSegMenu(label: exitLabel, items: exitItems, palette: p, height: 32, allowShrink: true).flxOpacity(curMode == .direct ? 0.5 : 1.0)
         return flxH5(0, sw, vDiv, modeBtn, vDiv, exitBtn)
             .flxFrame(height: 32)
             .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)

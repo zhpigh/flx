@@ -102,11 +102,14 @@ func flxSegmented(
         return flxHList(spacing: 2, labels.indices.map { idx in
             let isSelected = (idx == selected)
             let isHovered = (hoveredIdx == idx)
-            let pillContent = Text(labels[idx])
-                .flxSetFont(flxFont(compact ? 11.5 : 12, isSelected ? .medium : .regular))
-                .flxFg(isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
-                .flxLineLimit(1)
-                .flxNoWrap()
+            let pillContent = flxFitText(
+                labels[idx],
+                size: compact ? 11.5 : 12,
+                weight: isSelected ? .medium : .regular,
+                color: isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary),
+                minScale: equalWidth ? 0.8 : 1.0,
+                fixedH: !equalWidth
+            )
                 .flxPadH(compact ? 9 : 11)
                 .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
                 .flxFrame(height: compact ? 22 : 24)
@@ -353,4 +356,29 @@ func CraftResizableSplitDivider(
             .onDisappear { _flxSetBit(st, 1, false) }
             .flxAny()
     }
+}
+
+/// Shared non-generic horizontal `ViewThatFits` kernel (avoids per-callsite generic metadata bloat).
+@inline(never)
+func flxFitH(_ wide: AnyView, _ narrow: AnyView) -> AnyView {
+    AnyView(ViewThatFits(in: .horizontal) { wide; narrow })
+}
+
+/// Shared non-generic single-line tail-truncating text with optional `minimumScaleFactor`.
+@inline(never)
+func flxFitText(
+    _ text: String,
+    size: CGFloat,
+    weight: Font.Weight,
+    color: Color,
+    minScale: CGFloat = 1.0,
+    fixedH: Bool = false
+) -> AnyView {
+    let base = Text(text)
+        .font(flxFont(size, weight))
+        .foregroundColor(color)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .minimumScaleFactor(minScale)
+    return fixedH ? AnyView(base.fixedSize(horizontal: true, vertical: false)) : AnyView(base)
 }

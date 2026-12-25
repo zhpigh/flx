@@ -60,19 +60,38 @@ final class SettingsAboutView {
 
         LinearLayout card = FlxUiKit.mobCard(act, p);
 
-        LinearLayout vRow = rowBase(act, p, s.t("set.about_ver"));
-        TextView ver = FlxUiKit.muted(act, p, "v1.0.1 (Android arm64)", 12);
+        LinearLayout vRow = new LinearLayout(act);
+        vRow.setOrientation(LinearLayout.HORIZONTAL);
+        vRow.setGravity(Gravity.CENTER_VERTICAL);
+        vRow.setMinimumHeight(FlxUiKit.dp(act, 52));
+        vRow.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
+        LinearLayout vLeft = new LinearLayout(act);
+        vLeft.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams vlLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        vlLp.setMarginEnd(FlxUiKit.dp(act, 8));
+        vLeft.setLayoutParams(vlLp);
+        vLeft.addView(FlxUiKit.label(act, p, s.t("set.about_ver"), 13, true));
+        TextView ver = FlxUiKit.muted(act, p, "v1.0.1 (Android arm64)", 11);
         ver.setTypeface(Typeface.MONOSPACE);
-        ver.setPadding(0, 0, FlxUiKit.dp(act, 8), 0);
-        vRow.addView(ver);
+        vLeft.addView(ver);
+        vRow.addView(vLeft);
         vRow.addView(smallBtn(act, p, s.t("set.about_check"), v ->
             Toast.makeText(act, s.t("set.about_latest"), Toast.LENGTH_SHORT).show()
         ));
         card.addView(vRow);
         card.addView(FlxUiKit.hairline(act, p, 0));
 
-        LinearLayout pRow = rowBase(act, p, s.t("set.about_privacy"));
-        pRow.addView(FlxUiKit.label(act, p, s.t("set.about_privacy_val"), 12, false));
+        LinearLayout pRow = new LinearLayout(act);
+        pRow.setOrientation(LinearLayout.VERTICAL);
+        pRow.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10));
+        pRow.addView(FlxUiKit.label(act, p, s.t("set.about_privacy"), 13, true));
+        TextView pVal = FlxUiKit.label(act, p, s.t("set.about_privacy_val"), 12, false);
+        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        pvLp.topMargin = FlxUiKit.dp(act, 2);
+        pVal.setLayoutParams(pvLp);
+        pRow.addView(pVal);
         card.addView(pRow);
         card.addView(FlxUiKit.hairline(act, p, 0));
 

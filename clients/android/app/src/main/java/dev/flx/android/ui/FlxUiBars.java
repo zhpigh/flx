@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -34,14 +35,14 @@ final class FlxUiBars {
         pill.setOrientation(LinearLayout.HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setBackground(FlxUiKit.roundedRect(ctx, p.bgCard, p.borderStrong, 8));
-        pill.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, FlxUiKit.dp(ctx, 30)));
+        pill.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, FlxUiKit.dp(ctx, 36)));
         for (int i = 0; i < kinds.length; i++) {
             if (i > 0) pill.addView(FlxUiKit.vHairline(ctx, p));
             FrameLayout cell = new FrameLayout(ctx);
-            cell.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 30), FlxUiKit.dp(ctx, 28)));
+            cell.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 36), FlxUiKit.dp(ctx, 34)));
             ImageView iv = new ImageView(ctx);
-            iv.setImageDrawable(FlxIcons.create(kinds[i], p.textSecondary, FlxUiKit.dp(ctx, 14)));
-            iv.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));
+            iv.setImageDrawable(FlxIcons.create(kinds[i], p.textSecondary, FlxUiKit.dp(ctx, 15)));
+            iv.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
             cell.addView(iv);
             cell.setOnClickListener(clicks[i]);
             pill.addView(cell);
@@ -77,7 +78,9 @@ final class FlxUiBars {
             lBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             lBtn.setGravity(Gravity.CENTER);
             lBtn.setSingleLine(true);
-            lBtn.setPadding(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 9), 0);
+            lBtn.setEllipsize(TextUtils.TruncateAt.END);
+            lBtn.setMaxWidth(FlxUiKit.dp(ctx, 104));
+            lBtn.setPadding(FlxUiKit.dp(ctx, 8), 0, FlxUiKit.dp(ctx, 8), 0);
             lBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
             ));
@@ -117,7 +120,9 @@ final class FlxUiBars {
             rBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             rBtn.setGravity(Gravity.CENTER);
             rBtn.setSingleLine(true);
-            rBtn.setPadding(FlxUiKit.dp(ctx, 9), 0, FlxUiKit.dp(ctx, 9), 0);
+            rBtn.setEllipsize(TextUtils.TruncateAt.END);
+            rBtn.setMaxWidth(FlxUiKit.dp(ctx, 104));
+            rBtn.setPadding(FlxUiKit.dp(ctx, 8), 0, FlxUiKit.dp(ctx, 8), 0);
             rBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
             ));
@@ -166,7 +171,7 @@ final class FlxUiBars {
             titleRow.addView(tv);
 
             FrameLayout closeBtn = new FrameLayout(activity);
-            closeBtn.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(activity, 28), FlxUiKit.dp(activity, 28)));
+            closeBtn.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(activity, 36), FlxUiKit.dp(activity, 36)));
             ImageView xIc = new ImageView(activity);
             xIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CLOSE, p.textSecondary, FlxUiKit.dp(activity, 16)));
             xIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(activity, 16), FlxUiKit.dp(activity, 16), Gravity.CENTER));
@@ -176,7 +181,14 @@ final class FlxUiBars {
             sheet.addView(titleRow);
         }
 
-        ScrollView sv = new ScrollView(activity);
+        final int maxBodyPx = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.72f);
+        ScrollView sv = new ScrollView(activity) {
+            @Override
+            protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                int capped = MeasureSpec.makeMeasureSpec(maxBodyPx, MeasureSpec.AT_MOST);
+                super.onMeasure(widthMeasureSpec, capped);
+            }
+        };
         sv.addView(contentView);
         sheet.addView(sv, new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -186,6 +198,7 @@ final class FlxUiBars {
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.gravity = Gravity.BOTTOM;
             lp.dimAmount = p.isLightSurface ? 0.36f : 0.56f;

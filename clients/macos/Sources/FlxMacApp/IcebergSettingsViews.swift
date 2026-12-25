@@ -99,6 +99,18 @@ enum IcebergSettingsUI {
             }
         )
         let searchPlaceholder = viewModel.releaseScope == .v1 ? V1Copy.t(localeStore, "搜索操作记录…") : localeStore.ui(_Uk.iceberg_log_search_placeholder)
+        let filterSeg = flxSegmented(labels: filters.map { localeStore.ui($0.labelKey) }, selected: filters.firstIndex(of: st.auditFilter) ?? 0, palette: p, compact: true) { idx in
+            st.auditFilter = filters[idx]; st.notifyChange()
+            flxTask { await viewModel.refreshIcebergAudit() }
+        }
+        let searchField = flxH2(6,
+            p.ic("magnifyingglass", _fs(21, 0, 23)),
+            flxTextField(searchPlaceholder, text: searchBind, size: 11.5, color: p.textPrimary)
+        ).flxPadH(9).flxFrame(height: 28).flxBox(p, 9, 5, 7)
+        let adaptiveFilterRow = flxFitH(
+            flxH3(8, filterSeg.flxNoWrap(), flxSpacer(8), searchField.flxFlexFrame(minWidth: 140, maxWidth: 220)),
+            flxV2(8, flxScroll(.horizontal, indicators: false, filterSeg), searchField.flxFlexFrame(maxWidth: .infinity))
+        )
         let topBar = flxV2(10,
             flxSp2(8,
                 p.u(localeStore, _Uk.iceberg_log_subtitle, _fs(23, 0, 22, 2)),
@@ -110,16 +122,7 @@ enum IcebergSettingsUI {
                     flxTask { try? await Task.sleep(nanoseconds: 1_800_000_000); st.exportAuditNotice = nil; st.notifyChange() }
                 }
             ),
-            flxSp2(8,
-                flxSegmented(labels: filters.map { localeStore.ui($0.labelKey) }, selected: filters.firstIndex(of: st.auditFilter) ?? 0, palette: p, compact: true) { idx in
-                    st.auditFilter = filters[idx]; st.notifyChange()
-                    flxTask { await viewModel.refreshIcebergAudit() }
-                },
-                flxH2(6,
-                    p.ic("magnifyingglass", _fs(21, 0, 23)),
-                    flxTextField(searchPlaceholder, text: searchBind, size: 11.5, color: p.textPrimary)
-                ).flxPadH(9).flxFrame(width: 184, height: 28).flxBox(p, 9, 5, 7)
-            )
+            adaptiveFilterRow
         )
 
         let listContainer: AnyView

@@ -5,6 +5,7 @@ package dev.flx.android.ui;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Build;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -129,16 +130,23 @@ public final class MeshTabView {
             LinearLayout btnRow = new LinearLayout(ctx);
             btnRow.setOrientation(LinearLayout.HORIZONTAL);
             btnRow.setGravity(Gravity.CENTER);
+            btnRow.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ));
 
             TextView pairBtn = FlxUiKit.primaryButton(ctx, p, s.t("mesh.pair_new"), v -> cb.onOpenPairGenerateSheet());
-            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
+            pairBtn.setSingleLine(true);
+            pairBtn.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             b1.setMarginEnd(FlxUiKit.dp(ctx, 8));
             pairBtn.setLayoutParams(b1);
             btnRow.addView(pairBtn);
 
-            btnRow.addView(FlxUiKit.secondaryButton(ctx, p, s.t("mesh.enter_code"), v -> cb.onOpenPairInputSheet()));
+            TextView codeBtn = FlxUiKit.secondaryButton(ctx, p, s.t("mesh.enter_code"), v -> cb.onOpenPairInputSheet());
+            codeBtn.setSingleLine(true);
+            codeBtn.setEllipsize(TextUtils.TruncateAt.END);
+            codeBtn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            btnRow.addView(codeBtn);
             emptyBox.addView(btnRow);
             devCard.addView(emptyBox);
         }

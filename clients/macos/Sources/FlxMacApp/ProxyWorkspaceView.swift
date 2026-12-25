@@ -25,15 +25,12 @@ func ProxyWorkspaceView(
     let tabs = ProxySubTab.allCases
     let selectedIdx = tabs.firstIndex(of: activeTab) ?? 0
 
-    let pageHead = flxZList(alignment: .center, [
-        flxH3(8,
-            p.t(L("代理"), _fs(34, 2, 21)).flxTrack(-0.3),
-            flxSpacer(4),
-            Color.clear.flxFrame(width: 48, height: 1)
-        ),
-        V1SharedUI.proxyTopControlPill(viewModel: viewModel, palette: p, localeStore: localeStore)
-    ])
-    .flxFrame(height: 32)
+    let titleView = p.t(L("代理"), _fs(34, 2, 21)).flxTrack(-0.3).flxLineLimit(1, trunc: .tail)
+    let topControl = V1SharedUI.proxyTopControlPill(viewModel: viewModel, palette: p, localeStore: localeStore)
+    let pageHead = flxFitH(
+        flxH5(12, titleView.flxNoWrap(), flxSpacer(12), topControl.flxNoWrap(), flxSpacer(12), titleView.flxOpacity(0).flxNoWrap()),
+        flxH3(10, titleView, flxSpacer(8), topControl)
+    ).flxFrame(height: 32)
 
     let subSeg = flxSegmented(
         labels: [L("节点"), L("规则")],

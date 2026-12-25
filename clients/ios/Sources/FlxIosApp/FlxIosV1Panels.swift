@@ -45,16 +45,23 @@ public struct FlxIosZeroTabFeedbackModal: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                    HStack {
+                    VStack(alignment: .leading, spacing: 8) {
                         Button("Add Screenshot (\(v1Store.feedbackDraft.attachments.count)/4)") {
                             v1Store.feedbackDraft.addAttachment("shot-\(v1Store.feedbackDraft.attachments.count + 1).png")
                         }
                         .disabled(v1Store.feedbackDraft.attachments.count >= FlxZeroTabFeedbackDraft.maxAttachments)
-                        .font(.system(size: 12))
-                        Spacer()
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(palette.bgElevated.color)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+
                         TextField("Contact (optional)", text: $v1Store.feedbackDraft.contact)
                             .font(.system(size: 14))
-                            .frame(maxWidth: 180)
+                            .padding(9)
+                            .frame(maxWidth: .infinity)
+                            .background(palette.bgInput.color)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
 
                     Toggle("Include basic diagnostics (redacted)", isOn: $v1Store.feedbackDraft.includeDiagnostics)
@@ -91,10 +98,9 @@ public struct FlxIosZeroTabFeedbackModal: View {
                     .foregroundColor(palette.accentContrast.color)
                     .clipShape(RoundedRectangle(cornerRadius: 9))
 
-                    HStack(spacing: 14) {
-                        Text("GitHub: zhpigh/flx")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("GitHub: zhpigh/flx · Telegram")
                         Text("Email: feedback@flx.dev")
-                        Text("Telegram")
                     }
                     .font(.system(size: 11.5))
                     .foregroundColor(palette.textMuted.color)

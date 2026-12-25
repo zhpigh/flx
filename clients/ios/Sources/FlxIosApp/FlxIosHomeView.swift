@@ -225,30 +225,40 @@ public struct FlxIosHomeView: View {
         let cells = v1Store.buildHomeSummaryCells(viewModel: viewModel)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    HStack(spacing: 8) {
-                        FlxIosBrandMark(size: 22, isDark: palette.isDark)
-                        Text("flx")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(palette.textPrimary.color)
+                if isIpadRegular {
+                    HStack {
+                        HStack(spacing: 8) {
+                            FlxIosBrandMark(size: 22, isDark: palette.isDark)
+                            Text("flx")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundColor(palette.textPrimary.color)
+                        }
+                        Spacer()
+                        Button(viewModel.connected ? "Connected" : "Off") {
+                            viewModel.connected.toggle()
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 36)
+                        .background(viewModel.connected ? palette.accent.color : palette.bgTrack.color)
+                        .foregroundColor(viewModel.connected ? palette.accentContrast.color : palette.textPrimary.color)
+                        .clipShape(Capsule())
                     }
-                    Spacer()
-                    Button(viewModel.connected ? "Connected" : "Off") {
-                        viewModel.connected.toggle()
-                    }
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
-                    .background(viewModel.connected ? palette.accent.color : palette.bgTrack.color)
-                    .foregroundColor(viewModel.connected ? palette.accentContrast.color : palette.textPrimary.color)
-                    .clipShape(Capsule())
                 }
 
                 VStack(spacing: 0) {
                     if isIpadRegular {
-                        HStack(spacing: 0) {
-                            ForEach(cells) { cell in
-                                summaryCellView(cell)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 0) {
+                                ForEach(cells) { cell in
+                                    summaryCellView(cell)
+                                }
+                            }
+                            .frame(minWidth: 680)
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
+                                ForEach(cells) { cell in
+                                    summaryCellView(cell)
+                                }
                             }
                         }
                     } else {
@@ -279,14 +289,17 @@ public struct FlxIosHomeView: View {
                 .font(.system(size: 10.5))
                 .foregroundColor(palette.textMuted.color)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Text(cell.line2Value)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(palette.textPrimary.color)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Text(cell.line3Detail)
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundColor(palette.textSecondary.color)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)

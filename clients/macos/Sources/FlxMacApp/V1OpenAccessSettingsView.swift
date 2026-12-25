@@ -223,20 +223,22 @@ enum V1OpenAccessSettingsView {
             let q = _flxTrimLow(bag.wrappedValue.s0)
             let enabledCount = allCaps.filter { vm.v1State.capabilityEnabled[$0.id] ?? true }.count
 
-            let topBar = flxH3(8,
-                flxH2(6,
-                    p.ic("magnifyingglass", _fs(22, 0, 23)),
-                    flxTextField(L("搜索 62 项能力、命令或接口名…"), text: searchBind, size: 12, color: p.textPrimary)
-                ).flxPad(10, 6).flxBox(p, 9, 5, 8),
-                flxSegmented(labels: levels.map(\.1), selected: levels.firstIndex(where: { $0.0 == lvFilter }) ?? 0, palette: p, compact: true) { idx in
-                    bag.wrappedValue.s1 = levels[idx].0
-                },
-                p.b(L(enabledCount == allCaps.count ? "全部关闭" : "全部开启"), nil, _bf(26, 9, 22, false, false)) {
-                    let target = enabledCount != allCaps.count
-                    for cap in allCaps { vm.v1State.capabilityEnabled[cap.id] = target }
-                    vm.v1State.notifyChange()
-                    onSaved()
-                }
+            let capSearchBox = flxH2(6,
+                p.ic("magnifyingglass", _fs(22, 0, 23)),
+                flxTextField(L("搜索 62 项能力、命令或接口名…"), text: searchBind, size: 12, color: p.textPrimary)
+            ).flxPad(10, 6).flxBox(p, 9, 5, 8)
+            let capLevelSeg = flxSegmented(labels: levels.map(\.1), selected: levels.firstIndex(where: { $0.0 == lvFilter }) ?? 0, palette: p, compact: true) { idx in
+                bag.wrappedValue.s1 = levels[idx].0
+            }
+            let capToggleAll = p.b(L(enabledCount == allCaps.count ? "全部关闭" : "全部开启"), nil, _bf(26, 9, 22, false, false)) {
+                let target = enabledCount != allCaps.count
+                for cap in allCaps { vm.v1State.capabilityEnabled[cap.id] = target }
+                vm.v1State.notifyChange()
+                onSaved()
+            }
+            let topBar = flxFitH(
+                flxH3(8, capSearchBox.flxFlexFrame(minWidth: 160), capLevelSeg.flxNoWrap(), capToggleAll.flxNoWrap()),
+                flxV2(8, capSearchBox.flxFlexFrame(maxWidth: .infinity), flxH3(8, capLevelSeg, flxSpacer(4), capToggleAll))
             )
 
             var groupCards: [AnyView] = []

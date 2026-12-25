@@ -209,10 +209,10 @@ public final class ProxyRulesView {
         row.addView(sw);
 
         FrameLayout more = new FrameLayout(ctx);
-        more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 26), FlxUiKit.dp(ctx, 26)));
+        more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 36), FlxUiKit.dp(ctx, 36)));
         ImageView mIc = new ImageView(ctx);
-        mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 14)));
-        mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));
+        mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 15)));
+        mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
         more.addView(mIc);
         more.setOnClickListener(v -> cb.onOpenRuleMenu(r));
         row.addView(more);
@@ -255,22 +255,25 @@ public final class ProxyRulesView {
         pin.setLayoutParams(pinLp);
         row.addView(pin);
 
+        LinearLayout mid = new LinearLayout(ctx);
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         TextView title = FlxUiKit.label(ctx, p, s.t("rules.final_title"), 13, false);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        row.addView(title);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        mid.addView(title);
 
         String norm = normalizeAction(fallbackAct);
         View pill = FlxUiKit.ruleActionPill(ctx, p, norm, actionDisplay(s, norm), null);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        pLp.setMarginStart(FlxUiKit.dp(ctx, 8));
+        pLp.topMargin = FlxUiKit.dp(ctx, 4);
         pill.setLayoutParams(pLp);
-        row.addView(pill);
-
-        View sp = new View(ctx);
-        sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        row.addView(sp);
+        mid.addView(pill);
+        row.addView(mid);
 
         View lockedSw = FlxUiKit.pillSwitch(ctx, p, true, true, 0, null);
         lockedSw.setAlpha(0.42f);
@@ -278,10 +281,10 @@ public final class ProxyRulesView {
         row.addView(lockedSw);
 
         FrameLayout more = new FrameLayout(ctx);
-        more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 26), FlxUiKit.dp(ctx, 26)));
+        more.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 36), FlxUiKit.dp(ctx, 36)));
         ImageView mIc = new ImageView(ctx);
-        mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 14)));
-        mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), Gravity.CENTER));
+        mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 15)));
+        mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
         more.addView(mIc);
         more.setOnClickListener(v -> cb.onOpenFallbackMenu());
         row.addView(more);

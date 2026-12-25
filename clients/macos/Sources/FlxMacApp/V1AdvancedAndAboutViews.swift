@@ -161,7 +161,7 @@ enum V1AdvancedAndAboutViews {
                     flxSpacer(4),
                     flxTextField(L("留空自动"), text: relayBind, size: 12, color: p.textPrimary) {
                         flxTask { await viewModel.saveCustomRelayServer(bag.wrappedValue.s1); onSaved() }
-                    }.flxPadH(9).flxFrame(width: 170, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField(),
+                    }.flxPadH(9).flxFlexFrame(minWidth: 110, maxWidth: 170).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField(),
                     p.bt(L("保存"), nil, _bf(28, 9, 22, false, false)) {
                         await viewModel.saveCustomRelayServer(bag.wrappedValue.s1); onSaved()
                     }
@@ -231,9 +231,9 @@ enum V1AdvancedAndAboutViews {
 
         let infoCard = flxVL(0, [
             flxH4(8,
-                p.t(L("版本"), _fs(24, 0, 22)),
+                p.t(L("版本"), _fs(24, 0, 22)).flxLineLimit(1, trunc: .tail),
                 flxSpacer(4),
-                p.m("v1.0.1 (macOS arm64)", _fs(23, 0, 22, 4)),
+                p.m("v1.0.1 (macOS arm64)", _fs(23, 0, 22, 4)).flxLineLimit(1, trunc: .tail),
                 p.b(verStatus, nil, _bf(26, 10, 22, false, false)) {
                     viewModel.v1State.aboutUpdateStatus = "已是最新"; viewModel.v1State.notifyChange()
                     viewModel.showToast(L("当前已是最新版本"), tone: .info, logToRuntime: false)

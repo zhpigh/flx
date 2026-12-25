@@ -232,6 +232,8 @@ public struct FlxIosMobileBottomTabBar: View {
                             Text(tabTitle(for: tab))
                                 .font(.system(size: 10.5, weight: isSelected ? .semibold : .regular))
                                 .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .allowsTightening(true)
                         }
                         .foregroundColor(isSelected ? palette.textPrimary.color : palette.textSecondary.color)
                         .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
