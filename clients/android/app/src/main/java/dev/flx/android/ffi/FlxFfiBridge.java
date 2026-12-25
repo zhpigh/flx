@@ -123,7 +123,7 @@ public final class FlxFfiBridge {
             try {
                 System.loadLibrary("flx_ffi");
                 coreLoaded = true;
-            } catch (UnsatisfiedLinkError | SecurityException e) {
+            } catch (Throwable e) {
                 lastErr = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             }
             String[] candidates = new String[] { "flx_jni", "flx_ffi" };
@@ -144,7 +144,7 @@ public final class FlxFfiBridge {
                         }
                         lastErr = "ABI major mismatch for lib" + lib + ".so: " + major;
                     }
-                } catch (UnsatisfiedLinkError | SecurityException e) {
+                } catch (Throwable e) {
                     lastErr = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 }
             }

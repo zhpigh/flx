@@ -47,10 +47,10 @@ public final class SettingsTabView {
         String themeId = store.getThemeId();
         String locId = store.getLocaleId();
         String themeLbl = "light".equals(themeId) ? s.t("settings.theme_light")
-            : ("dark".equals(themeId) ? s.t("settings.theme_dark") : s.t("settings.follow_system"));
+            : ("dark".equals(themeId) ? s.t("settings.theme_dark") : s.t("settings.theme_system"));
         String langLbl = "system".equals(locId) ? s.t("settings.follow_system") : locId;
         String genSummary = ("system".equals(themeId) && "system".equals(locId))
-            ? s.t("settings.follow_system")
+            ? s.t("settings.theme_system")
             : (themeLbl + " \u00B7 " + langLbl);
 
         boolean mcpOn = v1State != null && v1State.openAccessHttpEnabled;

@@ -145,11 +145,11 @@ public final class ProxyRulesView {
         root.addView(HomeTabView.sectionHeader(ctx, p, s.t("rules.builtin_title")));
         LinearLayout builtinCard = FlxUiKit.mobCard(ctx, p);
         boolean cnOn = rulesStore.isBuiltinCnDirectEnabled();
-        builtinCard.addView(buildBuiltinRow(ctx, p, "GeoSite CN + GeoIP CN", "CN -> DIRECT", cnOn, v -> cb.onToggleBuiltinCnDirect()));
+        builtinCard.addView(buildBuiltinRow(ctx, p, s.t("rules.cn_title"), s.t("rules.cn_desc"), cnOn, v -> cb.onToggleBuiltinCnDirect()));
         builtinCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        builtinCard.addView(buildStaticRuleRow(ctx, p, "MagicDNS *.flx / 100.64.0.0/10", "MESH_TUN", true));
+        builtinCard.addView(buildStaticRuleRow(ctx, p, s.t("rules.mesh_title"), s.t("rules.out_mesh"), true));
         builtinCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        builtinCard.addView(buildStaticRuleRow(ctx, p, "Anti-Self-Lockout 127.0.0.0/8", "DIRECT", true));
+        builtinCard.addView(buildStaticRuleRow(ctx, p, s.t("rules.lockout_title"), s.t("rules.out_direct"), true));
         root.addView(builtinCard);
 
         // Pinned Fallback Rule Card (`兜底规则`)
@@ -163,10 +163,10 @@ public final class ProxyRulesView {
         LinearLayout fm = new LinearLayout(ctx);
         fm.setOrientation(LinearLayout.VERTICAL);
         fm.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        fm.addView(FlxUiKit.heading(ctx, p, s.t("rules.final_title") + " (MATCH)", 13));
+        fm.addView(FlxUiKit.heading(ctx, p, s.t("rules.final_title"), 13));
         String fallbackTarget = "global".equals(store.getRoutingMode())
-            ? (s.t("home.mode_global") + " -> " + activeExit)
-            : (s.t("home.mode_rule") + " -> " + activeExit);
+            ? (s.t("home.mode_global") + " \u00B7 " + activeExit)
+            : (s.t("home.mode_rule") + " \u00B7 " + activeExit);
         TextView ft = FlxUiKit.muted(ctx, p, fallbackTarget, 11);
         ft.setTypeface(Typeface.MONOSPACE);
         fm.addView(ft);
@@ -194,7 +194,10 @@ public final class ProxyRulesView {
         val.setSingleLine(true);
         val.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(val);
-        col.addView(FlxUiKit.muted(ctx, p, r.matchType + " -> " + r.outbound.toUpperCase(Locale.US), 10));
+        String matchLbl = "ip_cidr".equals(r.matchType) ? s.t("rules.match_cidr") : s.t("rules.match_domain");
+        String outLbl = "direct".equals(r.outbound) ? s.t("rules.out_direct")
+            : ("reject".equals(r.outbound) ? s.t("rules.out_reject") : s.t("rules.out_proxy"));
+        col.addView(FlxUiKit.muted(ctx, p, matchLbl + " \u00B7 " + outLbl, 10));
         row.addView(col);
 
         TextView del = FlxUiKit.muted(ctx, p, s.t("common.delete"), 11);
@@ -259,7 +262,7 @@ public final class ProxyRulesView {
         outRow.setLayoutParams(oLp);
         outRow.addView(FlxUiKit.segmentedControl(
             ctx, p, new String[]{"proxy", "direct", "reject"},
-            new String[]{"PROXY", "DIRECT", "REJECT"}, "proxy",
+            new String[]{s.t("rules.out_proxy"), s.t("rules.out_direct"), s.t("rules.out_reject")}, "proxy",
             m -> state[1] = m
         ), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         box.addView(outRow);

@@ -98,7 +98,7 @@ echo "==> [2/7] aapt2 link manifest & generate R.java"
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 2 \
+  --version-code 5 \
   --version-name "1.0.1" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/res.zip"
@@ -126,7 +126,15 @@ echo "==> [5/7] Build & bundle arm64-v8a native core (libflx_ffi.so + libflx_jni
 NATIVE_BUNDLED=0
 NDK_BIN=""
 if [[ "${SHELL_ONLY}" -eq 0 ]]; then
-  if NDK_BIN="$(locate_ndk_bin 2>/dev/null)" && rustup target list --installed 2>/dev/null | grep -qx "aarch64-linux-android"; then
+  if [[ -n "${FLX_PREBUILT_ANDROID_LIBS_DIR:-}" ]] \
+    && [[ -f "${FLX_PREBUILT_ANDROID_LIBS_DIR}/libflx_ffi.so" ]] \
+    && [[ -f "${FLX_PREBUILT_ANDROID_LIBS_DIR}/libflx_jni.so" ]]; then
+    echo "    Reusing prebuilt arm64-v8a native libs from ${FLX_PREBUILT_ANDROID_LIBS_DIR}"
+    cp "${FLX_PREBUILT_ANDROID_LIBS_DIR}/libflx_ffi.so" "${BUILD_DIR}/jni/lib/arm64-v8a/libflx_ffi.so"
+    cp "${FLX_PREBUILT_ANDROID_LIBS_DIR}/libflx_jni.so" "${BUILD_DIR}/jni/lib/arm64-v8a/libflx_jni.so"
+    (cd "${BUILD_DIR}/jni" && zip -q -r -u "${BUILD_DIR}/unaligned.apk" lib/)
+    NATIVE_BUNDLED=1
+  elif NDK_BIN="$(locate_ndk_bin 2>/dev/null)" && rustup target list --installed 2>/dev/null | grep -qx "aarch64-linux-android"; then
     echo "    NDK bin: ${NDK_BIN}"
     CLANG_AARCH64="${NDK_BIN}/aarch64-linux-android26-clang"
     LLVM_AR="${NDK_BIN}/llvm-ar"

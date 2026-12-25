@@ -102,12 +102,12 @@ public final class HomeTabView {
 
         // 4-cell Uniform 3-Line Grid
         String modeVal = "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule");
-        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc") : (ruleCount + " " + s.t("proxy.sub_rules"));
+        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc") : (ruleCount + s.t("home.rules_suffix"));
         String scopeVal = autoSelect ? s.t("home.all_nodes") : (active != null ? active.group : s.t("home.all_nodes"));
-        String scopeSub = allNodes.size() + " " + s.t("proxy.sub_nodes");
+        String scopeSub = s.t("home.nodes_prefix") + allNodes.size() + s.t("home.nodes_suffix");
         String stratVal = autoSelect ? s.t("home.strat_fastest") : s.t("home.strat_manual");
         String stratSub = autoSelect ? s.t("home.strat_fastest_desc") : s.t("home.strat_manual_desc");
-        String exitVal = (connected && active != null) ? (active.iso + " " + active.name) : s.t("common.disabled");
+        String exitVal = (connected && active != null) ? (active.iso + " " + active.name) : s.t("home.off_short");
         String exitSub = (connected && active != null)
             ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase())
             : s.t("home.enable_to_route");

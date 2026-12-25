@@ -146,7 +146,8 @@ public final class NodesTabView {
                 chev.setLayoutParams(chLp);
                 hdr.addView(chev);
 
-                TextView gTitle = FlxUiKit.heading(ctx, p, grpName, 13);
+                String displayGroup = "Default".equals(grpName) ? s.t("nodes.default_group") : grpName;
+                TextView gTitle = FlxUiKit.heading(ctx, p, displayGroup, 13);
                 gTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 hdr.addView(gTitle);
 
@@ -164,7 +165,7 @@ public final class NodesTabView {
             }
         }
 
-        if (w31 != null) {
+        if (w31 != null && (!w31.getStore().getOutboundGroups().isEmpty() || w31.showGroupBuilder)) {
             root.addView(FlxWave3031Views.buildOutboundGroupsCard(
                 ctx, p, s, w31.getStore(), nodes,
                 w31.draftPoolNodeIds, w31.draftStrictHold, w31.showGroupBuilder,

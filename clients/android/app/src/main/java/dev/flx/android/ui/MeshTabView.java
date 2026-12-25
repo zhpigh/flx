@@ -273,7 +273,7 @@ public final class MeshTabView {
         }
         root.addView(xferCard);
 
-        if (w31 != null) {
+        if (w31 != null && (w31.getStore().getCircles().size() > 1 || w31.showAdvancedCircle)) {
             root.addView(FlxWave3031Views.buildCircleCard(
                 ctx, p, s, w31.getStore(), w31.showAdvancedCircle, w31.circleCallbacks()
             ));

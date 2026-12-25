@@ -156,14 +156,14 @@ public final class FlxV1Panels {
     }
 
     public static View buildZeroTabFeedbackView(
-        Context ctx, FlxPalette p, V1RuntimeState st, V1Callbacks cb, Runnable dismiss
+        Context ctx, FlxPalette p, FlxStrings s, V1RuntimeState st, V1Callbacks cb, Runnable dismiss
     ) {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
 
-        box.addView(FlxUiKit.muted(ctx, p, "Zero silent telemetry. Diagnostics are redacted locally before you confirm.", 11));
+        box.addView(FlxUiKit.muted(ctx, p, s.t("fb.desc"), 11));
 
-        EditText text = FlxUiKit.inputField(ctx, p, "Describe an issue or suggestion...", st.feedbackText);
+        EditText text = FlxUiKit.inputField(ctx, p, s.t("fb.hint"), st.feedbackText);
         text.setSingleLine(false);
         text.setMinLines(3);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
@@ -174,7 +174,7 @@ public final class FlxV1Panels {
         text.setLayoutParams(tLp);
         box.addView(text);
 
-        EditText contact = FlxUiKit.inputField(ctx, p, "Contact (optional)", st.feedbackContact);
+        EditText contact = FlxUiKit.inputField(ctx, p, s.t("fb.contact"), st.feedbackContact);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -189,7 +189,7 @@ public final class FlxV1Panels {
         previewBox.addView(previewTv);
 
         CheckBox consent = new CheckBox(ctx);
-        consent.setText("I reviewed the redacted preview and consent to submit");
+        consent.setText(s.t("fb.consent"));
         consent.setTextColor(p.textPrimary);
         consent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         consent.setVisibility(View.GONE);
@@ -197,7 +197,7 @@ public final class FlxV1Panels {
         box.addView(previewBox);
 
         final FeedbackPreview[] holder = new FeedbackPreview[1];
-        TextView sendBtn = FlxUiKit.primaryButton(ctx, p, "Preview Redacted Feedback", null);
+        TextView sendBtn = FlxUiKit.primaryButton(ctx, p, s.t("fb.preview_btn"), null);
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -209,11 +209,11 @@ public final class FlxV1Panels {
             st.feedbackContact = contact.getText().toString().trim();
             if (holder[0] == null) {
                 if (raw.isEmpty()) return;
-                FeedbackPreview pv = FlxFeedbackSanitizer.buildPreview("bug", raw, "zh-Hans", p.themeId, Collections.emptyList());
+                FeedbackPreview pv = FlxFeedbackSanitizer.buildPreview("bug", raw, s.getLang(), p.themeId, Collections.emptyList());
                 holder[0] = pv;
-                previewTv.setText("REDACTED (" + pv.redaction.totalRedactions + "): " + pv.sanitizedSummary);
+                previewTv.setText("[" + pv.redaction.totalRedactions + "] " + pv.sanitizedSummary);
                 consent.setVisibility(View.VISIBLE);
-                sendBtn.setText("Confirm & Stage Feedback");
+                sendBtn.setText(s.t("fb.submit_btn"));
             } else if (consent.isChecked()) {
                 st.lastBackupStatus = "Feedback staged (" + holder[0].id + ")";
                 cb.onStateChanged();

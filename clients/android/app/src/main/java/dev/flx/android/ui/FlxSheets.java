@@ -122,19 +122,31 @@ public final class FlxSheets {
         return header;
     }
 
+    private static Dialog activeDialog;
+
+    public static void dismissActive() {
+        if (activeDialog != null) {
+            try { activeDialog.dismiss(); } catch (Throwable ignored) { }
+            activeDialog = null;
+        }
+    }
+
     public static void showFeedbackModal(
         Activity act, FlxPalette p, FlxStrings s, V1RuntimeState v1State, FlxV1Panels.V1Callbacks cb
     ) {
+        dismissActive();
         final Dialog[] dlg = new Dialog[1];
-        View body = FlxV1Panels.buildZeroTabFeedbackView(act, p, v1State, cb, () -> {
+        View body = FlxV1Panels.buildZeroTabFeedbackView(act, p, s, v1State, cb, () -> {
             if (dlg[0] != null) dlg[0].dismiss();
         });
         dlg[0] = FlxUiKit.showBottomSheet(act, p, s.t("tab.feedback"), body);
+        activeDialog = dlg[0];
     }
 
     public static void showModeSheet(
         Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rules, Runnable refresh
     ) {
+        dismissActive();
         LinearLayout card = FlxUiKit.mobCard(act, p);
         final Dialog[] dlg = new Dialog[1];
         String cur = store.getRoutingMode();
@@ -153,11 +165,13 @@ public final class FlxSheets {
             }));
         }
         dlg[0] = FlxUiKit.showBottomSheet(act, p, s.t("home.cell_mode"), card);
+        activeDialog = dlg[0];
     }
 
     public static void showStrategySheet(
         Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, Runnable refresh
     ) {
+        dismissActive();
         LinearLayout card = FlxUiKit.mobCard(act, p);
         final Dialog[] dlg = new Dialog[1];
         boolean auto = store.isAutoSelectExit();
@@ -173,11 +187,13 @@ public final class FlxSheets {
             refresh.run();
         }));
         dlg[0] = FlxUiKit.showBottomSheet(act, p, s.t("home.cell_strategy"), card);
+        activeDialog = dlg[0];
     }
 
     public static void showExitNodeSheet(
         Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, Runnable refresh
     ) {
+        dismissActive();
         LinearLayout card = FlxUiKit.mobCard(act, p);
         final Dialog[] dlg = new Dialog[1];
         String selId = store.getSelectedNodeId();
@@ -194,22 +210,27 @@ public final class FlxSheets {
             }));
         }
         dlg[0] = FlxUiKit.showBottomSheet(act, p, s.t("home.cell_exit"), card);
+        activeDialog = dlg[0];
     }
 
     public static void showAddNodeSheet(Activity act, FlxPalette p, FlxStrings s, NodesTabView.Callbacks cb) {
+        dismissActive();
         final Dialog[] dlg = new Dialog[1];
         View body = NodesTabView.buildAddSubSheetContent(act, p, s, cb, () -> {
             if (dlg[0] != null) dlg[0].dismiss();
         });
         dlg[0] = FlxUiKit.showBottomSheet(act, p, s.t("nodes.title"), body);
+        activeDialog = dlg[0];
     }
 
     public static void showAddRuleSheet(Activity act, FlxPalette p, FlxStrings s, ProxyRulesView.Callbacks cb) {
+        dismissActive();
         final Dialog[] dlg = new Dialog[1];
         View body = ProxyRulesView.buildAddRuleSheetContent(act, p, s, cb, () -> {
             if (dlg[0] != null) dlg[0].dismiss();
         });
         dlg[0] = FlxUiKit.showBottomSheet(act, p, s.t("rules.add_rule"), body);
+        activeDialog = dlg[0];
     }
 
     private static View pickRow(
