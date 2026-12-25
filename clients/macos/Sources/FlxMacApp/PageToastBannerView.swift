@@ -18,30 +18,30 @@ enum CraftConfirmDialog {
     }
 }
 
-/// Restrained top-floating page-scoped Toast notification following Lux UI Design tokens.
+/// Logo-free monochrome capsule (1-line) / rounded (multi-line) Toast aligned with `flx-design.html`.
 @MainActor @inline(never)
 func PageToastBannerView(
     toast: PageToast,
     palette: FlxCraftPalette,
     onDismiss: @escaping () -> Void
 ) -> AnyView {
-    let dotColor: Color
-    switch toast.tone {
-    case .success: dotColor = palette.statusGreen
-    case .warning: dotColor = palette.statusAmber
-    case .error: dotColor = palette.statusRed
-    case .info: dotColor = palette.accent
-    }
-    return _flxIntState(0) { st in
-        let isCloseHovered = st.wrappedValue != 0
-        return flxH3(8, CraftStatusDot(color: dotColor), palette.t(toast.message, _fs(24, 1, 21)).flxLineLimit(2).flxTextAlign(.leading).flxWrap(), _flxPlainBtn(
-                flxIcon("xmark", 10, .medium, isCloseHovered ? palette.textPrimary : palette.textTertiary)
-                    .flxFrame(width: 20, height: 20).craftBg(isCloseHovered ? palette.rowHoverFill : .clear, radius: 5),
-                action: onDismiss
-            ).flxHover { _flxSetBit(st, 1, $0) })
-        .flxPad(12, 8)
-        .craftBoxSurface(fill: palette.cardSurface, border: palette.cardBorder, radius: 10, lineWidth: 0.5)
-        .flxShadow(color: Color.black.opacity(palette.isDark ? 0.36 : 0.08), radius: 12, y: 4)
-        .flxFlexFrame(maxWidth: 420)
-    }
+    let multi = toast.message.contains("\n") || toast.message.count > 28
+    let r: CGFloat = multi ? 14 : 999
+    let bg = Color(hex: palette.isDark ? 0x262626 : 0x1A1A1A)
+    let bd = palette.isDark ? Color.white.opacity(0.16) : Color.clear
+    return _flxTap(
+        _flxShadow(
+            flxText(toast.message, 12.5, .medium, Color(hex: 0xF5F5F5))
+                .flxLineLimit(3)
+                .flxTextAlign(.center)
+                .flxPad(14, multi ? 9 : 7)
+                .craftBoxSurface(fill: bg, border: bd, radius: r, lineWidth: palette.isDark ? 0.5 : 0)
+                .flxFlexFrame(maxWidth: 420)
+                .flxShapeRR(r),
+            color: Color.black.opacity(palette.isDark ? 0.42 : 0.16),
+            radius: 12,
+            y: 4
+        ),
+        onDismiss
+    )
 }

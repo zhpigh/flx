@@ -64,4 +64,33 @@ public extension FlxRpcTransport {
     func pairInspect(uri: String, locale: String? = nil) async -> ResponseEnvelope {
         await _flxCall(self, "pair.inspect", .object(["uri": .string(uri)]), locale: locale)
     }
+
+    @inline(__always)
+    func meshNearbyDiscover(
+        scanMs: UInt64 = 280,
+        targets: [String] = [],
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        var params: [String: JSONValue] = ["scan_ms": .int(Int64(scanMs))]
+        if !targets.isEmpty {
+            params["targets"] = .array(targets.map(JSONValue.string))
+        }
+        return await _flxCall(self, "mesh.nearby_discover", .object(params), locale: locale)
+    }
+
+    @inline(__always)
+    func meshSasCode(
+        peerPubkeyHex: String? = nil,
+        peerId: String? = nil,
+        locale: String? = nil
+    ) async -> ResponseEnvelope {
+        var params: [String: JSONValue] = [:]
+        if let peerPubkeyHex, !_flxTrim(peerPubkeyHex).isEmpty {
+            params["peer_pubkey_hex"] = .string(peerPubkeyHex)
+        }
+        if let peerId, !_flxTrim(peerId).isEmpty {
+            params["peer_id"] = .string(peerId)
+        }
+        return await _flxCall(self, "mesh.sas_code", .object(params), locale: locale)
+    }
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import AppKit
 import FlxClientCore
@@ -102,3 +103,4 @@ func LogsView(
             .flxOnAppearTask { await viewModel.refreshLogs() }
     }
 }
+#endif

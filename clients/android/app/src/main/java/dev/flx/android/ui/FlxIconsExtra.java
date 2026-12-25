@@ -47,8 +47,34 @@ final class FlxIconsExtra {
             case PROBE: drawProbe(c, stroke, ox, oy, s); break;
             case SET_EXIT: drawSetExit(c, stroke, ox, oy, s); break;
             case EDIT: drawEdit(c, stroke, ox, oy, s); break;
+            case SHARE: drawShareUp(c, stroke, ox, oy, s); break;
+            case HELP: drawHelpCircle(c, stroke, fill, ox, oy, s); break;
             default: break;
         }
+    }
+
+    private static void drawShareUp(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
+        c.drawLine(ox + 12f * u, oy + 4f * u, ox + 12f * u, oy + 16f * u, stroke);
+        Path head = new Path();
+        head.moveTo(ox + 7.5f * u, oy + 8.5f * u);
+        head.lineTo(ox + 12f * u, oy + 4f * u);
+        head.lineTo(ox + 16.5f * u, oy + 8.5f * u);
+        c.drawPath(head, stroke);
+        Path tray = new Path();
+        tray.moveTo(ox + 5f * u, oy + 15.5f * u);
+        tray.lineTo(ox + 5f * u, oy + 19f * u);
+        tray.lineTo(ox + 19f * u, oy + 19f * u);
+        tray.lineTo(ox + 19f * u, oy + 15.5f * u);
+        c.drawPath(tray, stroke);
+    }
+
+    private static void drawHelpCircle(Canvas c, Paint stroke, Paint fill, float ox, float oy, float s) {
+        float u = s / 24f;
+        c.drawCircle(ox + 12f * u, oy + 12f * u, 9f * u, stroke);
+        c.drawArc(new RectF(ox + 9f * u, oy + 7.5f * u, ox + 15f * u, oy + 12.5f * u), 185f, 225f, false, stroke);
+        c.drawLine(ox + 12f * u, oy + 12.2f * u, ox + 12f * u, oy + 13.8f * u, stroke);
+        c.drawCircle(ox + 12f * u, oy + 16.6f * u, Math.max(1.1f, 1.1f * u), fill);
     }
 
     private static void drawPower(Canvas c, Paint stroke, float ox, float oy, float s) {

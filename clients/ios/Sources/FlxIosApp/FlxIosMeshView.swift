@@ -19,6 +19,8 @@ public struct FlxIosMeshView: View {
     private let palette: FlxIosPalette
 
     @State private var customRelayInput = ""
+    @State private var showPairSheet = false
+    @State private var pairSheetShareTab = false
 
     public init(
         viewModel: FlxIosViewModel,
@@ -43,6 +45,14 @@ public struct FlxIosMeshView: View {
             .padding(.vertical, 16)
         }
         .background(palette.bgCanvas.color)
+        .sheet(isPresented: $showPairSheet) {
+            FlxIosPairSheetView(
+                viewModel: viewModel,
+                wave3031Store: wave3031Store,
+                palette: palette,
+                initialShareTab: pairSheetShareTab
+            )
+        }
     }
 
     private var permanentPairCard: some View {
@@ -108,13 +118,41 @@ public struct FlxIosMeshView: View {
                 .foregroundColor(palette.textPrimary.color)
 
             if peers.isEmpty {
-                Text("No paired devices in \(wave3031Store.selectedCircle.displayName) (\(wave3031Store.selectedCircle.isolationPolicy)).")
-                    .font(.system(size: 12))
-                    .foregroundColor(palette.textSecondary.color)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(palette.bgSubtle.color)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                VStack(spacing: 8) {
+                    Text("连接你的所有设备")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(palette.textPrimary.color)
+                    Text("将电脑、手机、服务器与内网设备连成一张专属私密网络，随时随地安全直连")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(palette.textSecondary.color)
+                        .multilineTextAlignment(.center)
+                    HStack(spacing: 8) {
+                        Button(action: { pairSheetShareTab = false; showPairSheet = true }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+                                Text("添加设备").font(.system(size: 12, weight: .semibold))
+                            }
+                            .padding(.horizontal, 12).frame(minHeight: 32)
+                            .background(palette.accent.color, in: RoundedRectangle(cornerRadius: 7))
+                            .foregroundColor(palette.accentContrast.color)
+                        }
+                        .buttonStyle(FlxIosPressFeedbackStyle())
+                        Button(action: { pairSheetShareTab = true; showPairSheet = true }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "square.and.arrow.up").font(.system(size: 12, weight: .medium))
+                                Text("分享链接").font(.system(size: 12, weight: .medium))
+                            }
+                            .padding(.horizontal, 12).frame(minHeight: 32)
+                            .background(palette.bgElevated.color, in: RoundedRectangle(cornerRadius: 7))
+                            .foregroundColor(palette.textPrimary.color)
+                        }
+                        .buttonStyle(FlxIosPressFeedbackStyle())
+                    }
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity)
+                .background(palette.bgSubtle.color)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             }
 
             ForEach(peers) { peer in

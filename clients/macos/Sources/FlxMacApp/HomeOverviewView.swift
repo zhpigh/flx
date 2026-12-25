@@ -69,10 +69,10 @@ func HomeOverviewView(
         : flxH3(12,
             flxV2(2,
                 p.t(L("尚未添加订阅或节点"), _fs(26, 1, 21)),
-                p.t(L("当前互联网走系统原生直连"), _fs(23, 0, 23))
+                p.t(L("导入订阅链接或单个节点，按规则加密访问互联网"), _fs(23, 0, 23, 2))
             ),
             flxSpacer(8),
-            p.b(L("+ 添加订阅或节点"), nil, _bf(26, 10, 22, false, false)) {
+            p.pb(L("+ 添加订阅或节点"), nil, _bf(28, 11, 22, false, false)) {
                 viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
             }
         ).flxPad(16, 13).craftElevatedCard(palette: p, cornerRadius: 10)
@@ -91,8 +91,8 @@ func HomeOverviewView(
         ),
         flxSpacer(8),
         _flxHoverState { hov in
-            _flxPlainBtn(p.t(L("+ 配对设备"), _fs(22, 0, hov ? 21 : 23)).flxPadH(6).flxFrame(height: 22).craftBg(hov ? p.rowHoverFill : .clear, radius: 5)) {
-                viewModel.openQuickPairSheet(joinMode: false)
+            _flxPlainBtn(p.t("+ " + L("添加设备"), _fs(22, 0, hov ? 21 : 23)).flxPadH(6).flxFrame(height: 22).craftBg(hov ? p.rowHoverFill : .clear, radius: 5)) {
+                viewModel.openPairModal(shareTab: false)
             }
         },
         _flxHoverState { hov in
@@ -106,13 +106,13 @@ func HomeOverviewView(
     if peers.isEmpty {
         meshCard = flxH3(12,
             flxV2(2,
-                p.t(L("尚未配对其他设备"), _fs(26, 1, 21)),
-                p.t(L("把手机、家里电脑连进同一私密虚拟局域网，随时直连互通"), _fs(23, 0, 23, 1))
+                p.t(L("连接你的所有设备"), _fs(26, 1, 21)),
+                p.t(L("将电脑、手机、服务器与内网设备连成一张专属私密网络，随时随地安全直连"), _fs(23, 0, 23, 2))
             ),
             flxSpacer(8),
-            p.b(L("+ 配对设备"), nil, _bf(26, 10, 22, false, false)) {
-                viewModel.openQuickPairSheet(joinMode: false)
-            }
+            PairDeviceTabsUI.pairCtaButtons(palette: p, localeStore: localeStore, height: 27,
+                onAdd: { viewModel.openPairModal(shareTab: false) },
+                onShare: { viewModel.openPairModal(shareTab: true) })
         ).flxPad(16, 13).craftElevatedCard(palette: p, cornerRadius: 10)
     } else {
         let lanHeader = flxH4(8,
@@ -196,6 +196,7 @@ func HomeOverviewView(
 
     var sections: [AnyView] = [pageHeader]
     if let alertStrip { sections.append(alertStrip) }
+    #if !FLX_LEAN_RELEASE
     if viewModel.releaseScope.showsBuiltinAi && viewModel.totalActiveAiGovernanceCount > 0 {
         let aiCount = viewModel.totalActiveAiGovernanceCount
         sections.append(_flxPlainBtn(
@@ -203,8 +204,38 @@ func HomeOverviewView(
             .flxPadH(16).flxFrame(height: 38).craftElevatedCard(palette: p, cornerRadius: 10)
         ) { viewModel.openSettings(section: .aiModels) })
     }
-    sections.append(flxV2(8, proxyHeader, proxyCard))
-    sections.append(flxV2(8, meshHeader, meshCard))
+    #endif
+    if !hasNodes && peers.isEmpty {
+        let proxyCapCard = flxV4(8,
+            p.t(L("代理上网"), _fs(27, 2, 21)),
+            p.t(L("导入订阅链接或单个节点，按规则加密访问互联网"), _fs(23, 0, 22, 3)),
+            flxSpacer(4),
+            p.pb(L("+ 添加订阅或节点"), nil, _bf(29, 12, 23, false, false)) {
+                viewModel.lastAddError = nil; viewModel.isAddSheetPresented = true
+            }
+        ).flxPad(16, 15).flxFillWLead().craftElevatedCard(palette: p, cornerRadius: 10)
+
+        let meshCapCard = flxV3(8,
+            p.t(L("设备组网"), _fs(27, 2, 21)),
+            p.t(L("将电脑、手机、服务器与内网设备连成一张专属私密网络，随时随地安全直连"), _fs(23, 0, 22, 3)),
+            PairDeviceTabsUI.pairCtaButtons(palette: p, localeStore: localeStore, height: 29,
+                onAdd: { viewModel.openPairModal(shareTab: false) },
+                onShare: { viewModel.openPairModal(shareTab: true) })
+        ).flxPad(16, 15).flxFillWLead().craftElevatedCard(palette: p, cornerRadius: 10)
+
+        let scene0 = flxVC3(14,
+            FlxBrandMark(size: 40, isDark: p.isDark),
+            flxVC2(5,
+                p.t(L("开始使用 flx"), _fs(34, 2, 21)),
+                p.t(L("导入订阅开启加密代理，或将你的所有设备连成专属私密网络"), _fs(24, 0, 22, 2)).flxTextAlign(.center)
+            ),
+            flxH2(12, proxyCapCard, meshCapCard).flxPad(.top, 4)
+        ).flxPad(.top, 16)
+        sections.append(scene0)
+    } else {
+        sections.append(flxV2(8, proxyHeader, proxyCard))
+        sections.append(flxV2(8, meshHeader, meshCard))
+    }
 
     return flxScroll(.vertical, indicators: false,
         flxVL(16, sections)

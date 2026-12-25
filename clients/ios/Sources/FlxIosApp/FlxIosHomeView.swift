@@ -60,6 +60,8 @@ public struct FlxIosHomeView: View {
     @State private var showFeedbackModal: Bool = false
     @State private var showRuleDbSheet: Bool = false
     @State private var showMeshSelfSheet: Bool = false
+    @State private var showPairSheet: Bool = false
+    @State private var pairSheetShareTab: Bool = false
 
     public init(
         themeStore: FlxIosThemeStore = FlxIosThemeStore(),
@@ -112,6 +114,14 @@ public struct FlxIosHomeView: View {
         }
         .sheet(isPresented: $showMeshSelfSheet) {
             FlxIosMeshSelfSettingsSheet(v1Store: v1Store, palette: palette)
+        }
+        .sheet(isPresented: $showPairSheet) {
+            FlxIosPairSheetView(
+                viewModel: viewModel,
+                wave3031Store: wave3031Store,
+                palette: palette,
+                initialShareTab: pairSheetShareTab
+            )
         }
     }
 
@@ -226,94 +236,91 @@ public struct FlxIosHomeView: View {
 
     // MARK: - Home (4-column 3-line on iPadOS / 2x2 3-line uniform grid on iPhone)
 
+    @ViewBuilder
     private var homeTab: some View {
         let cells = v1Store.buildHomeSummaryCells(viewModel: viewModel)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if isIpadRegular {
-                    HStack {
-                        HStack(spacing: 8) {
-                            FlxIosBrandMark(size: 22, isDark: palette.isDark)
-                            Text("flx")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundColor(palette.textPrimary.color)
-                        }
-                        Spacer()
-                        Button(viewModel.connected ? "Connected" : "Off") {
-                            viewModel.connected.toggle()
-                        }
-                        .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background(viewModel.connected ? palette.accent.color : palette.bgTrack.color)
-                        .foregroundColor(viewModel.connected ? palette.accentContrast.color : palette.textPrimary.color)
-                        .clipShape(Capsule())
-                    }
-                }
-
-                VStack(spacing: 0) {
-                    if isIpadRegular {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 0) {
-                                ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
-                                    summaryCellView(cell, leadingDivider: idx > 0, topDivider: false)
-                                }
-                            }
-                            .frame(minWidth: 680)
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
-                                ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
-                                    summaryCellView(cell, leadingDivider: idx % 2 == 1, topDivider: idx >= 2)
-                                }
-                            }
-                        }
+        let hasNodes = !viewModel.nodes.isEmpty
+        let hasPeers = !viewModel.peers.isEmpty
+        if !hasNodes && !hasPeers {
+            FlxIosSceneZeroView(
+                isIpadRegular: isIpadRegular, palette: palette, hairlinePx: hairlinePx,
+                onAddProxy: { selectedTab = .proxy },
+                onOpenPair: { share in pairSheetShareTab = share; showPairSheet = true }
+            )
+            .background(palette.bgCanvas.color)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !isIpadRegular {
+                        FlxIosMobileProxyHeroCard(connected: $viewModel.connected, palette: palette, hairlinePx: hairlinePx)
                     } else {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
-                            ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
-                                summaryCellView(cell, leadingDivider: idx % 2 == 1, topDivider: idx >= 2)
+                        HStack {
+                            HStack(spacing: 8) {
+                                FlxIosBrandMark(size: 22, isDark: palette.isDark)
+                                Text("flx").font(.system(size: 18, weight: .semibold)).foregroundColor(palette.textPrimary.color)
                             }
+                            Spacer()
+                            Button(viewModel.connected ? "Connected" : "Off") { viewModel.connected.toggle() }
+                                .font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 14).frame(minHeight: 36)
+                                .background(viewModel.connected ? palette.accent.color : palette.bgTrack.color)
+                                .foregroundColor(viewModel.connected ? palette.accentContrast.color : palette.textPrimary.color)
+                                .clipShape(Capsule()).buttonStyle(FlxIosPressFeedbackStyle())
                         }
                     }
-                }
-                .background(palette.bgElevated.color)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx)
-                )
 
-                FlxIosActiveExitsCapsule(summary: wave3031Store.activeExitSummary, palette: palette)
+                    summaryGrid(cells)
+
+                    if !hasNodes {
+                        FlxIosProxyEmptyCard(palette: palette, hairlinePx: hairlinePx) { selectedTab = .proxy }
+                    }
+                    if !hasPeers {
+                        FlxIosMeshEmptyCard(palette: palette, hairlinePx: hairlinePx) { share in
+                            pairSheetShareTab = share; showPairSheet = true
+                        }
+                    }
+                    FlxIosActiveExitsCapsule(summary: wave3031Store.activeExitSummary, palette: palette)
+                }
+                .padding(FlxMobileMetrics.stagePaddingPt)
             }
-            .padding(FlxMobileMetrics.stagePaddingPt)
+            .background(palette.bgCanvas.color)
         }
-        .background(palette.bgCanvas.color)
+    }
+
+    private func summaryGrid(_ cells: [FlxHomeSummaryCell]) -> some View {
+        let twoCol = LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
+            ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                summaryCellView(cell, leadingDivider: idx % 2 == 1, topDivider: idx >= 2)
+            }
+        }
+        return Group {
+            if isIpadRegular {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                            summaryCellView(cell, leadingDivider: idx > 0, topDivider: false)
+                        }
+                    }.frame(minWidth: 680)
+                    twoCol
+                }
+            } else {
+                twoCol
+            }
+        }
+        .background(palette.bgElevated.color)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
     }
 
     private func summaryCellView(_ cell: FlxHomeSummaryCell, leadingDivider: Bool, topDivider: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(cell.line1Label)
-                .font(.system(size: 10.5))
-                .foregroundColor(palette.textMuted.color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            Text(cell.line2Value)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(palette.textPrimary.color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            Text(cell.line3Detail)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundColor(palette.textSecondary.color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
+            Text(cell.line1Label).font(.system(size: 10.5)).foregroundColor(palette.textMuted.color).lineLimit(1).minimumScaleFactor(0.85)
+            Text(cell.line2Value).font(.system(size: 13, weight: .semibold)).foregroundColor(palette.textPrimary.color).lineLimit(1).minimumScaleFactor(0.85)
+            Text(cell.line3Detail).font(.system(size: 10.5, design: .monospaced)).foregroundColor(palette.textSecondary.color).lineLimit(1).minimumScaleFactor(0.85)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .overlay(alignment: .leading) {
-            if leadingDivider { Rectangle().fill(palette.borderHairline.color).frame(width: hairlinePx) }
-        }
-        .overlay(alignment: .top) {
-            if topDivider { Rectangle().fill(palette.borderHairline.color).frame(height: hairlinePx) }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        .overlay(alignment: .leading) { if leadingDivider { Rectangle().fill(palette.borderHairline.color).frame(width: hairlinePx) } }
+        .overlay(alignment: .top) { if topDivider { Rectangle().fill(palette.borderHairline.color).frame(height: hairlinePx) } }
     }
 
     // MARK: - Proxy (Subs+Nodes & Rules; Live Conns hidden in V1)

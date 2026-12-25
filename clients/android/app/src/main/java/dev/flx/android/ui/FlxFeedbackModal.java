@@ -22,7 +22,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.model.FlxFeedbackSanitizer;
 import dev.flx.android.model.FlxFeedbackSanitizer.FeedbackPreview;
 import dev.flx.android.model.FlxStateStore;
@@ -209,12 +208,12 @@ final class FlxFeedbackModal {
                 }));
                 links.addView(FlxUiKit.muted(act, p, " \u00B7 ", 11));
                 links.addView(FlxUiKit.ghostAction(act, p, zh ? "\u4EA4\u6D41\u7FA4" : "Community", v ->
-                    Toast.makeText(act, "github.com/zhpigh/flx/discussions", Toast.LENGTH_SHORT).show()));
+                    FlxToast.show(act, "github.com/zhpigh/flx/discussions")));
                 links.addView(FlxUiKit.muted(act, p, " \u00B7 ", 11));
                 links.addView(FlxUiKit.ghostAction(act, p, zh ? "\u90AE\u4EF6" : "Email", v -> {
                     ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-email", "feedback@flx.dev"));
-                    Toast.makeText(act, s.t("common.copied") + " feedback@flx.dev", Toast.LENGTH_SHORT).show();
+                    FlxToast.show(act, s.t("common.copied") + " feedback@flx.dev");
                 }));
                 bodyHost.addView(links);
 
@@ -239,7 +238,7 @@ final class FlxFeedbackModal {
                     String shortId = pv.id.length() > 6 ? pv.id.substring(0, 6).toUpperCase() : "OK";
                     submittedId[0] = "FB-" + shortId;
                     st.feedbackScreenshots.clear();
-                    Toast.makeText(act, s.t("fb.sent_toast"), Toast.LENGTH_SHORT).show();
+                    FlxToast.show(act, s.t("fb.sent_toast"));
                     run();
                 });
                 boolean readyInit = !(st.feedbackText == null ? "" : st.feedbackText.trim()).isEmpty()

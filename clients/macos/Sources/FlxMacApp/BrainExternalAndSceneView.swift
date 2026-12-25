@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -114,3 +115,4 @@ extension FlxBrainSettingsUI {
         return _bv(2, rows).flxPad(.bottom, 6).flxCard(p)
     }
 }
+#endif

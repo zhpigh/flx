@@ -14,6 +14,8 @@ public struct PendingPairRequest: FlxJsonDecodable, FlxTestEquatable, Identifiab
     public let requestId, peerId, pubkeyHex, pubkeyFingerprint, deviceName, presentedCodeKind: String
     public let pairEpoch, requestedAtUnix: UInt64
     public let state: PeerLifecycleState
+    public let sasCode: String?
+    public let confirmationState: String?
     public var id: String { requestId }
 
     public init?(json: JSONValue) {
@@ -23,6 +25,8 @@ public struct PendingPairRequest: FlxJsonDecodable, FlxTestEquatable, Identifiab
         deviceName = d.reqStr("device_name"); presentedCodeKind = d.reqStr("presented_code_kind")
         pairEpoch = d.reqU64("pair_epoch"); state = d.reqEnum("state", PeerLifecycleState.self, .pendingApproval)
         requestedAtUnix = d.reqU64("requested_at_unix")
+        sasCode = d.optStr("sas_code")
+        confirmationState = d.optStr("confirmation_state")
         guard d.ok else { return nil }
     }
 }

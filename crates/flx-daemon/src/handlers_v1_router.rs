@@ -8,6 +8,7 @@ use std::pin::Pin;
 use flx_i18n::{LocaleCatalog, ResponseEnvelope};
 use serde_json::Value;
 
+use crate::handlers_nearby::handle_nearby_rpc;
 use crate::handlers_sub_upsert::handle_sub_upsert;
 use crate::handlers_v1_backup::handle_backup_rpc;
 use crate::handlers_v1_mesh::handle_v1_mesh_rpc;
@@ -42,6 +43,8 @@ pub(crate) fn try_route_v1_rpc<'a>(
         "mesh.route_plan" => Some(Box::pin(handle_mesh_route_plan(rt, cat, loc, p))),
         "mesh.relay_list" => Some(Box::pin(handle_v1_mesh_rpc(1, rt, cat, loc, p))),
         "mesh.relay_set" => Some(Box::pin(handle_v1_mesh_rpc(2, rt, cat, loc, p))),
+        "mesh.nearby_discover" => Some(Box::pin(handle_nearby_rpc(false, rt, cat, loc, p))),
+        "mesh.sas_code" => Some(Box::pin(handle_nearby_rpc(true, rt, cat, loc, p))),
         "mesh.transport_status" => Some(Box::pin(handle_zero_vps_rpc(0, rt, cat, loc, p))),
         "mesh.zero_vps_start" => Some(Box::pin(handle_zero_vps_rpc(1, rt, cat, loc, p))),
         "mesh.zero_vps_stop" => Some(Box::pin(handle_zero_vps_rpc(2, rt, cat, loc, p))),

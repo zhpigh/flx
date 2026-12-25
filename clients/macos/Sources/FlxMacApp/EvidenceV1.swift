@@ -127,6 +127,22 @@ extension EvidenceScreenshotExporter {
                 ]
             }
             try renderMenuBarPopover(filename: "v1-09-menubar-\(tag).png", to: outputDir, theme: theme)
+            let nearbySamples: [DiscoveredNearbyDevice] = [
+                DiscoveredNearbyDevice(nodeId: "n-1", deviceName: "PDYM20", osType: "android", pubkeyHex: "aa", pubkeyFingerprint: "sha256:9a12", sourceIp: "192.168.1.42", listenPort: 41642, trusted: true, discoverySource: "lan_multicast", sasCode: "482 917"),
+                DiscoveredNearbyDevice(nodeId: "n-2", deviceName: "Mac mini Studio", osType: "macos", pubkeyHex: "bb", pubkeyFingerprint: "sha256:4c88", sourceIp: "192.168.1.18", listenPort: 41642, trusted: false, discoverySource: "lan_multicast", sasCode: "731 045")
+            ]
+            try renderMainWindow(filename: "v1-10-pair-add-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
+                EvidenceFixtures.configureDevicesAndPairModal(vm)
+                vm.pairSheetInitialJoinMode = true
+                vm.v1State.nearbyState.nearbyDevices = nearbySamples
+                vm.isPairSheetPresented = true
+            }
+            try renderMainWindow(filename: "v1-11-pair-share-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
+                EvidenceFixtures.configureDevicesAndPairModal(vm)
+                vm.pairSheetInitialJoinMode = false
+                vm.v1State.nearbyState.nearbyDevices = nearbySamples
+                vm.isPairSheetPresented = true
+            }
         }
     }
 }

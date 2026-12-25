@@ -59,7 +59,7 @@ public final class MeshTabView {
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
-            s.t("mesh.all_devices"), anchor -> FlxSearchPopovers.showMeshCirclePopover(anchor, p, s, "all", totalDevs, k -> { }, cb::onOpenPairGenerateSheet),
+            s.t("mesh.all_devices"), anchor -> FlxSearchPopovers.showMeshCirclePopover(anchor, p, s, "all", totalDevs, k -> { }, cb::onOpenPairInputSheet),
             s.t("mesh.search_hint"), searchQuery, cb::onSearchChanged,
             filterLbl, anchor -> FlxDropdownPopup.show(anchor, p, stKeys, stLabels, curFilter, true, cb::onStatusFilterChanged)
         ));
@@ -108,41 +108,24 @@ public final class MeshTabView {
             devCard.addView(FlxUiKit.hairline(ctx, p, 0));
             LinearLayout emptyBox = new LinearLayout(ctx);
             emptyBox.setOrientation(LinearLayout.VERTICAL);
-            emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
-            emptyBox.setPadding(FlxUiKit.dp(ctx, 16), FlxUiKit.dp(ctx, 18), FlxUiKit.dp(ctx, 16), FlxUiKit.dp(ctx, 18));
+            emptyBox.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14));
 
-            emptyBox.addView(FlxUiKit.heading(ctx, p, s.t("mesh.only_self"), 13));
-            TextView sub = FlxUiKit.muted(ctx, p, s.t("mesh.only_self_sub"), 12);
-            sub.setGravity(Gravity.CENTER);
+            boolean zh = s.isZh();
+            emptyBox.addView(FlxUiKit.heading(ctx, p, zh ? "\u8FDE\u63A5\u4F60\u7684\u6240\u6709\u8BBE\u5907" : "Connect all your devices", 14));
+            TextView sub = FlxUiKit.muted(ctx, p,
+                zh ? "\u5C06\u7535\u8111\u3001\u624B\u673A\u3001\u670D\u52A1\u5668\u4E0E\u5185\u7F51\u8BBE\u5907\u8FDE\u6210\u4E00\u5F20\u4E13\u5C5E\u79C1\u5BC6\u7F51\u7EDC\uFF0C\u968F\u65F6\u968F\u5730\u5B89\u5168\u76F4\u8FDE"
+                   : "Unify your computers, phones, servers, and LAN devices into one private direct network", 12);
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             );
-            sLp.topMargin = FlxUiKit.dp(ctx, 4);
+            sLp.topMargin = FlxUiKit.dp(ctx, 5);
             sLp.bottomMargin = FlxUiKit.dp(ctx, 14);
             sub.setLayoutParams(sLp);
             emptyBox.addView(sub);
 
-            LinearLayout btnRow = new LinearLayout(ctx);
-            btnRow.setOrientation(LinearLayout.HORIZONTAL);
-            btnRow.setGravity(Gravity.CENTER);
-            btnRow.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            emptyBox.addView(HomeEmptyViews.buildSymmetricPairButtons(
+                ctx, p, s, cb::onOpenPairInputSheet, cb::onOpenPairGenerateSheet
             ));
-
-            TextView scanPairBtn = FlxUiKit.primaryButton(ctx, p, s.t("mesh.pair_new"), v -> cb.onScanQrPair());
-            LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            b1.setMarginEnd(FlxUiKit.dp(ctx, 8));
-            scanPairBtn.setLayoutParams(b1);
-            btnRow.addView(scanPairBtn);
-
-            TextView codeBtn = FlxUiKit.secondaryButton(ctx, p, s.t("mesh.enter_code"), v -> cb.onOpenPairInputSheet());
-            codeBtn.setSingleLine(true);
-            codeBtn.setEllipsize(TextUtils.TruncateAt.END);
-            codeBtn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            btnRow.addView(codeBtn);
-            emptyBox.addView(btnRow);
             devCard.addView(emptyBox);
         }
         root.addView(devCard);

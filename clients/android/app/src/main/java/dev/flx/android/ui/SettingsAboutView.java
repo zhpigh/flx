@@ -14,7 +14,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /**
  * Settings -> About subpage (`flx-design.html` 5-row About card + frameless brand logo)
@@ -68,7 +67,7 @@ final class SettingsAboutView {
         ver.setPadding(0, 0, FlxUiKit.dp(act, 8), 0);
         vRow.addView(ver);
         vRow.addView(smallBtn(act, p, s.t("set.about_check"), v ->
-            Toast.makeText(act, s.t("set.about_latest"), Toast.LENGTH_SHORT).show()
+            FlxToast.show(act, s.t("set.about_latest"))
         ));
         card.addView(vRow);
         card.addView(FlxUiKit.hairline(act, p, 0));

@@ -107,6 +107,12 @@ namespace Flx.Windows.Shell
                 ? new Dictionary<string, object?> { ["clear"] = true }
                 : new Dictionary<string, object?> { ["url"] = relayUrl.Trim() }), locale, ct);
 
+        public Task<string> DiscoverNearbyDevicesAsync(int timeoutMs = 400, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.nearby_discover", V1Human(new Dictionary<string, object?> { ["timeout_ms"] = timeoutMs }), locale, ct);
+
+        public Task<string> GetSasCodeAsync(string peerPubkeyHex, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.sas_code", V1Human(new Dictionary<string, object?> { ["peer_pubkey_hex"] = peerPubkeyHex }), locale, ct);
+
         public Task<string> ExportBackupAsync(string passphrase, string outputPath, string? locale = null, CancellationToken ct = default) =>
             CallAsync("backup.export", V1Human(new Dictionary<string, object?>
             {

@@ -27,7 +27,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.model.FlxStateStore;
 import dev.flx.android.qr.FlxQrDecoder;
 import java.io.InputStream;
@@ -369,9 +368,7 @@ public final class FlxQrScannerActivity extends Activity {
                 if (hit != null && !hit.trim().isEmpty()) {
                     deliverScanResult(hit.trim());
                 } else {
-                    Toast.makeText(this,
-                        isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found in image",
-                        Toast.LENGTH_SHORT).show();
+                    FlxToast.show(this, isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found in image");
                 }
             });
         }).start();

@@ -60,7 +60,9 @@ func IcebergCommandPaletteView(
 
     func handleSubmit() {
         guard !visibleEntries.isEmpty else {
-            if viewModel.releaseScope.showsBuiltinAi { viewModel.triggerPaletteAskAi() }
+            #if !FLX_LEAN_RELEASE
+        if viewModel.releaseScope.showsBuiltinAi { viewModel.triggerPaletteAskAi() }
+        #endif
             return
         }
         let idx = max(0, min(visibleEntries.count - 1, st.paletteSelectedIndex))
@@ -208,6 +210,7 @@ private func _icebergResultsBody(
         if !suggested.isEmpty { sec("iceberg.cmdk.suggested"); for e in suggested.prefix(3) { addRow(e) } }
     } else {
         if !entries.isEmpty { sec("iceberg.cmdk.results"); for e in entries.prefix(12) { addRow(e) } }
+        #if !FLX_LEAN_RELEASE
         if viewModel.releaseScope.showsBuiltinAi {
             var block: [AnyView] = [
                 _flxPlainBtn(
@@ -227,6 +230,7 @@ private func _icebergResultsBody(
             }
             rows.append(flxVL(2, block))
         }
+        #endif
     }
     return flxScroll(.vertical, indicators: false, flxVL(2, rows).flxPad(10, 8)).flxFlexFrame(maxHeight: 356)
 }

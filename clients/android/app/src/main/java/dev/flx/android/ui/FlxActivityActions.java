@@ -15,7 +15,6 @@ import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
 import android.provider.Settings;
-import android.widget.Toast;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
@@ -100,7 +99,7 @@ final class FlxActivityActions {
     static void exportLogs(Activity act, FlxRulesAuditStore rulesStore, FlxStrings s) {
         ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-logs", "{\"logs\":" + rulesStore.getLogs().size() + "}"));
-        Toast.makeText(act, s.t("set.logs_exported"), Toast.LENGTH_SHORT).show();
+        FlxToast.show(act, s.t("set.logs_exported"));
     }
 
     static void launchSaf(Activity act, FlxStrings s, String action, String mime, String title, int reqCode) {
@@ -110,7 +109,7 @@ final class FlxActivityActions {
             intent.setType(mime);
             if (title != null) intent.putExtra(Intent.EXTRA_TITLE, title);
             act.startActivityForResult(intent, reqCode);
-        } catch (Exception e) { Toast.makeText(act, s.t("common.unavailable"), Toast.LENGTH_SHORT).show(); }
+        } catch (Exception e) { FlxToast.show(act, s.t("common.unavailable")); }
     }
 
     /** Launches built-in pure Apache-2.0 `FlxQrScannerActivity` (never delegates externally). */
@@ -139,9 +138,7 @@ final class FlxActivityActions {
                 if (hit != null && !hit.trim().isEmpty()) {
                     onDecoded.accept(hit.trim());
                 } else {
-                    Toast.makeText(act,
-                        s.isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found",
-                        Toast.LENGTH_SHORT).show();
+                    FlxToast.show(act, s.isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found");
                 }
             });
         });
@@ -160,7 +157,7 @@ final class FlxActivityActions {
                 if (!imported.isEmpty()) store.addNodes(imported);
                 rulesStore.appendLog("me", "nodes.import", String.valueOf(imported.size()));
                 main.post(refresh);
-            } catch (Exception e) { main.post(() -> Toast.makeText(act, e.getMessage(), Toast.LENGTH_SHORT).show()); }
+            } catch (Exception e) { main.post(() -> FlxToast.show(act, e.getMessage())); }
         });
     }
 

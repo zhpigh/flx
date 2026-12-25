@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -57,3 +58,4 @@ func LiveConnQuickRuleMenuButton(
     .flxOpacity(isRowHovered ? 1.0 : 0.72)
     .flxHelp(localeStore.ui(_Uk.liveconn_set_as_rule))
 }
+#endif

@@ -16,7 +16,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.mesh.PairingCodec;
 import dev.flx.android.model.FlxStateStore;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
@@ -318,6 +317,6 @@ final class FlxOpenAccessView {
     private static void copyText(Context ctx, String text, String toast) {
         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-mcp", text));
-        Toast.makeText(ctx, toast, Toast.LENGTH_SHORT).show();
+        FlxToast.show(ctx, toast);
     }
 }

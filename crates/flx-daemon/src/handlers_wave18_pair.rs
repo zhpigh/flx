@@ -129,15 +129,20 @@ pub(crate) async fn handle_pair_rpc(
                 );
             }
         };
-        let req_view = {
+        let (req_view, sas_code) = {
             let mut mesh = rt.mesh.write().await;
+            let local_pub = mesh.identity().pubkey_hex().to_string();
             match mesh.submit_permanent_pair_request(
                 code,
                 peer_pubkey_hex,
                 device_name,
                 now_unix_secs(),
             ) {
-                Ok(v) => v,
+                Ok(v) => {
+                    let sas = flx_mesh::derive_sas_code_hex(&local_pub, &v.pubkey_hex)
+                        .unwrap_or_else(|_| "000 000".to_string());
+                    (v, sas)
+                }
                 Err(err) => return err_env(catalog, locale_pref, step, err),
             }
         };
@@ -157,6 +162,8 @@ pub(crate) async fn handle_pair_rpc(
                 json!({
                     "state_version": sv,
                     "request": req_view,
+                    "sas_code": sas_code,
+                    "confirmation_state": "pending_approval",
                     "requires_human_approval": true,
                 }),
             ),
@@ -224,13 +231,35 @@ pub(crate) async fn handle_pair_rpc(
         }
         2 => {
             let sv = rt.state_version().await;
-            let pending = rt.mesh.read().await.sovereign.list_pending();
+            let (pending, local_pub) = {
+                let mesh = rt.mesh.read().await;
+                (
+                    mesh.sovereign.list_pending(),
+                    mesh.identity().pubkey_hex().to_string(),
+                )
+            };
+            let enriched: Vec<Value> = pending
+                .iter()
+                .map(|r| {
+                    let mut val = serde_json::to_value(r).unwrap_or(Value::Null);
+                    let sas = flx_mesh::derive_sas_code_hex(&local_pub, &r.pubkey_hex)
+                        .unwrap_or_else(|_| "000 000".to_string());
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("sas_code".to_string(), Value::String(sas));
+                        map.insert(
+                            "confirmation_state".to_string(),
+                            Value::String("pending_approval".to_string()),
+                        );
+                    }
+                    val
+                })
+                .collect();
             ok_connected(
                 catalog,
                 locale_pref,
                 step,
                 sv,
-                json!({ "state_version": sv, "count": pending.len(), "pending": pending }),
+                json!({ "state_version": sv, "count": enriched.len(), "pending": enriched }),
             )
         }
         3 => {

@@ -75,9 +75,9 @@ private struct _HomeTopologyInteractiveView: View {
         let inactiveWire: Color = p.borderStrong.opacity(flxHairlineOpticalScale(displayScale))
         let peerSpecs: [_TopoPeerSpec] = peers.isEmpty
             ? [_TopoPeerSpec(
-                key: "peer:empty", icon: "plus", title: L("设备组网"), sub: L("点击配对新设备"),
+                key: "peer:empty", icon: "plus", title: L("设备组网"), sub: L("添加设备"),
                 dot: p.textTertiary, wireColor: inactiveWire, dashed: true,
-                action: { viewModel.openQuickPairSheet(joinMode: false) }
+                action: { viewModel.openPairModal(shareTab: false) }
             )]
             : peers.prefix(3).enumerated().map { idx, dev in
                 let isRelay = dev.isConnected && dev.linkTruth == .relayedVerified

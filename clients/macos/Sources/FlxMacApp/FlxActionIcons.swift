@@ -7,23 +7,29 @@ import SwiftUI
 /// and `deviceTypeIconSvg()` in `flx-design.html`. Reuses `_FlxSvgCanvasView` (zero duplicate View metadata).
 enum FlxActionIconKind {
     case speed, setExit, plus, refresh, probe, fallbackPin, qrScan, ellipsis, copy, cmdKey
-    case chevRight, chevDown, check, edit, restore
+    case chevRight, chevDown, chevLeft, check, edit, restore
     case devLaptop, devPhone, devTablet, devDesktop
+    case share, server, router, subnet, clipboard, image, helpCircle, alertCircle, closeX
 
     static func forDeviceSymbol(_ symbol: String) -> FlxActionIconKind {
         let low = symbol.lowercased()
-        if low.contains("iphone") || low.contains("phone") { return .devPhone }
+        if low.contains("iphone") || low.contains("phone") || low.contains("ios") || low.contains("android") { return .devPhone }
         if low.contains("ipad") || low.contains("tablet") { return .devTablet }
-        if low.contains("desktop") || low.contains("display") || low.contains("server") || low.contains("macmini") { return .devDesktop }
+        if low.contains("router") || low.contains("openwrt") { return .router }
+        if low.contains("server") || low.contains("linux") || low.contains("docker") { return .server }
+        if low.contains("desktop") || low.contains("display") || low.contains("macmini") || low.contains("windows") { return .devDesktop }
         return .devLaptop
     }
 }
 
 @inline(never)
 func flxActionIcon(_ kind: FlxActionIconKind, size: CGFloat = 14, color: Color) -> AnyView {
-    AnyView(_FlxSvgCanvasView(size: size, color: color) { ctx, col in
+    let base = AnyView(_FlxSvgCanvasView(size: size, color: color) { ctx, col in
         FlxActionIconDraw.draw(kind, in: &ctx, color: col)
     })
+    return (kind == .chevRight || kind == .chevLeft)
+        ? AnyView(base.flipsForRightToLeftLayoutDirection(true))
+        : base
 }
 
 private enum FlxActionIconDraw {
@@ -41,6 +47,7 @@ private enum FlxActionIconDraw {
         case .cmdKey: drawCmdKey(&ctx, color)
         case .chevRight: drawChevRight(&ctx, color)
         case .chevDown: drawChevDown(&ctx, color)
+        case .chevLeft: drawChevLeft(&ctx, color)
         case .check: drawCheck(&ctx, color)
         case .edit: drawEdit(&ctx, color)
         case .restore: drawRestore(&ctx, color)
@@ -48,6 +55,15 @@ private enum FlxActionIconDraw {
         case .devPhone: drawDevPhone(&ctx, color)
         case .devTablet: drawDevTablet(&ctx, color)
         case .devDesktop: drawDevDesktop(&ctx, color)
+        case .share: drawShare(&ctx, color)
+        case .server: drawServer(&ctx, color)
+        case .router: drawRouter(&ctx, color)
+        case .subnet: drawSubnet(&ctx, color)
+        case .clipboard: drawClipboard(&ctx, color)
+        case .image: drawImage(&ctx, color)
+        case .helpCircle: drawHelpCircle(&ctx, color)
+        case .alertCircle: drawAlertCircle(&ctx, color)
+        case .closeX: drawCloseX(&ctx, color)
         }
     }
 
@@ -164,6 +180,12 @@ private enum FlxActionIconDraw {
         ctx.stroke(p, with: .color(color), style: st(1.30))
     }
 
+    @inline(__always) private static func drawChevLeft(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 15, y: 6)); p.addLine(to: CGPoint(x: 9, y: 12)); p.addLine(to: CGPoint(x: 15, y: 18))
+        ctx.stroke(p, with: .color(color), style: st(1.45))
+    }
+
     @inline(__always) private static func drawCheck(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.move(to: CGPoint(x: 5, y: 12.5)); p.addLine(to: CGPoint(x: 10, y: 17.5)); p.addLine(to: CGPoint(x: 19, y: 7))
@@ -213,6 +235,85 @@ private enum FlxActionIconDraw {
         p.move(to: CGPoint(x: 8, y: 20)); p.addLine(to: CGPoint(x: 16, y: 20))
         p.move(to: CGPoint(x: 12, y: 16)); p.addLine(to: CGPoint(x: 12, y: 20))
         ctx.stroke(p, with: .color(color), style: st(1.25))
+    }
+
+    @inline(__always) private static func drawShare(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 12, y: 3.5)); p.addLine(to: CGPoint(x: 12, y: 14.5))
+        p.move(to: CGPoint(x: 7.5, y: 8)); p.addLine(to: CGPoint(x: 12, y: 3.5)); p.addLine(to: CGPoint(x: 16.5, y: 8))
+        p.move(to: CGPoint(x: 5, y: 14)); p.addLine(to: CGPoint(x: 5, y: 18.5)); p.addLine(to: CGPoint(x: 19, y: 18.5)); p.addLine(to: CGPoint(x: 19, y: 14))
+        ctx.stroke(p, with: .color(color), style: st(1.35))
+    }
+
+    @inline(__always) private static func drawServer(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 3, y: 3.5, width: 18, height: 7), cornerSize: CGSize(width: 1.8, height: 1.8))
+        p.addRoundedRect(in: CGRect(x: 3, y: 13.5, width: 18, height: 7), cornerSize: CGSize(width: 1.8, height: 1.8))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+        ctx.fill(Path(ellipseIn: CGRect(x: 6.2, y: 6.2, width: 1.6, height: 1.6)), with: .color(color))
+        ctx.fill(Path(ellipseIn: CGRect(x: 6.2, y: 16.2, width: 1.6, height: 1.6)), with: .color(color))
+    }
+
+    @inline(__always) private static func drawRouter(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 3, y: 13.5, width: 18, height: 6.5), cornerSize: CGSize(width: 2, height: 2))
+        p.move(to: CGPoint(x: 7.5, y: 13.5)); p.addLine(to: CGPoint(x: 7.5, y: 9.5))
+        p.move(to: CGPoint(x: 16.5, y: 13.5)); p.addLine(to: CGPoint(x: 16.5, y: 9.5))
+        p.addArc(center: CGPoint(x: 12, y: 8.5), radius: 3.6, startAngle: .degrees(215), endAngle: .degrees(325), clockwise: false)
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+        ctx.fill(Path(ellipseIn: CGRect(x: 6.7, y: 16, width: 1.6, height: 1.6)), with: .color(color))
+        ctx.fill(Path(ellipseIn: CGRect(x: 10.7, y: 16, width: 1.6, height: 1.6)), with: .color(color))
+    }
+
+    @inline(__always) private static func drawSubnet(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 9.5, y: 3, width: 5, height: 5))
+        p.addEllipse(in: CGRect(x: 3, y: 15.5, width: 5, height: 5))
+        p.addEllipse(in: CGRect(x: 16, y: 15.5, width: 5, height: 5))
+        p.move(to: CGPoint(x: 12, y: 8)); p.addLine(to: CGPoint(x: 12, y: 12))
+        p.move(to: CGPoint(x: 12, y: 12)); p.addLine(to: CGPoint(x: 5.5, y: 15.5))
+        p.move(to: CGPoint(x: 12, y: 12)); p.addLine(to: CGPoint(x: 18.5, y: 15.5))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+    }
+
+    @inline(__always) private static func drawClipboard(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 5, y: 5, width: 14, height: 16), cornerSize: CGSize(width: 2, height: 2))
+        p.addRoundedRect(in: CGRect(x: 8.5, y: 3, width: 7, height: 3.5), cornerSize: CGSize(width: 1, height: 1))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+    }
+
+    @inline(__always) private static func drawImage(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: 3.5, y: 4.5, width: 17, height: 15), cornerSize: CGSize(width: 2, height: 2))
+        p.move(to: CGPoint(x: 4, y: 16.5)); p.addLine(to: CGPoint(x: 9.5, y: 11.5)); p.addLine(to: CGPoint(x: 14, y: 15.5)); p.addLine(to: CGPoint(x: 16.5, y: 13)); p.addLine(to: CGPoint(x: 20, y: 16.5))
+        ctx.stroke(p, with: .color(color), style: st(1.30))
+        ctx.fill(Path(ellipseIn: CGRect(x: 7.5, y: 8, width: 2, height: 2)), with: .color(color))
+    }
+
+    @inline(__always) private static func drawHelpCircle(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 2.5, y: 2.5, width: 19, height: 19))
+        p.move(to: CGPoint(x: 9.6, y: 9.3))
+        p.addCurve(to: CGPoint(x: 14.5, y: 10.2), control1: CGPoint(x: 10.1, y: 7.2), control2: CGPoint(x: 14.5, y: 7.4))
+        p.addCurve(to: CGPoint(x: 12, y: 13.5), control1: CGPoint(x: 14.5, y: 11.8), control2: CGPoint(x: 12, y: 12.2))
+        ctx.stroke(p, with: .color(color), style: st(1.45))
+        ctx.fill(Path(ellipseIn: CGRect(x: 11.3, y: 16.1, width: 1.4, height: 1.4)), with: .color(color))
+    }
+
+    @inline(__always) private static func drawAlertCircle(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.addEllipse(in: CGRect(x: 2.5, y: 2.5, width: 19, height: 19))
+        p.move(to: CGPoint(x: 12, y: 7.5)); p.addLine(to: CGPoint(x: 12, y: 13))
+        ctx.stroke(p, with: .color(color), style: st(1.50))
+        ctx.fill(Path(ellipseIn: CGRect(x: 11.2, y: 15.8, width: 1.6, height: 1.6)), with: .color(color))
+    }
+
+    @inline(__always) private static func drawCloseX(_ ctx: inout GraphicsContext, _ color: Color) {
+        var p = Path()
+        p.move(to: CGPoint(x: 6.5, y: 6.5)); p.addLine(to: CGPoint(x: 17.5, y: 17.5))
+        p.move(to: CGPoint(x: 17.5, y: 6.5)); p.addLine(to: CGPoint(x: 6.5, y: 17.5))
+        ctx.stroke(p, with: .color(color), style: st(1.50))
     }
 }
 

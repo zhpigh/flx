@@ -4,6 +4,7 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
+#if !FLX_LEAN_RELEASE
 /// Compact `@MainActor` builders for Settings -> `Proxy & Routing` and `Mesh Network`
 /// (Strategy B pure monochrome, single listen-port truth source, zero extra View structs).
 @MainActor
@@ -157,3 +158,4 @@ enum SettingsExtraSectionsUI {
         return flxH3(12, flxH2(8, p.ic(icon, _fs(27, 0, 22)).flxFrame(width: 18), textPart), flxSpacer(12), trailing)
     }
 }
+#endif

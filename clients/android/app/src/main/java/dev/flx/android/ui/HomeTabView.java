@@ -14,7 +14,6 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxRulesAuditStore;
@@ -43,12 +42,26 @@ public final class HomeTabView {
         void onToggleCircleEnabled();
         void onTogglePeerConnected();
         void onOpenPairSheet();
+        void onOpenPairShareSheet();
     }
 
     public static View build(
         Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rulesStore,
         List<CircleItem> circles, boolean circleEnabled, FlxTrafficMeter trafficMeter, Callbacks cb
     ) {
+        List<FlxNode> allNodes = store.getNodes();
+        boolean hasNodes = allNodes != null && !allNodes.isEmpty();
+        boolean hasPeer = !store.getPeerName().isEmpty();
+        boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+
+        // Scene 0: Neither proxy nodes nor mesh peers configured -> 1:1 vertically centered Scene 0
+        if (!hasNodes && !hasPeer) {
+            if (trafficMeter != null) trafficMeter.bindView(null, false);
+            return HomeEmptyViews.buildSceneZero(
+                ctx, p, s, isTablet, cb::onOpenProxyTab, cb::onOpenPairSheet, cb::onOpenPairShareSheet
+            );
+        }
+
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
 
@@ -56,14 +69,77 @@ public final class HomeTabView {
         String mode = store.getRoutingMode();
         boolean autoSelect = store.isAutoSelectExit();
         FlxNode active = store.getSelectedNode();
-        List<FlxNode> allNodes = store.getNodes();
         int ruleCount = rulesStore != null ? rulesStore.getRules().size() : 4;
 
         // Section 1 Header: Proxy + Test All + Nodes & Rules
         LinearLayout proxyHdr = sectionHeader(ctx, p, s.t("home.proxy_sec"));
-        proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.ping"), v -> cb.onPingAll()));
+        if (hasNodes) proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.ping"), v -> cb.onPingAll()));
         proxyHdr.addView(chevronLink(ctx, p, s.t("home.nodes_rules"), v -> cb.onOpenProxyTab()));
         root.addView(proxyHdr);
+
+        if (!hasNodes) {
+            // Scene 2: Mesh configured, Proxy empty -> 1:1 Scene 0 Proxy empty card
+            if (trafficMeter != null) trafficMeter.bindView(null, false);
+            root.addView(HomeEmptyViews.buildProxyEmptyCard(ctx, p, s, false, cb::onOpenProxyTab));
+        } else {
+            root.addView(buildProxyHeroCard(ctx, p, s, store, allNodes, active, mode, autoSelect, connected, ruleCount, isTablet, trafficMeter, cb));
+        }
+
+        // Section 2 Header: Mesh + count + Manage Mesh >
+        boolean peerOn = circleEnabled && "CONNECTED".equals(store.getPeerLifecycleState());
+        int totalDevs = hasPeer ? 2 : 1;
+        int onlineDevs = circleEnabled ? (peerOn && hasPeer ? 2 : 1) : 0;
+        LinearLayout meshHdr = sectionHeader(ctx, p, s.t("home.mesh_sec"));
+        if (hasPeer) {
+            TextView meshCnt = FlxUiKit.muted(ctx, p, onlineDevs + "/" + totalDevs + " " + s.t("common.online"), 11);
+            meshCnt.setTypeface(Typeface.MONOSPACE);
+            meshCnt.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+            meshHdr.addView(meshCnt);
+        }
+        meshHdr.addView(chevronLink(ctx, p, s.t("home.manage_mesh"), v -> cb.onOpenMeshTab()));
+        root.addView(meshHdr);
+
+        if (!hasPeer) {
+            // Scene 1: Proxy configured, Mesh empty -> 1:1 Scene 0 Mesh empty card
+            root.addView(HomeEmptyViews.buildMeshEmptyCard(ctx, p, s, false, cb::onOpenPairSheet, cb::onOpenPairShareSheet));
+        } else {
+            LinearLayout meshCard = FlxUiKit.mobCard(ctx, p);
+            CircleItem primaryCircle = (circles != null && !circles.isEmpty()) ? circles.get(0) : CircleItem.createDefaultPersonal();
+            LinearLayout lanHdr = new LinearLayout(ctx);
+            lanHdr.setOrientation(LinearLayout.HORIZONTAL);
+            lanHdr.setGravity(Gravity.CENTER_VERTICAL);
+            lanHdr.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
+            lanHdr.setOnClickListener(v -> cb.onOpenMeshTab());
+            TextView lanTitle = FlxUiKit.heading(ctx, p, s.t("mesh.default_lan"), 13);
+            lanTitle.setAlpha(circleEnabled ? 1f : 0.58f);
+            lanHdr.addView(lanTitle);
+            TextView cidrTv = FlxUiKit.muted(ctx, p, "  " + primaryCircle.subnetCidr, 11);
+            cidrTv.setTypeface(Typeface.MONOSPACE);
+            cidrTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            lanHdr.addView(cidrTv);
+            TextView lanStat = FlxUiKit.muted(ctx, p, circleEnabled ? (onlineDevs + "/" + totalDevs) : s.t("common.disabled"), 11);
+            lanStat.setTypeface(Typeface.MONOSPACE);
+            lanStat.setPadding(0, 0, FlxUiKit.dp(ctx, 8), 0);
+            lanHdr.addView(lanStat);
+            lanHdr.addView(FlxUiKit.pillSwitch(ctx, p, circleEnabled, true, 0, v -> cb.onToggleCircleEnabled()));
+            meshCard.addView(lanHdr);
+            meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
+            String selfModel = (Build.MODEL != null && !Build.MODEL.isEmpty()) ? Build.MODEL : "Android";
+            meshCard.addView(buildDeviceRow(ctx, p, s, FlxIcons.Kind.PHONE, selfModel, "Android " + Build.VERSION.RELEASE,
+                store.getMeshVirtualIp(), null, true, circleEnabled, null));
+            meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
+            meshCard.addView(buildDeviceRow(ctx, p, s, FlxIcons.Kind.LAPTOP, store.getPeerName(), store.getPeerTag(),
+                store.getPeerEndpoint(), null, false, peerOn, v -> cb.onTogglePeerConnected()));
+            root.addView(meshCard);
+        }
+        return root;
+    }
+
+    private static View buildProxyHeroCard(
+        Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, List<FlxNode> allNodes,
+        FlxNode active, String mode, boolean autoSelect, boolean connected, int ruleCount,
+        boolean isTablet, FlxTrafficMeter trafficMeter, Callbacks cb
+    ) {
 
         // Proxy Card
         LinearLayout proxyCard = FlxUiKit.mobCard(ctx, p);
@@ -143,13 +219,13 @@ public final class HomeTabView {
             ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase(Locale.US))
             : s.t("home.enable_to_route");
 
-        boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        boolean isTabletCard = isTablet;
         View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, "flx_home_mode", cb::onOpenModePopover);
         View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, "flx_home_scope", cb::onOpenScopePopover);
         View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, true, connected ? 1f : 0.80f, "flx_home_strat", cb::onOpenStrategyPopover);
         View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, "flx_home_exit", cb::onOpenExitPopover);
 
-        if (isTablet) {
+        if (isTabletCard) {
             LinearLayout r = new LinearLayout(ctx);
             r.setOrientation(LinearLayout.HORIZONTAL);
             r.addView(c1); r.addView(FlxUiKit.vHairline(ctx, p));
@@ -168,85 +244,7 @@ public final class HomeTabView {
             r2.addView(c3); r2.addView(FlxUiKit.vHairline(ctx, p)); r2.addView(c4);
             proxyCard.addView(r2);
         }
-        root.addView(proxyCard);
-
-        // Section 2 Header: Mesh + count + Manage Mesh >
-        boolean hasPeer = !store.getPeerName().isEmpty();
-        boolean peerOn = circleEnabled && "CONNECTED".equals(store.getPeerLifecycleState());
-        int totalDevs = hasPeer ? 2 : 1;
-        int onlineDevs = circleEnabled ? (peerOn && hasPeer ? 2 : 1) : 0;
-        LinearLayout meshHdr = sectionHeader(ctx, p, s.t("home.mesh_sec"));
-        TextView meshCnt = FlxUiKit.muted(ctx, p, onlineDevs + "/" + totalDevs + " " + s.t("common.online"), 11);
-        meshCnt.setTypeface(Typeface.MONOSPACE);
-        meshCnt.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
-        meshHdr.addView(meshCnt);
-        meshHdr.addView(chevronLink(ctx, p, s.t("home.manage_mesh"), v -> cb.onOpenMeshTab()));
-        root.addView(meshHdr);
-
-        // Mesh Card
-        LinearLayout meshCard = FlxUiKit.mobCard(ctx, p);
-        CircleItem primaryCircle = (circles != null && !circles.isEmpty()) ? circles.get(0) : CircleItem.createDefaultPersonal();
-
-        LinearLayout lanHdr = new LinearLayout(ctx);
-        lanHdr.setOrientation(LinearLayout.HORIZONTAL);
-        lanHdr.setGravity(Gravity.CENTER_VERTICAL);
-        lanHdr.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
-        lanHdr.setOnClickListener(v -> cb.onOpenMeshTab());
-
-        TextView lanTitle = FlxUiKit.heading(ctx, p, s.t("mesh.default_lan"), 13);
-        lanTitle.setAlpha(circleEnabled ? 1f : 0.58f);
-        lanHdr.addView(lanTitle);
-        TextView cidrTv = FlxUiKit.muted(ctx, p, "  " + primaryCircle.subnetCidr, 11);
-        cidrTv.setTypeface(Typeface.MONOSPACE);
-        cidrTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        lanHdr.addView(cidrTv);
-
-        TextView lanStat = FlxUiKit.muted(ctx, p, circleEnabled ? (onlineDevs + "/" + totalDevs) : s.t("common.disabled"), 11);
-        lanStat.setTypeface(Typeface.MONOSPACE);
-        lanStat.setPadding(0, 0, FlxUiKit.dp(ctx, 8), 0);
-        lanHdr.addView(lanStat);
-        lanHdr.addView(FlxUiKit.pillSwitch(ctx, p, circleEnabled, true, 0, v -> cb.onToggleCircleEnabled()));
-        meshCard.addView(lanHdr);
-
-        // Self Device Row (NO toggle on self!)
-        meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
-        String selfModel = (Build.MODEL != null && !Build.MODEL.isEmpty()) ? Build.MODEL : "Android";
-        String selfOs = "Android " + Build.VERSION.RELEASE;
-        meshCard.addView(buildDeviceRow(
-            ctx, p, s, FlxIcons.Kind.PHONE, selfModel, selfOs,
-            store.getMeshVirtualIp(), null, true, circleEnabled, null
-        ));
-
-        // Paired Peer Row (if any) or compact Pair CTA
-        if (hasPeer) {
-            meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
-            meshCard.addView(buildDeviceRow(
-                ctx, p, s, FlxIcons.Kind.LAPTOP, store.getPeerName(), store.getPeerTag(),
-                store.getPeerEndpoint(), null, false, peerOn, v -> cb.onTogglePeerConnected()
-            ));
-        } else {
-            meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
-            LinearLayout pairRow = new LinearLayout(ctx);
-            pairRow.setOrientation(LinearLayout.HORIZONTAL);
-            pairRow.setGravity(Gravity.CENTER_VERTICAL);
-            pairRow.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
-            pairRow.setOnClickListener(v -> cb.onOpenPairSheet());
-
-            LinearLayout pt = new LinearLayout(ctx);
-            pt.setOrientation(LinearLayout.VERTICAL);
-            pt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            pt.addView(FlxUiKit.label(ctx, p, s.t("mesh.only_self"), 13, false));
-            pt.addView(FlxUiKit.muted(ctx, p, s.t("mesh.only_self_sub"), 11));
-            pairRow.addView(pt);
-            TextView pBtn = FlxUiKit.secondaryButton(ctx, p, s.t("mesh.pair"), v -> cb.onOpenPairSheet());
-            pBtn.setMinHeight(FlxUiKit.dp(ctx, 28));
-            pBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            pBtn.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 4));
-            pairRow.addView(pBtn);
-            meshCard.addView(pairRow);
-        }
-        root.addView(meshCard);
-        return root;
+        return proxyCard;
     }
 
     public static LinearLayout sectionHeader(Context ctx, FlxPalette p, String title) {
@@ -340,7 +338,7 @@ public final class HomeTabView {
             row.setOnClickListener(v -> {
                 ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
                 if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-ip", ipAddr));
-                Toast.makeText(ctx, s.t("mesh.copied_ip") + ipAddr, Toast.LENGTH_SHORT).show();
+                FlxToast.show(ctx, s.t("mesh.copied_ip") + ipAddr);
             });
         }
 

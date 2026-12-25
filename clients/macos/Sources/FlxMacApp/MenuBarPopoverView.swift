@@ -222,7 +222,7 @@ struct MenuBarPopoverView: View {
                 flxSpacer(4),
                 flxH2(4,
                     p.b(V1Copy.t(localeStore, "配对"), nil, _bf(22, 8, 21, false, false)) {
-                        viewModel.openQuickPairSheet(joinMode: false); openMainWindow()
+                        viewModel.openPairModal(shareTab: false); openMainWindow()
                     },
                     peers.isEmpty ? AnyView(EmptyView()) : _flxPlainBtn(p.ic(isMeshExpanded ? "chevron.down" : "chevron.right", _fs(18, 1, 23)).flxFrame(width: 20, height: 20)) {
                         isMeshExpanded.toggle()
