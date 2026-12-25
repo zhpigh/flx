@@ -116,18 +116,34 @@ public final class FlxFfiBridge {
             if (cachedProbe != null) {
                 return cachedProbe;
             }
-            String[] candidates = new String[] { "flx_ffi", "flx_jni" };
+            // Load C-ABI core (`libflx_ffi.so`) first so `libflx_jni.so` resolves symbols
+            // deterministically across all Android OEM dynamic linkers (including ColorOS).
+            boolean coreLoaded = false;
             String lastErr = "libflx_ffi.so not packaged";
+            try {
+                System.loadLibrary("flx_ffi");
+                coreLoaded = true;
+            } catch (UnsatisfiedLinkError | SecurityException e) {
+                lastErr = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            }
+            String[] candidates = new String[] { "flx_jni", "flx_ffi" };
             for (String lib : candidates) {
                 try {
-                    System.loadLibrary(lib);
-                    int abi = flx_abi_version();
-                    int major = (abi >>> 16) & 0xFFFF;
-                    if (major == EXPECTED_ABI_MAJOR) {
-                        cachedProbe = new ProbeResult(true, BACKEND_NATIVE, "lib" + lib + ".so", abi, "");
-                        return cachedProbe;
+                    if (!"flx_ffi".equals(lib) || coreLoaded) {
+                        if (!"flx_ffi".equals(lib)) {
+                            System.loadLibrary(lib);
+                        }
+                        int abi = flx_abi_version();
+                        int major = (abi >>> 16) & 0xFFFF;
+                        if (major == EXPECTED_ABI_MAJOR) {
+                            String loaded = ("flx_jni".equals(lib) && coreLoaded)
+                                ? "libflx_ffi.so + libflx_jni.so"
+                                : ("lib" + lib + ".so");
+                            cachedProbe = new ProbeResult(true, BACKEND_NATIVE, loaded, abi, "");
+                            return cachedProbe;
+                        }
+                        lastErr = "ABI major mismatch for lib" + lib + ".so: " + major;
                     }
-                    lastErr = "ABI major mismatch for lib" + lib + ".so: " + major;
                 } catch (UnsatisfiedLinkError | SecurityException e) {
                     lastErr = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 }
