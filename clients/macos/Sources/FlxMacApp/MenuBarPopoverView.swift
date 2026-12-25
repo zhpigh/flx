@@ -17,6 +17,7 @@ struct MenuBarPopoverView: View {
 
     @State private var isNodesExpanded: Bool = false
     @State private var isMeshExpanded: Bool = true
+    @State private var copyToastText: String? = nil
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var currentMode: RoutingMode { viewModel.status?.mode ?? .rule }
@@ -78,6 +79,12 @@ struct MenuBarPopoverView: View {
                 p.div(),
                 footer
             ])
+            .flxOverlay(alignment: .bottom, copyToastText.map { msg in
+                p.t(msg, _fs(21, 1, 21, 1))
+                    .flxPad(10, 6)
+                    .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 7, lineWidth: 0.5)
+                    .flxPad(.bottom, 48)
+            } ?? AnyView(EmptyView()))
             .flxFrame(width: 304).flxFillBg(p.popoverSurface)
             .environment(\.layoutDirection, layoutDir)
             .preferredColorScheme(themeController.preference.preferredColorScheme)
@@ -159,7 +166,7 @@ struct MenuBarPopoverView: View {
                         }.flxHelp(V1Copy.t(localeStore, "全部刷新")),
                         _flxPlainBtn(p.ic(isNodesExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
                             isNodesExpanded.toggle()
-                        }
+                        }.flxHelp(V1Copy.t(localeStore, isNodesExpanded ? "收起" : "展开"))
                     )
                 )
             )
@@ -219,7 +226,7 @@ struct MenuBarPopoverView: View {
                     },
                     peers.isEmpty ? AnyView(EmptyView()) : _flxPlainBtn(p.ic(isMeshExpanded ? "chevron.down" : "chevron.right", _fs(18, 2, 23)).flxFrame(width: 20, height: 20)) {
                         isMeshExpanded.toggle()
-                    }
+                    }.flxHelp(V1Copy.t(localeStore, isMeshExpanded ? "收起" : "展开"))
                 )
             )
         ]
@@ -235,7 +242,13 @@ struct MenuBarPopoverView: View {
                         _flxPlainBtn(p.n(ip, _fs(20, 0, 23, 4))) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(ip, forType: .string)
-                        }.flxHelp(V1Copy.t(localeStore, "点击复制 IP")),
+                            let msg = V1Copy.f(localeStore, "已复制 IP：{0}", ip)
+                            copyToastText = msg
+                            flxTask {
+                                try? await Task.sleep(nanoseconds: 1_800_000_000)
+                                if copyToastText == msg { copyToastText = nil }
+                            }
+                        }.flxHelp(V1Copy.f(localeStore, "点击复制 IP：{0}", ip)),
                         CraftToggleSwitch(isOn: dev.isConnected, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: dev.name) { next in
                             flxTask {
                                 if next { _ = await viewModel.reconnectTrustedPeer(peerId: dev.id) }

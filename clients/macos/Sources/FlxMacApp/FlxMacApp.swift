@@ -335,6 +335,12 @@ struct FlxMacApp: App {
                 }
                 .keyboardShortcut("k", modifiers: [.command])
 
+                Button(V1Copy.t(localeStore, "切换侧边栏")) {
+                    viewModel.v1State.sidebarToggleNonce &+= 1
+                    viewModel.v1State.notifyChange()
+                }
+                .keyboardShortcut("\\", modifiers: [.command])
+
                 Button(localeStore.ui(_Uk.add_title)) {
                     viewModel.isAddSheetPresented = true
                 }

@@ -220,5 +220,149 @@ final class V1I18nAndCursorTests: XCTestCase {
         XCTAssertTrue(mainSrc.contains("flxNextThemePreference("), "Collapsed sidebar button must cycle system -> light -> dark")
         let mbSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MenuBarPopoverView.swift"), encoding: .utf8)
         XCTAssertTrue(mbSrc.contains("flxThemeSegmentedPill(") && mbSrc.contains(".flxFrame(width: 92)"), "Menubar footer must render 92pt quick theme switcher")
+
+        // Verify draggable sidebar resizer, Topology pan/drag/wheel, Cmd+\, Cmd+1..9, and root Esc wiring
+        let resizerSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxSidebarResizer.swift"), encoding: .utf8)
+        XCTAssertTrue(resizerSrc.contains(".flxCursor(.resizeLeftRight)"), "Sidebar resizer must use resizeLeftRight cursor")
+        XCTAssertTrue(resizerSrc.contains("TapGesture(count: 2)"), "Sidebar resizer must support double-click reset")
+        XCTAssertTrue(resizerSrc.contains("FlxTopoWheelMonitor") && resizerSrc.contains("addLocalMonitorForEvents"))
+        XCTAssertFalse(resizerSrc.contains("addGlobalMonitorForEvents"), "Must NEVER use global monitor")
+        XCTAssertTrue(mainSrc.contains("flxMainSidebarResizer(") && mainSrc.contains("flxHandleMainEscapeKey("))
+        XCTAssertTrue(settingsSrc.contains("flxSettingsSidebarResizer("))
+        let appSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxMacApp.swift"), encoding: .utf8)
+        XCTAssertTrue(appSrc.contains(".keyboardShortcut(\"\\\\\", modifiers: [.command])"), "Must bind Cmd+\\ to toggle sidebar")
+        let cmdkSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/IcebergCommandPaletteView.swift"), encoding: .utf8)
+        XCTAssertTrue(cmdkSrc.contains("moveSelection(-1)") && cmdkSrc.contains("moveSelection(1)") && cmdkSrc.contains("(1...9)"))
+        let topoSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/HomeTopologyView.swift"), encoding: .utf8)
+        XCTAssertTrue(topoSrc.contains("FlxTopologyTransform") && topoSrc.contains("FlxTopoWheelMonitor") && topoSrc.contains("nodeDragGesture"))
+    }
+
+    func testSidebarResizeClampingCollapseResetAndPersistence() {
+        let suiteName = "flx.sidebar.resize.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        XCTAssertEqual(FlxSidebarLayoutStore.loadMainWidth(defaults: defaults), 156)
+        XCTAssertFalse(FlxSidebarLayoutStore.loadMainCollapsed(defaults: defaults))
+
+        // Drag wider -> clamps at 260
+        let wide = FlxSidebarLayoutStore.computeDrag(startWidth: 156, deltaX: 200, isRTL: false, allowCollapse: true, fallbackExpandedWidth: 156)
+        XCTAssertEqual(wide.width, 260)
+        XCTAssertFalse(wide.collapsed)
+
+        // Drag narrower above threshold -> clamps at 136
+        let narrow = FlxSidebarLayoutStore.computeDrag(startWidth: 156, deltaX: -40, isRTL: false, allowCollapse: true, fallbackExpandedWidth: 156)
+        XCTAssertEqual(narrow.width, 136)
+        XCTAssertFalse(narrow.collapsed)
+
+        // Drag below 100pt threshold -> collapses to 72pt while preserving last expanded width
+        let collapsed = FlxSidebarLayoutStore.computeDrag(startWidth: 156, deltaX: -80, isRTL: false, allowCollapse: true, fallbackExpandedWidth: 184)
+        XCTAssertTrue(collapsed.collapsed)
+        XCTAssertEqual(collapsed.width, 184)
+
+        // Drag right from collapsed 72pt past threshold -> re-expands smoothly
+        let reExpanded = FlxSidebarLayoutStore.computeDrag(startWidth: 72, deltaX: 90, isRTL: false, allowCollapse: true, fallbackExpandedWidth: 184)
+        XCTAssertFalse(reExpanded.collapsed)
+        XCTAssertEqual(reExpanded.width, 162)
+
+        // RTL reverses delta polarity
+        let rtlDrag = FlxSidebarLayoutStore.computeDrag(startWidth: 156, deltaX: -44, isRTL: true, allowCollapse: false, fallbackExpandedWidth: 156)
+        XCTAssertEqual(rtlDrag.width, 200)
+
+        // Persistence & double-click reset
+        FlxSidebarLayoutStore.saveMainWidth(220, defaults: defaults)
+        FlxSidebarLayoutStore.saveMainCollapsed(true, defaults: defaults)
+        XCTAssertEqual(FlxSidebarLayoutStore.loadMainWidth(defaults: defaults), 220)
+        XCTAssertTrue(FlxSidebarLayoutStore.loadMainCollapsed(defaults: defaults))
+        let reset = FlxSidebarLayoutStore.resetMain(defaults: defaults)
+        XCTAssertEqual(reset.width, 156)
+        XCTAssertFalse(reset.collapsed)
+        XCTAssertEqual(FlxSidebarLayoutStore.loadMainWidth(defaults: defaults), 156)
+        XCTAssertFalse(FlxSidebarLayoutStore.loadMainCollapsed(defaults: defaults))
+
+        // Settings sidebar persistence & reset (no collapse)
+        FlxSidebarLayoutStore.saveSettingsWidth(240, defaults: defaults)
+        XCTAssertEqual(FlxSidebarLayoutStore.loadSettingsWidth(isRTL: false, defaults: defaults), 240)
+        XCTAssertEqual(FlxSidebarLayoutStore.resetSettings(isRTL: false, defaults: defaults), 156)
+        XCTAssertEqual(FlxSidebarLayoutStore.loadSettingsWidth(isRTL: false, defaults: defaults), 156)
+    }
+
+    func testTopologyPanZoomNodeDragAndFullReset() {
+        var topo = FlxTopologyTransform()
+        XCTAssertTrue(topo.isDefault)
+        XCTAssertEqual(topo.zoomPct, 100)
+
+        // Zoom clamping 50...200
+        topo.zoomBy(150)
+        XCTAssertEqual(topo.zoomPct, 200)
+        topo.zoomBy(-200)
+        XCTAssertEqual(topo.zoomPct, 50)
+        topo.zoomBy(50)
+        XCTAssertEqual(topo.zoomPct, 100)
+
+        // Wheel zoom & trackpad pinch magnification
+        topo.zoomByWheelDelta(-40)
+        XCTAssertGreaterThan(topo.zoomPct, 100)
+        let afterWheel = topo.zoomPct
+        topo.zoomByMagnification(0.2)
+        XCTAssertGreaterThan(topo.zoomPct, afterWheel)
+
+        // Pan & scale-compensated node drag
+        topo.setPan(start: .zero, delta: CGSize(width: 48, height: -24))
+        XCTAssertEqual(topo.panOffset, CGSize(width: 48, height: -24))
+        topo.zoomPct = 200
+        topo.setNodeOffset(key: "self", start: .zero, screenDelta: CGSize(width: 80, height: -40))
+        XCTAssertEqual(topo.offset(for: "self").width, 40, accuracy: 0.01)
+        XCTAssertEqual(topo.offset(for: "self").height, -20, accuracy: 0.01)
+        XCTAssertFalse(topo.isDefault)
+
+        // Reset restores zoom=100, pan=zero, and clears all node offsets
+        topo.reset()
+        XCTAssertTrue(topo.isDefault)
+        XCTAssertEqual(topo.zoomPct, 100)
+        XCTAssertEqual(topo.panOffset, .zero)
+        XCTAssertTrue(topo.nodeOffsets.isEmpty)
+    }
+
+    func testThemeTooltipsZeroChineseLeakAcrossAll10NonChineseLocalesAndReactiveHelpRefresh() throws {
+        let defaults = UserDefaults(suiteName: "flx.theme.tip.test.\(UUID().uuidString)") ?? .standard
+        let store = GlobalLocaleStore(defaults: defaults, preferredLanguages: ["zh-Hans"], deferArchiveLoad: true)
+        let expectedSystemTips: [(code: String, expected: String)] = [
+            ("zh-CN", "主题：系统"),
+            ("zh-TW", "主題：系統"),
+            ("en", "Theme: System"),
+            ("ja", "テーマ：システム"),
+            ("ko", "테마: 시스템"),
+            ("fr", "Thème : Système"),
+            ("de", "Design: System"),
+            ("es", "Tema: Sistema"),
+            ("pt", "Tema: Sistema"),
+            ("ru", "Тема: Система"),
+            ("ar", "المظهر: النظام"),
+            ("hi", "थीम: सिस्टम"),
+        ]
+        let nonChineseCodes = ["en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
+        let nonHanCodes = ["en", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
+        for check in expectedSystemTips {
+            store.setPreference(check.code)
+            let sysTip = V1Copy.f(store, "主题：{0}", V1Copy.t(store, "系统"))
+            XCTAssertEqual(sysTip, check.expected, "Theme tooltip mismatch for \(check.code)")
+            for modeKey in ["系统", "浅色", "深色"] {
+                let tip = V1Copy.f(store, "主题：{0}", V1Copy.t(store, modeKey))
+                if nonChineseCodes.contains(check.code) {
+                    XCTAssertFalse(tip.contains("主题"), "Leaked Simplified Chinese 主题 in \(check.code): \(tip)")
+                }
+                if nonHanCodes.contains(check.code) {
+                    XCTAssertFalse(V1Copy.containsHan(tip), "Leaked Han char in \(check.code): \(tip)")
+                }
+            }
+        }
+        let macosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let helpersSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxViewHelpers.swift"), encoding: .utf8)
+        XCTAssertTrue(
+            helpersSrc.contains("v.help(Text(verbatim: text)).id(text)"),
+            "_flxHelp must bind Text(verbatim:) + .id(text) so macOS NSToolTipTag refreshes live on locale switch"
+        )
     }
 }

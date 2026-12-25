@@ -382,6 +382,7 @@ public final class V1ClientState: @unchecked Sendable {
 
     public var feedbackScreenshots: [String] = []
     public var aboutUpdateStatus: String? = nil
+    public var sidebarToggleNonce: Int = 0
 
     public init() {
         var caps: [String: Bool] = [:]

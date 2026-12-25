@@ -91,7 +91,7 @@ func v1SubscriptionCardView(
         V1SharedUI.actionIcon(.refresh, help: V1Copy.t(localeStore, "立即刷新订阅"), palette: p, size: 13.5, boxW: 26, boxH: 24, disabled: viewModel.isRefreshingSubscriptions) {
             flxTask { await viewModel.refreshSingleSubscription(group: sub.group) }
         },
-        V1SharedUI.moreMenuButton(items: subMoreItems, palette: p, boxW: 26, boxH: 24)
+        V1SharedUI.moreMenuButton(items: subMoreItems, palette: p, boxW: 26, boxH: 24, help: V1Copy.t(localeStore, "更多操作"))
     )
 
     var metaLeft: [AnyView] = []
@@ -263,7 +263,7 @@ func v1NodeRowView(
             _flxPlainTask(flxHL(6, leftItems).flxFillWLead().flxShapeRect()) { await viewModel.selectNode(node.name) },
             flxSpacer(4),
             flxNumericText(latStr, 11.5, .regular, latColor).flxFrame(width: 48, alignment: .trailing).ltrTechnicalField(),
-            V1SharedUI.moreMenuButton(items: nodeMenu, palette: p, boxW: 26, boxH: 24)
+            V1SharedUI.moreMenuButton(items: nodeMenu, palette: p, boxW: 26, boxH: 24, help: V1Copy.t(localeStore, "更多操作"))
         )
         .flxPad(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 10))
         .flxFillBg(hovered ? p.rowHoverFill : .clear)

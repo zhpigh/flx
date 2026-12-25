@@ -72,6 +72,7 @@ struct SettingsView: View {
     @State private var showSavedIndicator: Bool = false
     @State private var isLanguageMenuHovered: Bool = false
     @State private var hoveredSidebarId: String? = nil
+    @State private var settingsSidebarWidth: CGFloat = FlxSidebarLayoutStore.loadSettingsWidth(isRTL: false)
 
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
     private var activeSection: SettingsSection { viewModel.activeSettingsSection }
@@ -86,13 +87,15 @@ struct SettingsView: View {
 
     var body: AnyView {
         let p = palette
+        let isRTL = localeStore.direction == .rtl
         return flxHList(spacing: 0, [
             settingsSidebar(p),
-            flxVDivider(p.hairline),
+            flxSettingsSidebarResizer(palette: p, localeStore: localeStore, width: $settingsSidebarWidth),
             rightContentStage(p)
         ])
         .flxFill().flxFillBg(p.stage)
         .flxOnAppear {
+            settingsSidebarWidth = FlxSidebarLayoutStore.loadSettingsWidth(isRTL: isRTL)
             localeStore.ensureFullArchiveLoaded()
             viewModel.refreshPermissions()
             flxTask { await viewModel.refreshIcebergConfig() }
@@ -172,7 +175,7 @@ struct SettingsView: View {
 
     private func settingsSidebar(_ p: FlxCraftPalette) -> AnyView {
         let navRows = viewModel.visibleSettingsSections.map { sidebarItemButton($0, palette: p) }
-        let effectiveWidth = localeStore.direction == .rtl ? Self.rtlSidebarWidth : Self.sidebarWidth
+        let effectiveWidth = settingsSidebarWidth
         let headerView: AnyView
         if let onBack {
             headerView = _flxPlainBtn(

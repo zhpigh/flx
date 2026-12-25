@@ -105,6 +105,7 @@ enum IcebergSettingsUI {
                 p.b(localeStore.ui(st.exportAuditNotice != nil ? "iceberg.log.exported" : "iceberg.log.export")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(viewModel.exportSanitizedIcebergAuditText(), forType: .string)
+                    viewModel.showToast(V1Copy.t(localeStore, "已复制操作日志"), tone: .info, logToRuntime: false)
                     st.exportAuditNotice = "ok"; st.notifyChange()
                     flxTask { try? await Task.sleep(nanoseconds: 1_800_000_000); st.exportAuditNotice = nil; st.notifyChange() }
                 }

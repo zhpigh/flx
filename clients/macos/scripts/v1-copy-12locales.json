@@ -1498,6 +1498,20 @@
       "ar": "قاعدة القواعد والمجموعات",
       "hi": "नियम डेटाबेस प्रबंधन"
     },
+    "切换侧边栏": {
+      "zh-CN": "切换侧边栏",
+      "zh-TW": "切換側邊欄",
+      "en": "Toggle Sidebar",
+      "ja": "サイドバーを切り替え",
+      "ko": "사이드바 전환",
+      "fr": "Afficher/masquer la barre latérale",
+      "de": "Seitenleiste umschalten",
+      "es": "Alternar barra lateral",
+      "pt": "Alternar barra lateral",
+      "ru": "Переключить боковую панель",
+      "ar": "تبديل الشريط الجانبي",
+      "hi": "साइडबार टॉगल करें"
+    },
     "切换分流模式（rule / global / direct）": {
       "zh-CN": "切换分流模式（rule / global / direct）",
       "zh-TW": "切換分流模式（rule / global / direct）",
@@ -2394,6 +2408,20 @@
       "ar": "الشبكة المحلية والخاصة",
       "hi": "LAN और प्राइवेट"
     },
+    "展开": {
+      "zh-CN": "展开",
+      "zh-TW": "展開",
+      "en": "Expand",
+      "ja": "展開",
+      "ko": "펼치기",
+      "fr": "Développer",
+      "de": "Erweitern",
+      "es": "Expandir",
+      "pt": "Expandir",
+      "ru": "Развернуть",
+      "ar": "توسيع",
+      "hi": "विस्तार करें"
+    },
     "已停用": {
       "zh-CN": "已停用",
       "zh-TW": "已停用",
@@ -2533,6 +2561,20 @@
       "ru": "Скопировано: {0}",
       "ar": "تم نسخ {0}",
       "hi": "{0} कॉपी हुआ"
+    },
+    "已复制操作日志": {
+      "zh-CN": "已复制操作日志",
+      "zh-TW": "已複製操作日誌",
+      "en": "Activity log copied",
+      "ja": "操作ログをコピーしました",
+      "ko": "활동 로그가 복사되었습니다",
+      "fr": "Journal d'activité copié",
+      "de": "Aktivitätsprotokoll kopiert",
+      "es": "Registro de actividad copiado",
+      "pt": "Registro de atividade copiado",
+      "ru": "Журнал действий скопирован",
+      "ar": "تم نسخ سجل النشاط",
+      "hi": "गतिविधि लॉग कॉपी किया गया"
     },
     "已复制节点链接": {
       "zh-CN": "已复制节点链接",
@@ -3289,6 +3331,20 @@
       "ru": "Топология",
       "ar": "المخطط",
       "hi": "टोपोलॉजी"
+    },
+    "拖动调整侧边栏宽度（双击重置）": {
+      "zh-CN": "拖动调整侧边栏宽度（双击重置）",
+      "zh-TW": "拖曳調整側邊欄寬度（雙擊重置）",
+      "en": "Drag to resize sidebar (double-click to reset)",
+      "ja": "ドラッグしてサイドバー幅を調整（ダブルクリックでリセット）",
+      "ko": "드래그하여 사이드바 너비 조정 (더블클릭으로 초기화)",
+      "fr": "Glisser pour redimensionner la barre latérale (double-clic pour réinitialiser)",
+      "de": "Ziehen zum Ändern der Seitenleistenbreite (Doppelklick zum Zurücksetzen)",
+      "es": "Arrastra para ajustar el ancho de la barra lateral (doble clic para restablecer)",
+      "pt": "Arraste para redimensionar a barra lateral (clique duplo para redefinir)",
+      "ru": "Потяните для изменения ширины боковой панели (двойной клик для сброса)",
+      "ar": "اسحب لتغيير عرض الشريط الجانبي (انقر مرتين لإعادة الضبط)",
+      "hi": "साइडबार की चौड़ाई बदलने के लिए खींचें (रीसेट करने के लिए डबल-क्लिक करें)"
     },
     "拦截": {
       "zh-CN": "拦截",
@@ -4423,6 +4479,20 @@
       "ru": "Сбросить масштаб",
       "ar": "إعادة ضبط التكبير",
       "hi": "ज़ूम रीसेट करें"
+    },
+    "点击复位视角与节点位置": {
+      "zh-CN": "点击复位视角与节点位置",
+      "zh-TW": "點擊重設視角與節點位置",
+      "en": "Click to reset view and node positions",
+      "ja": "クリックして視点とノード位置をリセット",
+      "ko": "클릭하여 보기 및 노드 위치 초기화",
+      "fr": "Cliquer pour réinitialiser la vue et les positions des nœuds",
+      "de": "Klicken zum Zurücksetzen von Ansicht und Knotenpositionen",
+      "es": "Haz clic para restablecer la vista y las posiciones de los nodos",
+      "pt": "Clique para redefinir a visualização e as posições dos nós",
+      "ru": "Нажмите для сброса вида и позиций узлов",
+      "ar": "انقر لإعادة ضبط العرض ومواضع العقد",
+      "hi": "दृश्य और नोड स्थितियाँ रीसेट करने के लिए क्लिक करें"
     },
     "点击复制 IP": {
       "zh-CN": "点击复制 IP",

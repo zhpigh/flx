@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import AppKit
 import FlxClientCore
 import SwiftUI
 
 /// Full-bleed V1 interactive Network Topology view (`renderTopology` in `flx-design.html`):
-/// - Edge-to-edge canvas with floating top header + right-aligned link legend (`畅通 / 偏弱 / 无流量`)
-/// - Smooth Bezier connectors + subtle mono throughput pills (`↓1.8M ↑0.4M`) along active links
-/// - Compact floating bottom-left zoom/reset control (`− | 100% | + | 复位`)
-/// - Clicking ANY node (self, peer, proxy exit, direct) directly opens its edit modal or management view
-/// - ZERO bottom `本机：... [本机设置]` bar!
+/// - Drag blank canvas to pan (`.openHand` / `.closedHand`), scroll wheel / trackpad pinch zooms `50%...200%`
+/// - Drag LAN box or any individual node card freely with live-updating cubic Bezier connectors + speed pills
+/// - Clicking ANY node (without dragging) opens its edit modal or management view
+/// - Clicking `100%` or `复位` resets zoom, pan offset, and all node drag offsets
 @MainActor @inline(never)
 func HomeTopologyView(
     viewModel: AppViewModel,
@@ -16,204 +16,198 @@ func HomeTopologyView(
     localeStore: GlobalLocaleStore,
     headerOverlay: AnyView
 ) -> AnyView {
-    let L: (String) -> String = { V1Copy.t(localeStore, $0) }
-    let isProxyOn = viewModel.isProtectedActive
-    let curMode = viewModel.status?.mode ?? .rule
-    let exitName = isProxyOn ? viewModel.homeExitDisplayName() : L("系统原生直连")
-    let exitNode = viewModel.effectiveDefaultExitNode
-    let exitLat: String = {
-        guard isProxyOn, let node = exitNode, !node.isBuiltin else { return "—" }
-        return latencyText(for: viewModel.latencyDisplay(for: node), localeStore: localeStore)
-    }()
-    let peers = viewModel.activeCircleMeshDevices
-    let selfName = viewModel.v1State.selfDeviceName
-    let selfIp = viewModel.v1State.selfVirtualIp
-    let downSpd = _compactTopoSpeed(viewModel.trafficStats.downBps)
-    let upSpd = _compactTopoSpeed(viewModel.trafficStats.upBps)
+    AnyView(_HomeTopologyInteractiveView(
+        viewModel: viewModel,
+        palette: p,
+        localeStore: localeStore,
+        headerOverlay: headerOverlay
+    ))
+}
 
-    return _flxIntState(100) { zoomState in
-        let zoomPct = max(70, min(140, zoomState.wrappedValue))
-        let scale = CGFloat(zoomPct) / 100.0
-        let cardW: CGFloat = 212
-        let cardH: CGFloat = 50
-        let rowGap: CGFloat = 14
+private struct _TopoPeerSpec {
+    let key: String
+    let icon: String
+    let title: String
+    let sub: String
+    let dot: Color
+    let wireColor: Color
+    let dashed: Bool
+    let action: () -> Void
+}
 
-        @MainActor func nodeCard(
-            icon: String,
-            title: String,
-            sub: String,
-            dot: Color,
-            accentBorder: Color? = nil,
-            dimmed: Bool = false,
-            action: @escaping () -> Void
-        ) -> AnyView {
-            _flxHoverState { hovered in
-                let borderCol = accentBorder ?? (hovered ? p.textPrimary : p.cardBorder)
-                let borderW: CGFloat = accentBorder != nil ? 1.0 : 0.5
-                return _flxPlainBtn(
-                    flxH3(9,
-                        V1SharedUI.deviceIconTile(symbol: icon, isOnline: !dimmed, dotColor: dot, palette: p, tileSize: 28),
-                        flxV2(2,
-                            p.t(title, _fs(24, 2, dimmed ? 22 : 21, 1)),
-                            p.n(sub, _fs(20, 0, 23, 5))
-                        ),
-                        flxSpacer(0)
-                    )
-                    .flxPad(10, 8)
-                    .flxFrame(width: cardW, height: cardH)
-                    .craftBoxSurface(fill: p.cardSurface, border: borderCol, radius: 9, lineWidth: borderW)
-                    .flxOpacity(dimmed ? 0.65 : 1.0)
-                    .flxShapeRR(9),
-                    action: action
-                )
-            }
-        }
+private struct _HomeTopologyInteractiveView: View {
+    @ObservedObject var viewModel: AppViewModel
+    let palette: FlxCraftPalette
+    @ObservedObject var localeStore: GlobalLocaleStore
+    let headerOverlay: AnyView
 
-        func speedTag(_ text: String, color: Color) -> AnyView {
-            flxNumericText(text, 9.5, .medium, color)
-                .flxPadH(6).flxFrame(height: 17)
-                .craftBoxSurface(fill: p.cardSurface, border: color.opacity(0.45), radius: 8.5, lineWidth: 0.5)
-                .ltrTechnicalField()
-        }
+    @State private var transform = FlxTopologyTransform()
+    @State private var panStart: CGSize? = nil
+    @State private var draggingNodeKey: String? = nil
+    @State private var nodeDragStart: CGSize = .zero
+    @State private var hoveredKey: String? = nil
 
-        func bezierBridge(
-            count: Int,
-            fanFromRight: Bool,
-            colors: [Color],
-            dashed: [Bool],
-            pillText: String?,
-            pillColor: Color,
-            topInset: CGFloat = 0,
-            wireWidth: CGFloat = 88
-        ) -> AnyView {
-            let n = max(1, count)
-            let totalH = topInset + CGFloat(n) * cardH + CGFloat(max(0, n - 1)) * rowGap
-            let canvas = AnyView(
-                Canvas { ctx, sz in
-                    let midY = sz.height * 0.5
-                    for idx in 0..<n {
-                        let y = topInset + CGFloat(idx) * (cardH + rowGap) + cardH * 0.5
-                        var path = Path()
-                        if fanFromRight {
-                            path.move(to: CGPoint(x: 0, y: y))
-                            path.addCurve(
-                                to: CGPoint(x: sz.width, y: midY),
-                                control1: CGPoint(x: sz.width * 0.52, y: y),
-                                control2: CGPoint(x: sz.width * 0.48, y: midY)
-                            )
-                        } else {
-                            path.move(to: CGPoint(x: 0, y: midY))
-                            path.addCurve(
-                                to: CGPoint(x: sz.width, y: y),
-                                control1: CGPoint(x: sz.width * 0.52, y: midY),
-                                control2: CGPoint(x: sz.width * 0.48, y: y)
-                            )
-                        }
-                        let col = idx < colors.count ? colors[idx] : p.borderStrong
-                        let isDash = idx < dashed.count ? dashed[idx] : false
-                        let style = isDash
-                            ? StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: [4, 3.5])
-                            : StrokeStyle(lineWidth: 1.5, lineCap: .round)
-                        ctx.stroke(path, with: .color(col), style: style)
-                    }
-                }
-                .frame(width: wireWidth, height: totalH)
-            )
-            if let pillText, !pillText.isEmpty {
-                return flxZList(alignment: .center, [canvas, speedTag(pillText, color: pillColor)])
-            }
-            return canvas
-        }
+    private let stageW: CGFloat = 860
+    private let stageH: CGFloat = 380
+    private let cardW: CGFloat = 212
+    private let cardH: CGFloat = 50
+    private let rowGap: CGFloat = 14
 
-        let peerCards: [AnyView] = peers.isEmpty
-            ? [nodeCard(icon: "plus", title: L("设备组网"), sub: L("点击配对新设备"), dot: p.textTertiary) {
-                viewModel.openQuickPairSheet(joinMode: false)
-            }]
-            : Array(peers.prefix(3).map { dev in
+    private func L(_ s: String) -> String { V1Copy.t(localeStore, s) }
+
+    var body: some View {
+        let p = palette
+        let isProxyOn = viewModel.isProtectedActive
+        let curMode = viewModel.status?.mode ?? .rule
+        let exitName = isProxyOn ? viewModel.homeExitDisplayName() : L("系统原生直连")
+        let exitNode = viewModel.effectiveDefaultExitNode
+        let exitLat: String = {
+            guard isProxyOn, let node = exitNode, !node.isBuiltin else { return "—" }
+            return latencyText(for: viewModel.latencyDisplay(for: node), localeStore: localeStore)
+        }()
+        let peers = viewModel.activeCircleMeshDevices
+        let selfName = viewModel.v1State.selfDeviceName
+        let selfIp = viewModel.v1State.selfVirtualIp
+        let downSpd = _compactTopoSpeed(viewModel.trafficStats.downBps)
+        let upSpd = _compactTopoSpeed(viewModel.trafficStats.upBps)
+
+        let peerSpecs: [_TopoPeerSpec] = peers.isEmpty
+            ? [_TopoPeerSpec(
+                key: "peer:empty", icon: "plus", title: L("设备组网"), sub: L("点击配对新设备"),
+                dot: p.textTertiary, wireColor: p.borderStrong, dashed: true,
+                action: { viewModel.openQuickPairSheet(joinMode: false) }
+            )]
+            : peers.prefix(3).enumerated().map { idx, dev in
                 let isRelay = dev.isConnected && dev.linkTruth == .relayedVerified
                 let dot = !dev.isConnected ? p.textTertiary : (isRelay ? p.statusAmber : p.statusGreen)
-                return nodeCard(
-                    icon: DevicesDisplayHelper.symbol(for: dev.name),
-                    title: dev.name,
-                    sub: dev.virtualIp.isEmpty ? "100.64.1.2" : dev.virtualIp,
-                    dot: dot
-                ) {
-                    viewModel.openMeshDeviceEditModal(selfDevice: false, peer: dev)
-                }
-            })
-
-        let leftColors: [Color] = peers.isEmpty
-            ? [p.borderStrong]
-            : peers.prefix(3).map { dev in
-                guard dev.isConnected else { return p.borderStrong }
-                return dev.linkTruth == .relayedVerified ? p.statusAmber : p.statusGreen
+                return _TopoPeerSpec(
+                    key: "peer:\(idx)", icon: DevicesDisplayHelper.symbol(for: dev.name),
+                    title: dev.name, sub: dev.virtualIp.isEmpty ? "100.64.1.2" : dev.virtualIp,
+                    dot: dot, wireColor: !dev.isConnected ? p.borderStrong : (isRelay ? p.statusAmber : p.statusGreen),
+                    dashed: !dev.isConnected,
+                    action: { viewModel.openMeshDeviceEditModal(selfDevice: false, peer: dev) }
+                )
             }
-        let leftDashed: [Bool] = peers.isEmpty ? [true] : peers.prefix(3).map { !$0.isConnected }
-        let hasActivePeer = peers.contains(where: \.isConnected)
-        let leftWire = bezierBridge(
-            count: peerCards.count,
-            fanFromRight: true,
-            colors: leftColors,
-            dashed: leftDashed,
-            pillText: hasActivePeer ? "↓1.8M ↑0.4M" : nil,
-            pillColor: p.statusGreen,
-            topInset: 24,
-            wireWidth: 92
-        )
-        .flxPad(.leading, -10)
 
-        let centerSelf = nodeCard(
-            icon: "laptopcomputer",
-            title: selfName,
-            sub: V1Copy.f(localeStore, "{0} · 本机", selfIp),
-            dot: p.statusGreen,
-            accentBorder: p.statusGreen
-        ) {
-            viewModel.openMeshDeviceEditModal(selfDevice: true)
+        let lanW: CGFloat = cardW + 20
+        let lanH: CGFloat = 42 + CGFloat(peerSpecs.count) * cardH + CGFloat(max(0, peerSpecs.count - 1)) * rowGap
+        let lanOff = transform.offset(for: "lan")
+        let lanCenter = CGPoint(x: 126 + lanOff.width, y: 190 + lanOff.height)
+        let lanTop = lanCenter.y - lanH * 0.5
+        let peerCenters: [CGPoint] = peerSpecs.enumerated().map { idx, spec in
+            let off = transform.offset(for: spec.key)
+            let baseY = lanTop + 32 + CGFloat(idx) * (cardH + rowGap) + cardH * 0.5
+            return CGPoint(x: lanCenter.x + off.width, y: baseY + off.height)
         }
+        let selfOff = transform.offset(for: "self")
+        let selfCenter = CGPoint(x: 430 + selfOff.width, y: 190 + selfOff.height)
+        let proxyOff = transform.offset(for: "proxy")
+        let proxyCenter = CGPoint(x: 734 + proxyOff.width, y: 158 + proxyOff.height)
+        let directOff = transform.offset(for: "direct")
+        let directCenter = CGPoint(x: 734 + directOff.width, y: 222 + directOff.height)
 
         let proxyCol = isProxyOn ? V1SharedUI.proxyModeTint(curMode, palette: p) : p.borderStrong
         let directCol = (!isProxyOn || curMode != .global) ? p.statusGreen : p.borderStrong
-        let rightWire = bezierBridge(
-            count: 2,
-            fanFromRight: false,
-            colors: [proxyCol, directCol],
-            dashed: [!isProxyOn || curMode == .direct, isProxyOn && curMode == .global],
-            pillText: isProxyOn ? "↓\(downSpd) ↑\(upSpd)" : nil,
-            pillColor: proxyCol
+        let hasActivePeer = peers.contains(where: \.isConnected)
+        let leftPillMid = peerCenters.first.map {
+            CGPoint(x: ($0.x + cardW * 0.5 + selfCenter.x - cardW * 0.5) * 0.5, y: ($0.y + selfCenter.y) * 0.5)
+        }
+        let rightPillMid = CGPoint(
+            x: (selfCenter.x + cardW * 0.5 + proxyCenter.x - cardW * 0.5) * 0.5,
+            y: (selfCenter.y + proxyCenter.y) * 0.5
         )
+        let leftGroupBg: Color = p.isDark ? Color(hex: 0x141414) : Color(hex: 0xF3F3F3)
 
-        let rightCol = flxVL(rowGap, [
-            nodeCard(
-                icon: "paperplane",
+        let graphLayer = ZStack {
+            // Live Bezier wire layer updating on every drag frame
+            Canvas { ctx, _ in
+                for (idx, spec) in peerSpecs.enumerated() {
+                    let from = CGPoint(x: peerCenters[idx].x + cardW * 0.5, y: peerCenters[idx].y)
+                    let to = CGPoint(x: selfCenter.x - cardW * 0.5, y: selfCenter.y)
+                    _strokeTopoBezier(&ctx, from: from, to: to, color: spec.wireColor, dashed: spec.dashed)
+                }
+                let selfRight = CGPoint(x: selfCenter.x + cardW * 0.5, y: selfCenter.y)
+                _strokeTopoBezier(
+                    &ctx, from: selfRight,
+                    to: CGPoint(x: proxyCenter.x - cardW * 0.5, y: proxyCenter.y),
+                    color: proxyCol, dashed: !isProxyOn || curMode == .direct
+                )
+                _strokeTopoBezier(
+                    &ctx, from: selfRight,
+                    to: CGPoint(x: directCenter.x - cardW * 0.5, y: directCenter.y),
+                    color: directCol, dashed: isProxyOn && curMode == .global
+                )
+            }
+            .frame(width: stageW, height: stageH)
+            .allowsHitTesting(false)
+
+            // Draggable LAN container backdrop + header tag
+            VStack(alignment: .leading, spacing: 0) {
+                p.n(L("默认局域网 · 100.64.1.0/24"), _fs(20, 0, 23, 13))
+                    .padding(.top, 9).padding(.leading, 14)
+                Spacer(minLength: 0)
+            }
+            .frame(width: lanW, height: lanH, alignment: .topLeading)
+            .craftBoxSurface(fill: leftGroupBg, border: hoveredKey == "lan" ? p.borderStrong : p.cardBorder, radius: 11, lineWidth: 0.5)
+            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .flxCursor(draggingNodeKey == "lan" ? .closedHand : .openHand)
+            .onHover { h in hoveredKey = h ? "lan" : (hoveredKey == "lan" ? nil : hoveredKey) }
+            .gesture(nodeDragGesture(key: "lan"))
+            .position(lanCenter)
+
+            // Speed pills positioned at live Bezier midpoints
+            if hasActivePeer, let mid = leftPillMid {
+                speedTag("↓1.8M ↑0.4M", color: p.statusGreen).position(mid).allowsHitTesting(false)
+            }
+            if isProxyOn {
+                speedTag("↓\(downSpd) ↑\(upSpd)", color: proxyCol).position(rightPillMid).allowsHitTesting(false)
+            }
+
+            // Peer cards
+            ForEach(peerSpecs.indices, id: \.self) { idx in
+                let spec = peerSpecs[idx]
+                draggableNodeCard(
+                    key: spec.key, icon: spec.icon, title: spec.title, sub: spec.sub,
+                    dot: spec.dot, accentBorder: nil, dimmed: false, action: spec.action
+                )
+                .position(peerCenters[idx])
+            }
+
+            // Center Self card
+            draggableNodeCard(
+                key: "self", icon: "laptopcomputer", title: selfName,
+                sub: V1Copy.f(localeStore, "{0} · 本机", selfIp),
+                dot: p.statusGreen, accentBorder: p.statusGreen, dimmed: false
+            ) {
+                viewModel.openMeshDeviceEditModal(selfDevice: true)
+            }
+            .position(selfCenter)
+
+            // Proxy Exit card
+            draggableNodeCard(
+                key: "proxy", icon: "paperplane",
                 title: isProxyOn ? exitName : L("代理已关闭"),
                 sub: isProxyOn ? V1Copy.f(localeStore, "代理出口 · {0}", exitLat) : L("启用后自动分流"),
                 dot: isProxyOn ? proxyCol : p.textTertiary,
-                dimmed: !isProxyOn
+                accentBorder: nil, dimmed: !isProxyOn
             ) {
                 viewModel.openProxySubTab(.subs)
-            },
-            nodeCard(
-                icon: "network",
-                title: L("互联网直连"),
+            }
+            .position(proxyCenter)
+
+            // Direct Internet card
+            draggableNodeCard(
+                key: "direct", icon: "network", title: L("互联网直连"),
                 sub: isProxyOn ? L(curMode == .global ? "全局代理模式" : "规则直连分流") : L("当前全部流量直连"),
-                dot: directCol
+                dot: directCol, accentBorder: nil, dimmed: false
             ) {
                 viewModel.openProxySubTab(.rules)
             }
-        ])
-
-        let lanTag = p.n(L("默认局域网 · 100.64.1.0/24"), _fs(20, 0, 23, 13))
-            .flxPad(.leading, 4)
-        let leftGroupBg: Color = p.isDark ? Color(hex: 0x141414) : Color(hex: 0xF3F3F3)
-        let leftGroup = flxV2(8, lanTag, flxVL(rowGap, peerCards))
-            .flxPad(10)
-            .craftBoxSurface(fill: leftGroupBg, border: p.cardBorder, radius: 11, lineWidth: 0.5)
-
-        let graph = flxH5(0, leftGroup, leftWire, centerSelf, rightWire, rightCol)
-            .scaleEffect(scale)
-            .flxPad(.top, 42)
-            .flxFill()
+            .position(directCenter)
+        }
+        .frame(width: stageW, height: stageH)
+        .scaleEffect(transform.scale)
+        .offset(x: transform.panOffset.width, y: transform.panOffset.height + 24)
 
         let legend = flxH4(10,
             flxSpacer(4),
@@ -221,7 +215,6 @@ func HomeTopologyView(
             flxH2(4, CraftStatusDot(color: p.statusAmber, size: 5.5), p.t(L("偏弱"), _fs(21, 0, 23))),
             flxH2(4, CraftStatusDot(color: p.textTertiary, size: 5.5), p.t(L("无流量"), _fs(21, 0, 23)))
         )
-
         let topFloating = flxV2(7, headerOverlay, legend)
             .flxFlexFrame(maxWidth: 720, alignment: .leading)
             .flxPad(.top, 36).flxPadH(22)
@@ -230,30 +223,138 @@ func HomeTopologyView(
         let vDiv = flxVDivider(p.hairline, height: 14)
         let zoomFloating = flxHL(0, [
             _flxPlainBtn(p.t("−", _fs(24, 1, 22)).flxFrame(width: 26, height: 26)) {
-                zoomState.wrappedValue = max(70, zoomPct - 10)
-            }.flxHelp(L("缩小")),
+                transform.zoomBy(-10)
+            }.flxHelp(L("缩小")).flxA11yLabel(L("缩小")),
             vDiv,
-            _flxPlainBtn(p.n("\(zoomPct)%", _fs(21, 1, 21)).flxPadH(8).flxFrame(height: 26)) {
-                zoomState.wrappedValue = 100
-            }.flxHelp(L("点击复位缩放")),
+            _flxPlainBtn(p.n("\(transform.zoomPct)%", _fs(21, 1, 21)).flxPadH(8).flxFrame(height: 26)) {
+                withAnimation(.easeOut(duration: 0.16)) { transform.reset() }
+            }.flxHelp(L("点击复位视角与节点位置")).flxA11yLabel("\(transform.zoomPct)%"),
             vDiv,
             _flxPlainBtn(p.t("+", _fs(24, 1, 22)).flxFrame(width: 26, height: 26)) {
-                zoomState.wrappedValue = min(140, zoomPct + 10)
-            }.flxHelp(L("放大")),
+                transform.zoomBy(10)
+            }.flxHelp(L("放大")).flxA11yLabel(L("放大")),
             vDiv,
             _flxPlainBtn(p.t(L("复位"), _fs(21, 0, 22)).flxPadH(8).flxFrame(height: 26)) {
-                zoomState.wrappedValue = 100
-            }.flxHelp(L("复位视角"))
+                withAnimation(.easeOut(duration: 0.16)) { transform.reset() }
+            }.flxHelp(L("点击复位视角与节点位置")).flxA11yLabel(L("复位"))
         ])
         .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 8, lineWidth: 0.5)
         .flxPad(16)
 
-        return graph
-            .flxFill()
-            .flxFillBg(p.stage)
-            .flxOverlay(alignment: .top, topFloating)
-            .flxOverlay(alignment: .bottomLeading, zoomFloating)
+        ZStack {
+            // Blank canvas pan surface
+            p.stage
+                .contentShape(Rectangle())
+                .flxCursor(panStart != nil ? .closedHand : .openHand)
+                .gesture(
+                    DragGesture(minimumDistance: 2)
+                        .onChanged { value in
+                            if panStart == nil { panStart = transform.panOffset }
+                            NSCursor.closedHand.set()
+                            transform.setPan(start: panStart ?? .zero, delta: value.translation)
+                        }
+                        .onEnded { _ in
+                            panStart = nil
+                        }
+                )
+            graphLayer
+        }
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(
+            FlxTopoWheelMonitor(
+                onWheelZoom: { dy in transform.zoomByWheelDelta(dy) },
+                onWheelPan: { delta in transform.panBy(delta) },
+                onMagnify: { mag in transform.zoomByMagnification(mag) }
+            ).allowsHitTesting(false)
+        )
+        .overlay(alignment: .top) {
+            FlxWindowTitlebarDragStrip().frame(height: 28)
+        }
+        .overlay(alignment: .top) { topFloating }
+        .overlay(alignment: .bottomLeading) { zoomFloating }
     }
+
+    private func nodeDragGesture(key: String) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                if draggingNodeKey != key {
+                    draggingNodeKey = key
+                    nodeDragStart = transform.offset(for: key)
+                }
+                NSCursor.closedHand.set()
+                transform.setNodeOffset(key: key, start: nodeDragStart, screenDelta: value.translation)
+            }
+            .onEnded { _ in
+                draggingNodeKey = nil
+            }
+    }
+
+    private func draggableNodeCard(
+        key: String,
+        icon: String,
+        title: String,
+        sub: String,
+        dot: Color,
+        accentBorder: Color?,
+        dimmed: Bool,
+        action: @escaping () -> Void
+    ) -> AnyView {
+        let p = palette
+        let isHovered = hoveredKey == key
+        let isDragging = draggingNodeKey == key
+        let borderCol = accentBorder ?? ((isHovered || isDragging) ? p.textPrimary : p.cardBorder)
+        let borderW: CGFloat = (accentBorder != nil || isDragging) ? 1.0 : 0.5
+        return AnyView(
+            flxH3(9,
+                V1SharedUI.deviceIconTile(symbol: icon, isOnline: !dimmed, dotColor: dot, palette: p, tileSize: 28),
+                flxV2(2,
+                    p.t(title, _fs(24, 2, dimmed ? 22 : 21, 1)),
+                    p.n(sub, _fs(20, 0, 23, 5))
+                ),
+                flxSpacer(0)
+            )
+            .flxPad(10, 8)
+            .flxFrame(width: cardW, height: cardH)
+            .craftBoxSurface(fill: p.cardSurface, border: borderCol, radius: 9, lineWidth: borderW)
+            .flxOpacity(dimmed ? 0.65 : 1.0)
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .flxCursor(isDragging ? .closedHand : .openHand)
+            .onHover { h in hoveredKey = h ? key : (hoveredKey == key ? nil : hoveredKey) }
+            .onTapGesture { action() }
+            .gesture(nodeDragGesture(key: key))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(title)
+        )
+    }
+
+    private func speedTag(_ text: String, color: Color) -> AnyView {
+        flxNumericText(text, 9.5, .medium, color)
+            .flxPadH(6).flxFrame(height: 17)
+            .craftBoxSurface(fill: palette.cardSurface, border: color.opacity(0.45), radius: 8.5, lineWidth: 0.5)
+            .ltrTechnicalField()
+    }
+}
+
+private func _strokeTopoBezier(
+    _ ctx: inout GraphicsContext,
+    from: CGPoint,
+    to: CGPoint,
+    color: Color,
+    dashed: Bool
+) {
+    var path = Path()
+    let dx = (to.x - from.x) * 0.5
+    path.move(to: from)
+    path.addCurve(
+        to: to,
+        control1: CGPoint(x: from.x + dx, y: from.y),
+        control2: CGPoint(x: to.x - dx, y: to.y)
+    )
+    let style = dashed
+        ? StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: [4, 3.5])
+        : StrokeStyle(lineWidth: 1.5, lineCap: .round)
+    ctx.stroke(path, with: .color(color), style: style)
 }
 
 private func _compactTopoSpeed(_ bps: UInt64) -> String {

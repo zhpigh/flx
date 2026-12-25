@@ -114,7 +114,7 @@ extension V1SharedUI {
             }
         }
         if let moreMenu, !moreMenu.isEmpty {
-            rightItems.append(moreMenuButton(items: moreMenu, palette: p, boxW: 26, boxH: 26))
+            rightItems.append(moreMenuButton(items: moreMenu, palette: p, boxW: 26, boxH: 26, help: V1Copy.t(localeStore, "更多操作")))
         }
 
         return flxH3(10, leftBlock, flxSpacer(6), flxHL(9, rightItems))
