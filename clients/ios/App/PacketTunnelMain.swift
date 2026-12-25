@@ -3,6 +3,5 @@
 import NetworkExtension
 import FlxIosPacketTunnel
 
-/// Thin NetworkExtension principal class delegating to `FlxIosPacketTunnel`.
-final class PacketTunnelMain: FlxPacketTunnelProvider {
-}
+/// Thin NetworkExtension principal class subclassing open `FlxPacketTunnelProvider`.
+final class PacketTunnelMain: FlxPacketTunnelProvider {}
