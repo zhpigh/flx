@@ -13,6 +13,7 @@ mod handlers_feedback;
 mod handlers_feedback_aux;
 mod handlers_intent;
 mod handlers_mode;
+mod handlers_nearby;
 mod handlers_ops;
 mod handlers_pair;
 mod handlers_rules_app;

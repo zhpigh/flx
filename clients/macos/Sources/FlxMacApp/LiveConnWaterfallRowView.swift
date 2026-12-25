@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -146,3 +147,4 @@ private func _waterfallPositivePhases(_ timings: WaterfallTimingPhases, localeSt
     if let ttfb = timings.ttfbMs, ttfb > 0 { parts.append("\(localeStore.ui(_Uk.waterfall_phase_ttfb)) \(ttfb) ms") }
     return parts.joined(separator: " · ")
 }
+#endif

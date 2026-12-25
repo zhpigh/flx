@@ -1,146 +1,264 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import AppKit
-import CoreImage
 import FlxClientCore
 import SwiftUI
+import UniformTypeIdentifiers
 
-private enum PairSheetMode: String { case share, join }
-
-/// Dual-mode native macOS `.sheet` for device pairing (camera-optional).
+/// 1:1 `flx-design.html` (`mgo`-aligned) native macOS Pair Device `.sheet`:
+/// - Fixed 3-segment structure (fixed header + pure-text 2-tab bar / scrolling middle / fixed footer)
+/// - Tab 1 (`添加设备`): mono input + Paste/Image/Scan + green auto-detect badge
+/// - Tab 2 (`分享链接`): compact Target LAN bar, white QR, Pairing Link FIRST + Short Code SECOND (embedded copy icon), collapsible custom relay
+/// - Shared bottom `附近的设备` wired to live `mesh.nearby_discover` + in-modal 6-digit SAS + 5-category `连接帮助`.
 struct PairDeviceSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: AppViewModel
     @ObservedObject var themeController: ThemeController
     @ObservedObject var localeStore: GlobalLocaleStore
-
-    @State private var mode: PairSheetMode = .share
-    @State private var copiedShortCode: Bool = false
     @State private var joinInput: String = ""
-    @State private var localNotice: String?
-    @State private var isLocalNoticeError: Bool = false
-    @State private var isCameraPresented: Bool = false
-    @State private var showAdvancedRelay: Bool = false
 
-    private static let transientPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
-    private static let concealedPasteboardType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    private static let transientPb = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    private static let concealedPb = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
     private var palette: FlxCraftPalette { FlxCraftPalette.resolve(themeController.resolvedTheme) }
+    private var ui: NearbyPairState { viewModel.v1State.nearbyState }
+    private func L(_ s: String) -> String { V1Copy.t(localeStore, s) }
+    private func mut(_ body: (NearbyPairState) -> Void) { body(ui); viewModel.v1State.notifyChange() }
 
-    var body: AnyView {
+    private var selectedCircle: CircleItemView? {
+        let tid = ui.targetLanId
+        return viewModel.wave3031.circles.first { $0.circleId == tid } ?? viewModel.wave3031.circles.first
+    }
+    private var lanIdStr: String { selectedCircle?.circleId ?? "personal" }
+    private var lanNameStr: String {
+        guard let c = selectedCircle else { return L("默认局域网") }
+        return c.isPersonal ? L("默认局域网") : c.displayName
+    }
+    private var lanCidrStr: String { selectedCircle?.subnetCidr ?? "100.64.1.0/24" }
+    private var pairLinkFull: String { viewModel.activePairSession?.effectivePairLink ?? "flx://pair?lan=\(lanIdStr)" }
+
+    var body: some View {
         let p = palette
-        let header = flxH3(10, p.u(localeStore, _Uk.pair_modal_title, _fs(30, 2, 21)).flxTrack(-0.2), flxSpacer(8), flxSegmented(labels: [localeStore.ui(_Uk.pair_mode_share), localeStore.ui(_Uk.pair_mode_join)], selected: mode == .share ? 0 : 1, palette: p, compact: true) { idx in
-                let next: PairSheetMode = idx == 0 ? .share : .join
-                mode = next; localNotice = nil
-                if next == .share && viewModel.activePairSession == nil && !viewModel.isCreatingPair {
-                    flxTask { await viewModel.createPairingCode() }
+        let showBack = ui.activeIncoming != nil || ui.activeSasName != nil || ui.isScanningQr || ui.activeGuide != nil || ui.helpOpen
+        let headerTitle = ui.activeIncoming != nil ? L("收到加入请求")
+            : ui.activeSasName != nil ? L("配对设备")
+            : ui.isScanningQr ? L("扫描二维码")
+            : ui.activeGuide.map { L($0.titleZh) } ?? L(ui.helpOpen ? "连接帮助" : "添加设备")
+
+        let header = flxH4(8,
+            showBack ? _flxPlainBtn(flxActionIcon(.chevLeft, size: 13, color: p.textSecondary).flxFrame(width: 24, height: 24).craftBg(p.inputFill, radius: 6)) { handleBack() } : AnyView(EmptyView()),
+            p.t(headerTitle, _fs(29, 2, 21, 1)).flxTrack(-0.2),
+            flxSpacer(4),
+            _flxPlainBtn(flxActionIcon(.closeX, size: 12.5, color: p.textSecondary).flxFrame(width: 24, height: 24)) { dismiss() }
+        ).flxPad(18, 12)
+
+        let subHeader: AnyView = showBack ? AnyView(EmptyView()) : flxSegmented(
+            labels: [L("添加设备"), L("分享链接")], selected: ui.shareTab ? 1 : 0, palette: p, compact: false
+        ) { idx in
+            mut { $0.shareTab = idx == 1; $0.localNotice = nil }
+            if ui.shareTab && viewModel.activePairSession == nil && !viewModel.isCreatingPair {
+                flxTask { await viewModel.createPairingCode() }
+            }
+        }.flxPadH(18).flxPad(.bottom, 10)
+
+        let middleScroll = flxScroll(.vertical, indicators: false, middleBody(p).flxPadH(18).flxPad(.vertical, 10))
+            .flxFlexFrame(maxHeight: 450)
+
+        return flxVL(0, [header, subHeader, p.div(), middleScroll, p.div(), footerBar(p).flxPad(18, 11)])
+            .flxFrame(width: 468).flxFillBg(p.stage)
+            .flxOnAppear {
+                mut { s in
+                    s.shareTab = !viewModel.pairSheetInitialJoinMode
+                    s.activeIncoming = nil; s.activeSasName = nil; s.isScanningQr = false
+                    s.scannedPayload = nil; s.helpOpen = false; s.activeGuide = nil; s.localNotice = nil
+                }
+                flxTask {
+                    await viewModel.discoverNearbyDevices()
+                    await viewModel.fetchPendingPairRequests()
+                    if viewModel.activePairSession == nil && !viewModel.isCreatingPair {
+                        await viewModel.createPairingCode()
+                    }
+                }
+            }
+    }
+
+    private func handleBack() {
+        mut { s in
+            if s.activeIncoming != nil { s.activeIncoming = nil; return }
+            if s.activeSasName != nil { s.activeSasName = nil; return }
+            if s.isScanningQr { s.isScanningQr = false; s.scannedPayload = nil; return }
+            if s.activeGuide != nil { s.activeGuide = nil; s.helpOpen = true; return }
+            s.helpOpen = false
+        }
+    }
+
+    @inline(never)
+    private func middleBody(_ p: FlxCraftPalette) -> AnyView {
+        if let req = ui.activeIncoming {
+            return PairDeviceTabsUI.incomingRequestBody(
+                request: req, lanName: lanNameStr, allowSubnet: ui.incomingAllowSubnet, allowExit: ui.incomingAllowExit,
+                onToggleSubnet: { v in mut { $0.incomingAllowSubnet = v } }, onToggleExit: { v in mut { $0.incomingAllowExit = v } },
+                palette: p, localeStore: localeStore
+            )
+        }
+        if let sasName = ui.activeSasName {
+            return PairDeviceTabsUI.sasWaitingBody(deviceName: sasName, sasCode: ui.activeSasCode, flags: ui.activeSasFlags, lanName: lanNameStr, lanCidr: lanCidrStr, palette: p, localeStore: localeStore)
+        }
+        if ui.isScanningQr {
+            return PairDeviceTabsUI.qrScannerBody(
+                scannedPayload: ui.scannedPayload, qrScanMode: ui.qrScanMode,
+                onScanMode: { m in mut { $0.qrScanMode = m } }, onScanned: { v in mut { $0.scannedPayload = v } },
+                lanIdStr: lanIdStr, palette: p, localeStore: localeStore,
+                onPickImage: { chooseQrImageFile(intoScan: true) }, onCancelScan: { mut { $0.isScanningQr = false } }
+            )
+        }
+        if let g = ui.activeGuide {
+            return PairDeviceTabsUI.detailBody(
+                category: g, serverMode: ui.serverGuideMode, onServerMode: { m in mut { $0.serverGuideMode = m } },
+                lanName: lanNameStr, lanCidr: lanCidrStr, pairLinkFull: pairLinkFull, palette: p, localeStore: localeStore
+            ) { cmd in copyPlaintext(cmd); viewModel.showToast(L("已复制一键入网命令"), tone: .info, logToRuntime: false) }
+        }
+        if ui.helpOpen {
+            return PairDeviceTabsUI.directoryBody(palette: p, localeStore: localeStore) { cat in mut { $0.activeGuide = cat; $0.helpOpen = false } }
+        }
+        let mainPart: AnyView = ui.shareTab
+            ? PairDeviceTabsUI.shareTabBody(
+                viewModel: viewModel, lanIdStr: lanIdStr, lanNameStr: lanNameStr, lanCidrStr: lanCidrStr,
+                desensitizedLink: viewModel.activePairSession.map { Self.desensitizedPairLink($0.effectivePairLink, lanId: lanIdStr) } ?? "",
+                copiedKind: ui.copiedKind, showAdvancedRelay: ui.showAdvancedRelay,
+                onCopied: { k in mut { $0.copiedKind = k } }, onToggleRelay: { mut { $0.showAdvancedRelay.toggle() } },
+                palette: p, localeStore: localeStore, onCopySecret: { copySecret($0) }
+            )
+            : PairDeviceTabsUI.connectTabBody(
+                viewModel: viewModel, joinInput: $joinInput, localNotice: ui.localNotice, isLocalNoticeError: ui.isLocalNoticeError,
+                palette: p, localeStore: localeStore,
+                onClear: { joinInput = ""; mut { $0.localNotice = nil }; viewModel.pairJoinError = nil },
+                onPaste: { pasteFromClipboard() }, onPickImage: { chooseQrImageFile() },
+                onOpenScan: { mut { $0.isScanningQr = true; $0.scannedPayload = nil } }
+            )
+        let nearbyPart = PairDeviceTabsUI.nearbySection(
+            viewModel: viewModel, palette: p, localeStore: localeStore,
+            onOpenHelp: { mut { $0.helpOpen = true } },
+            onSelectPeer: { startNearbySasConnect($0) },
+            onOpenIncoming: { r in mut { $0.activeIncoming = r } }
+        )
+        return flxV2(12, mainPart, nearbyPart)
+    }
+
+    @inline(never)
+    private func fBtn(_ p: FlxCraftPalette, _ key: String, _ prim: Bool, icon: String? = nil, dis: Bool = false, _ act: @escaping () -> Void) -> AnyView {
+        let f = _bf(29, 13, 23, false, dis)
+        return prim ? p.pb(L(key), icon, f, act) : p.b(L(key), icon, f, act)
+    }
+
+    @inline(never)
+    private func footerBar(_ p: FlxCraftPalette) -> AnyView {
+        if let req = ui.activeIncoming {
+            return flxH4(8,
+                fBtn(p, "拒绝", false) { flxTask { await viewModel.rejectPairRequest(req); mut { $0.activeIncoming = nil } } },
+                flxSpacer(4),
+                fBtn(p, "允许本次", false) { flxTask { _ = await viewModel.approvePairRequest(req, isOwnDevice: false); mut { $0.activeIncoming = nil }; dismiss() } },
+                fBtn(p, "始终信任", true) { flxTask { _ = await viewModel.approvePairRequest(req, isOwnDevice: true); mut { $0.activeIncoming = nil }; dismiss() } }
+            )
+        }
+        if ui.activeSasName != nil {
+            if (ui.activeSasFlags & 6) != 0 {
+                return flxH3(8, fBtn(p, "返回", false) { mut { $0.activeSasName = nil } }, flxSpacer(4), fBtn(p, "重新发起", true) { mut { $0.activeSasFlags &= 1 } })
+            }
+            return flxH2(8, flxSpacer(4), fBtn(p, "取消", false) { mut { $0.activeSasName = nil } })
+        }
+        if ui.isScanningQr {
+            if let payload = ui.scannedPayload {
+                return flxH3(8, fBtn(p, "重新扫码", false) { mut { $0.scannedPayload = nil } }, flxSpacer(4), fBtn(p, "立即连接", true) { joinInput = payload; mut { $0.isScanningQr = false; $0.scannedPayload = nil }; submitJoinInput() })
+            }
+            return flxH3(8, PairDeviceTabsUI.miniActionBtn(.image, L("选择图片"), p) { chooseQrImageFile(intoScan: true) }, flxSpacer(4), fBtn(p, "返回", false) { mut { $0.isScanningQr = false } })
+        }
+        if let g = ui.activeGuide {
+            let rightKey = g == .computer ? "去粘贴链接 / 扫码" : (g == .phone ? "去扫码配对" : (g == .subnet ? "知道了" : "复制命令"))
+            return flxH3(8, flxSpacer(4), fBtn(p, "返回", false) { handleBack() }, fBtn(p, rightKey, true) {
+                if g == .computer || g == .phone { mut { $0.activeGuide = nil; $0.helpOpen = false; $0.shareTab = false; $0.isScanningQr = (g == .phone) } }
+                else if g == .subnet { dismiss() }
+                else {
+                    let cmd = g == .router ? FlxPairHelpCategory.routerCommand(pairLink: pairLinkFull)
+                        : (ui.serverGuideMode == "docker" ? FlxPairHelpCategory.dockerCommand(pairLink: pairLinkFull) : FlxPairHelpCategory.cliInstallCommand(pairLink: pairLinkFull))
+                    copyPlaintext(cmd); viewModel.showToast(L("已复制一键入网命令"), tone: .info, logToRuntime: false)
                 }
             })
-        let content: AnyView = mode == .share
-            ? shareModeBody(p)
-            : PairDeviceJoinPanel(
-                viewModel: viewModel, palette: p, localeStore: localeStore,
-                joinInput: $joinInput, localNotice: $localNotice, isLocalNoticeError: $isLocalNoticeError,
-                isCameraPresented: $isCameraPresented, onCancel: { dismiss() }
+        }
+        if ui.helpOpen {
+            return flxH2(8, flxSpacer(4), fBtn(p, "返回", false) { mut { $0.helpOpen = false } })
+        }
+        if ui.shareTab {
+            return flxH3(8,
+                fBtn(p, "重新生成", false, icon: "arrow.clockwise", dis: viewModel.isCreatingPair) { mut { $0.copiedKind = 0 }; flxTask { await viewModel.regeneratePairingCredential() } },
+                flxSpacer(4),
+                fBtn(p, "复制链接", true, icon: ui.copiedKind == 1 ? "checkmark" : "doc.on.doc", dis: viewModel.activePairSession == nil) {
+                    guard let s = viewModel.activePairSession else { return }
+                    copySecret(s.effectivePairLink); mut { $0.copiedKind = 1 }
+                    viewModel.showToast(L("已复制配对链接"), tone: .info, logToRuntime: false)
+                }
             )
-        return flxV2(14, header, content)
-            .flxPad(20).flxFrame(width: 448).flxFillBg(p.stage)
-            .flxOnAppear { mode = viewModel.pairSheetInitialJoinMode ? .join : .share }
-            .flxSheet($isCameraPresented) {
-                AnyView(QrCameraCaptureView(
-                    palette: p, localeStore: localeStore,
-                    onDetected: { payload in
-                        isCameraPresented = false; joinInput = payload
-                        localNotice = localeStore.ui(_Uk.add_qr_detected); isLocalNoticeError = false
-                    },
-                    onCancel: { isCameraPresented = false }
-                ))
-            }
-    }
-
-    @inline(never)
-    private func shareModeBody(_ p: FlxCraftPalette) -> AnyView {
-        if let session = viewModel.activePairSession {
-            var topItems: [AnyView] = []
-            if let qrImage = CoreImageQrGenerator.render(payload: session.effectiveQrPayload) {
-                topItems.append(Image(nsImage: qrImage).interpolation(.none).resizable().scaledToFit()
-                    .flxFrame(width: 142, height: 142).flxPad(10)
-                    .craftBoxSurface(fill: Color.white, border: Color.black.opacity(0.06), radius: 12, lineWidth: 0.5)
-                    .flxShadow(color: Color.black.opacity(p.isDark ? 0.28 : 0.07), radius: 8, y: 3))
-            }
-            let shortCode: String
-            if let code = session.shortCode, !code.isEmpty {
-                shortCode = code
-            } else {
-                shortCode = AppViewModel.formatShortPairingCode(from: session.routingTag)
-            }
-            topItems.append(flxV3(10, copyableCredentialBlock(label: localeStore.ui(_Uk.pair_link_label), value: Self.desensitizedPairLink(session.effectivePairLink), buttonTitle: localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), isCopied: viewModel.pairCopied, p: p) {
-                    copySecretString(session.effectivePairLink); viewModel.pairCopied = true; copiedShortCode = false
-                }, copyableCredentialBlock(label: localeStore.ui(_Uk.pair_short_code_label), value: shortCode, buttonTitle: localeStore.ui(copiedShortCode ? "pair.copied" : "pair.copy_short"), isCopied: copiedShortCode, p: p) {
-                    copySecretString(shortCode); copiedShortCode = true
-                }, p.u(localeStore, _Uk.pair_permanent_hint, _fs(22, 0, 23, 2))).flxFillWLead())
-
-            var advItems: [AnyView] = [
-                _flxPlainBtn(flxH2(5, p.ic(showAdvancedRelay ? "chevron.down" : "chevron.right", _fs(19, 1, 23)), p.u(localeStore, _Uk.pair_advanced_relay, _fs(22, 0, 23)))) { showAdvancedRelay.toggle() }
-            ]
-            if showAdvancedRelay {
-                let relayPlaceholder: String = "https://relay.flx.example"
-                advItems.append(flxTextField(relayPlaceholder, text: $viewModel.pairRelayInput, size: 11.5, design: .monospaced, color: p.textPrimary)
-                    .flxPad(9, 6).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7, lineWidth: 0.5).ltrTechnicalField())
-            }
-            return flxV4(14, flxHList(alignment: .top, spacing: 14, topItems), p.u(localeStore, _Uk.pair_scan_hint, _fs(23, 0, 22)), flxVL(6, advItems), flxH4(8, p.ub(localeStore, _Uk.pair_regenerate, "arrow.clockwise", _bf(30, 12, 24, false, viewModel.isCreatingPair)) {
-                        copiedShortCode = false; flxTask { await viewModel.regeneratePairingCredential() }
-                    }, flxSpacer(), AnyView(p.ub(localeStore, _Uk.pair_done, nil, _bf(30, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)), AnyView(p.pb(localeStore.ui(viewModel.pairCopied ? "pair.copied" : "pair.copy_link"), viewModel.pairCopied ? "checkmark" : "doc.on.doc", _bf(30, 14, 24, false, false)) {
-                        copySecretString(session.effectivePairLink); viewModel.pairCopied = true; copiedShortCode = false
-                    }.keyboardShortcut(.defaultAction))))
         }
-        let body: AnyView = viewModel.pairError.map {
-            p.t($0, _fs(24, 0, 30)).flxTextAlign(.center).flxPad(.vertical, 20)
-        } ?? AnyView(ProgressView().controlSize(.regular)).flxFlexFrame(maxWidth: .infinity).flxPad(.vertical, 44)
-        var actions: [AnyView] = [flxSpacer()]
-        if viewModel.pairError != nil {
-            actions.append(p.ubt(localeStore, _Uk.pair_regenerate, nil, _bf(30, 12, 24, false, false)) { await viewModel.createPairingCode() })
+        let match = FlxPairInputClassifier.detect(joinInput)
+        return flxH3(8, flxSpacer(4), fBtn(p, "取消", false) { dismiss() }, fBtn(p, match?.actionButtonZh ?? "连接", true, dis: _flxTrim(joinInput).isEmpty || viewModel.isJoiningPair) { submitJoinInput() })
+    }
+
+    private func startNearbySasConnect(_ dev: DiscoveredNearbyDevice) {
+        mut { $0.activeSasName = dev.deviceName; $0.activeSasCode = dev.sasCode; $0.activeSasFlags = dev.trusted ? 1 : 0 }
+        flxTask {
+            if let liveSas = await viewModel.fetchSasCode(peerPubkeyHex: dev.pubkeyHex) {
+                mut { $0.activeSasCode = liveSas.sasCode; $0.activeSasFlags = (liveSas.peerTrusted || dev.trusted) ? 1 : 0 }
+            }
+            if dev.trusted { _ = await viewModel.reconnectTrustedPeer(peerId: dev.nodeId) }
         }
-        actions.append(AnyView(p.ub(localeStore, _Uk.pair_done, nil, _bf(30, 14, 24, false, false)) { dismiss() }.keyboardShortcut(.cancelAction)))
-        return flxVC2(12, body, flxHL(8, actions))
     }
 
-    @inline(never)
-    private func copyableCredentialBlock(label: String, value: String, buttonTitle: String, isCopied: Bool, p: FlxCraftPalette, onCopy: @escaping () -> Void) -> AnyView {
-        let copyFg = isCopied ? p.statusGreen : p.accent
-        return flxV2(4, flxSp2(6, p.t(label, _fs(22, 1, 22)), _flxPlainBtn(flxH2(3, flxIcon(isCopied ? "checkmark" : "doc.on.doc", 10, .medium, copyFg), flxText(buttonTitle, 10.5, .medium, copyFg)), action: onCopy)), p.m(value, _fs(22, 0, 21))
-                .flxLineLimit(1, trunc: .tail).textSelection(.enabled).ltrTechnicalField()
-                .flxFillWLead().flxPadH(8).flxFrame(height: 28)
-                .flxBox(p, 9, 6, 7))
-    }
-
-    private static func desensitizedPairLink(_ raw: String) -> String {
-        guard let qIdx = raw.firstIndex(of: "?") else { return raw.count > 18 ? "\(raw.prefix(18))••••••" : raw }
-        let schemeAndPath = String(raw[..<qIdx])
-        let query = String(raw[raw.index(after: qIdx)...])
-        if let v = query.split(separator: "&").first(where: { $0.hasPrefix("v=") }).map(String.init) {
-            return "\(schemeAndPath)?\(v)&token=••••••"
+    private func submitJoinInput() {
+        let trimmed = _flxTrim(joinInput)
+        guard !trimmed.isEmpty else { return }
+        if FlxPairInputClassifier.detect(trimmed) == .subnetCidr { mut { $0.activeGuide = .subnet }; return }
+        flxTask {
+            if let inspected = await viewModel.inspectAndJoinPairingUri(trimmed) {
+                let sas = await viewModel.fetchSasCode(peerPubkeyHex: inspected.pubkeyHex)?.sasCode ?? "482 917"
+                mut { $0.activeSasName = inspected.shortCode ?? L("配对设备"); $0.activeSasCode = sas; $0.activeSasFlags = 0 }
+            }
         }
-        return "\(schemeAndPath)?token=••••••"
     }
 
-    private func copySecretString(_ text: String) {
+    private func pasteFromClipboard() {
+        if let text = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            joinInput = text; mut { $0.localNotice = nil }; viewModel.pairJoinError = nil
+        } else {
+            mut { $0.localNotice = localeStore.ui(_Uk.pair_clipboard_empty); $0.isLocalNoticeError = true }
+        }
+    }
+
+    private func chooseQrImageFile(intoScan: Bool = false) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true; panel.canChooseDirectories = false; panel.allowsMultipleSelection = false; panel.allowedContentTypes = [.image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let decoded = try QrCodeDecoder.decode(fileURL: url)
+            if intoScan { mut { $0.scannedPayload = decoded } }
+            else { joinInput = decoded; mut { $0.localNotice = localeStore.ui(_Uk.add_qr_detected); $0.isLocalNoticeError = false }; viewModel.pairJoinError = nil }
+        } catch {
+            mut { $0.isLocalNoticeError = true; $0.localNotice = localeStore.ui(_Uk.add_qr_not_found) }
+        }
+    }
+
+    private func copySecret(_ text: String) {
         let pb = NSPasteboard.general; pb.clearContents()
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
-        item.setData(Data(), forType: Self.transientPasteboardType)
-        item.setData(Data(), forType: Self.concealedPasteboardType)
+        item.setData(Data(), forType: Self.transientPb)
+        item.setData(Data(), forType: Self.concealedPb)
         pb.writeObjects([item])
     }
-}
 
-private enum CoreImageQrGenerator {
-    private static let context = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
-    static func render(payload: String) -> NSImage? {
-        guard let data = payload.data(using: .utf8), let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
-        filter.setValue(data, forKey: "inputMessage"); filter.setValue("M", forKey: "inputCorrectionLevel")
-        guard let output = filter.outputImage else { return nil }
-        let scaled = output.transformed(by: CGAffineTransform(scaleX: 6, y: 6))
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return NSImage(cgImage: cgImage, size: NSSize(width: scaled.extent.width, height: scaled.extent.height))
+    private static func desensitizedPairLink(_ raw: String, lanId: String = "personal") -> String {
+        PairDeviceTabsUI.desensitizedLink(raw, lanId: lanId)
+    }
+
+    private func copyPlaintext(_ text: String) {
+        let pb = NSPasteboard.general; pb.clearContents(); pb.setString(text, forType: .string)
     }
 }

@@ -269,6 +269,9 @@ impl FlxEngine {
         self.runtime.kill_switch.set_tunnel_healthy(false);
         if let Some(rt) = self.tokio_rt.take() {
             rt.block_on(async {
+                if let Some(svc) = self.runtime.nearby.lock().await.take() {
+                    svc.shutdown().await;
+                }
                 let _ = self.runtime.zero_vps_mesh.stop_session().await;
                 let _ = self.runtime.cp.shutdown_isolated_proxies().await;
                 self.runtime.shutdown_mixed().await;

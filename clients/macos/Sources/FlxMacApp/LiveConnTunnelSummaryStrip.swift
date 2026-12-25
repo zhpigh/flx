@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#if !FLX_LEAN_RELEASE
 
 import FlxClientCore
 import SwiftUI
@@ -22,3 +23,4 @@ func LiveConnTunnelSummaryStrip(
     .flxPad(12, 7)
     .flxBox(p, 4, 6, 8)
 }
+#endif

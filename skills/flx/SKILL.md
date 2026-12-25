@@ -58,6 +58,7 @@ flxctl liquid route github.com --qos ControlTunnel --json
 flxctl relay --listen 127.0.0.1:0 --resume-grace-secs 30 --json
 flxctl pair create --relay https://relay.example.com --ttl-secs 300 --json
 flxctl pair inspect "flx://pair?relay=..." --json
+# LAN nearby discovery & deterministic 6-digit SAS verification are exposed over UDS RPC / flx-ffi via `mesh.nearby_discover` and `mesh.sas_code`.
 
 # AI intent-level connection (TTL + Anti-Self-Lockout + QoS/Medium/KEX aware)
 flxctl intent connect api.example.com:443 --qos realtime_av --ttl 120 --json

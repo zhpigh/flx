@@ -126,6 +126,20 @@
       "ar": "+ إقران جهاز",
       "hi": "+ डिवाइस पेयर"
     },
+    "6 位安全核对码": {
+      "zh-CN": "6 位安全核对码",
+      "zh-TW": "6 位安全核對碼",
+      "en": "6-Digit Security Code",
+      "ja": "6桁セキュリティ確認コード",
+      "ko": "6자리 보안 확인 코드",
+      "fr": "Code de sécurité à 6 chiffres",
+      "de": "6-stelliger Sicherheitscode",
+      "es": "Código de seguridad de 6 dígitos",
+      "pt": "Código de segurança de 6 dígitos",
+      "ru": "6-значный код проверки",
+      "ar": "رمز التحقق الأمني من 6 أرقام",
+      "hi": "6 अंकों का सुरक्षा कोड"
+    },
     "AI 服务": {
       "zh-CN": "AI 服务",
       "zh-TW": "AI 服務",
@@ -140,6 +154,20 @@
       "ar": "خدمات الذكاء",
       "hi": "AI सेवाएं"
     },
+    "Docker 容器": {
+      "zh-CN": "Docker 容器",
+      "zh-TW": "Docker 容器",
+      "en": "Docker Container",
+      "ja": "Docker コンテナ",
+      "ko": "Docker 컨테이너",
+      "fr": "Conteneur Docker",
+      "de": "Docker-Container",
+      "es": "Contenedor Docker",
+      "pt": "Contêiner Docker",
+      "ru": "Контейнер Docker",
+      "ar": "حاوية Docker",
+      "hi": "Docker कंटेनर"
+    },
     "HTTP 接口": {
       "zh-CN": "HTTP 接口",
       "zh-TW": "HTTP 介面",
@@ -153,6 +181,34 @@
       "ru": "HTTP-интерфейс",
       "ar": "نقطة نهاية HTTP",
       "hi": "HTTP एंडपॉइंट"
+    },
+    "Linux 命令行": {
+      "zh-CN": "Linux 命令行",
+      "zh-TW": "Linux 命令列",
+      "en": "Linux CLI",
+      "ja": "Linux コマンド",
+      "ko": "Linux 명령줄",
+      "fr": "CLI Linux",
+      "de": "Linux-CLI",
+      "es": "CLI Linux",
+      "pt": "CLI Linux",
+      "ru": "Командная строка Linux",
+      "ar": "سطر أوامر Linux",
+      "hi": "Linux कमांड"
+    },
+    "Linux 服务器 / Docker（命令行一键入网）": {
+      "zh-CN": "Linux 服务器 / Docker（命令行一键入网）",
+      "zh-TW": "Linux 伺服器 / Docker（命令列一鍵入網）",
+      "en": "Linux Server / Docker (One-line CLI Join)",
+      "ja": "Linux サーバー / Docker（コマンド1行で参加）",
+      "ko": "Linux 서버 / Docker (명령줄 원클릭 참여)",
+      "fr": "Serveur Linux / Docker (commande unique)",
+      "de": "Linux-Server / Docker (Einzeiler-CLI)",
+      "es": "Servidor Linux / Docker (comando único)",
+      "pt": "Servidor Linux / Docker (comando único)",
+      "ru": "Сервер Linux / Docker (подключение одной командой)",
+      "ar": "خادم Linux / Docker (انضمام بأمر واحد)",
+      "hi": "Linux सर्वर / Docker (एक कमांड से जुड़ें)"
     },
     "MCP 接入": {
       "zh-CN": "MCP 接入",
@@ -210,6 +266,20 @@
       "ar": "UUID / كلمة المرور / بيانات الاعتماد",
       "hi": "UUID / पासवर्ड / क्रेडेंशियल"
     },
+    "flx 配对链接": {
+      "zh-CN": "flx 配对链接",
+      "zh-TW": "flx 配對連結",
+      "en": "flx Pairing Link",
+      "ja": "flx ペアリングリンク",
+      "ko": "flx 페어링 링크",
+      "fr": "Lien flx",
+      "de": "flx-Kopplungslink",
+      "es": "Enlace flx",
+      "pt": "Link flx",
+      "ru": "Ссылка flx",
+      "ar": "رابط اقتران flx",
+      "hi": "flx पेयरिंग लिंक"
+    },
     "macOS 客户端": {
       "zh-CN": "macOS 客户端",
       "zh-TW": "macOS 用戶端",
@@ -251,6 +321,19 @@
       "ru": "{0} · Это устройство",
       "ar": "{0} · هذا الجهاز",
       "hi": "{0} · यह डिवाइस"
+    },
+    "{0} · 自动最快": {
+      "zh-TW": "{0} · 自動最快",
+      "en": "{0} · Auto Fastest",
+      "ja": "{0} · 自動最速",
+      "ko": "{0} · 자동 최저 지연",
+      "fr": "{0} · Plus rapide",
+      "de": "{0} · Schnellster",
+      "es": "{0} · Más rápido",
+      "pt": "{0} · Mais rápido",
+      "ru": "{0} · Самый быстрый",
+      "ar": "{0} · الأسرع تلقائياً",
+      "hi": "{0} · सबसे तेज़"
     },
     "{0} 个局域网 · {1}/{2} 台设备在线": {
       "zh-CN": "{0} 个局域网 · {1}/{2} 台设备在线",
@@ -406,6 +489,19 @@
       "ar": "إصلاح الشبكة واستعادة الرابط بنقرة واحدة",
       "hi": "वन-क्लिक नेटवर्क मरम्मत और रिकवरी"
     },
+    "一键开启或关闭全应用加速，关闭后自动还原网络": {
+      "zh-TW": "一鍵開啟或關閉全應用加速，關閉後自動還原網路",
+      "en": "Turn full-app acceleration on or off; restores your network automatically when off.",
+      "ja": "全アプリ通信の加速を切り替え。オフにすると自動で元のネットワークへ戻ります。",
+      "ko": "전체 앱 가속을 켜거나 끕니다. 끄면 네트워크가 자동으로 복원됩니다.",
+      "fr": "Active ou désactive l'accélération ; restaure le réseau automatiquement à l'arrêt.",
+      "de": "Beschleunigung ein- oder ausschalten; stellt das Netzwerk beim Deaktivieren automatisch wieder her.",
+      "es": "Activa o desactiva la aceleración; restaura tu red automáticamente al apagar.",
+      "pt": "Ativa ou desativa a aceleração; restaura sua rede automaticamente ao desligar.",
+      "ru": "Включает или отключает ускорение; при выключении сеть восстанавливается автоматически.",
+      "ar": "تشغيل أو إيقاف تسريع التطبيقات؛ يستعيد شبكتك تلقائياً عند الإيقاف.",
+      "hi": "फ़ुल-ऐप त्वरण चालू या बंद करें; बंद होने पर नेटवर्क स्वतः पुनर्स्थापित होता है।"
+    },
     "一键授权": {
       "zh-CN": "一键授权",
       "zh-TW": "一鍵授權",
@@ -532,6 +628,19 @@
       "ar": "المجتمع",
       "hi": "समुदाय"
     },
+    "仅 AI": {
+      "zh-TW": "僅 AI",
+      "en": "AI Only",
+      "ja": "AI のみ",
+      "ko": "AI만",
+      "fr": "IA uniquement",
+      "de": "Nur AI",
+      "es": "Solo IA",
+      "pt": "Somente IA",
+      "ru": "Только ИИ",
+      "ar": "الذكاء الاصطناعي فقط",
+      "hi": "केवल AI"
+    },
     "仅允许查询状态、测速与日志": {
       "zh-CN": "仅允许查询状态、测速与日志",
       "zh-TW": "僅允許查詢狀態、測速與日誌",
@@ -588,6 +697,46 @@
       "ar": "يُطلب فقط عند استخدام الميزة، دون إزعاج عند بدء التشغيل.",
       "hi": "केवल आवश्यक होने पर मांगा जाता है, स्टार्टअप में बाधा नहीं।"
     },
+    "仅自己": {
+      "zh-TW": "僅自己",
+      "en": "You Only",
+      "ja": "自分のみ",
+      "ko": "본인만",
+      "fr": "Vous seul",
+      "de": "Nur Du",
+      "es": "Solo tú",
+      "pt": "Somente você",
+      "ru": "Только вы",
+      "ar": "أنت فقط",
+      "hi": "केवल आप"
+    },
+    "仅记录本软件的状态变更，隐私信息已自动隐藏": {
+      "zh-TW": "僅記錄本軟體的狀態變更，隱私資訊已自動隱藏",
+      "en": "Records changes for this app only; private info is hidden automatically.",
+      "ja": "このアプリの変更のみ記録し、個人情報は自動で非表示にします。",
+      "ko": "이 앱의 변경 사항만 기록하며 개인정보는 자동으로 가려집니다.",
+      "fr": "Enregistre uniquement les changements de cette app ; les données privées sont masquées.",
+      "de": "Zeichnet nur Änderungen dieser App auf; sensible Daten werden ausgeblendet.",
+      "es": "Registra solo los cambios de esta app; los datos privados se ocultan automáticamente.",
+      "pt": "Registra apenas alterações deste app; dados privados são ocultados automaticamente.",
+      "ru": "Записываются только изменения этого приложения; личные данные скрыты автоматически.",
+      "ar": "يسجل تغييرات هذا التطبيق فقط؛ يتم إخفاء المعلومات الخاصة تلقائياً.",
+      "hi": "केवल इस ऐप के बदलाव दर्ज होते हैं; निजी जानकारी स्वतः छिपी रहती है।"
+    },
+    "从相册选图": {
+      "zh-CN": "从相册选图",
+      "zh-TW": "從相簿選圖",
+      "en": "Choose from Photos",
+      "ja": "写真から選択",
+      "ko": "앨범에서 선택",
+      "fr": "Choisir dans les photos",
+      "de": "Aus Fotos wählen",
+      "es": "Elegir de fotos",
+      "pt": "Escolher das fotos",
+      "ru": "Выбрать из галереи",
+      "ar": "اختيار من الصور",
+      "hi": "गैलरी से चुनें"
+    },
     "从系统设置切回 flx 后，权限状态会自动刷新并立即生效。": {
       "zh-CN": "从系统设置切回 flx 后，权限状态会自动刷新并立即生效。",
       "zh-TW": "從系統設定切回 flx 後，權限狀態會自動更新並立即生效。",
@@ -615,6 +764,20 @@
       "ru": "Прокси",
       "ar": "الوكيل",
       "hi": "प्रॉक्सी"
+    },
+    "代理上网": {
+      "zh-CN": "代理上网",
+      "zh-TW": "代理上網",
+      "en": "Encrypted Proxy",
+      "ja": "暗号化プロキシ",
+      "ko": "암호화 프록시",
+      "fr": "Proxy chiffré",
+      "de": "Verschlüsselter Proxy",
+      "es": "Proxy cifrado",
+      "pt": "Proxy criptografado",
+      "ru": "Шифрованный прокси",
+      "ar": "وكيل مشفّر",
+      "hi": "एन्क्रिप्टेड प्रॉक्सी"
     },
     "代理与节点": {
       "zh-CN": "代理与节点",
@@ -742,6 +905,20 @@
       "ar": "مثال: MacBook Pro",
       "hi": "जैसे: MacBook Pro"
     },
+    "例如：relay.example.com:443": {
+      "zh-CN": "例如：relay.example.com:443",
+      "zh-TW": "例如：relay.example.com:443",
+      "en": "e.g. relay.example.com:443",
+      "ja": "例：relay.example.com:443",
+      "ko": "예: relay.example.com:443",
+      "fr": "ex. relay.example.com:443",
+      "de": "z. B. relay.example.com:443",
+      "es": "p. ej., relay.example.com:443",
+      "pt": "ex.: relay.example.com:443",
+      "ru": "напр. relay.example.com:443",
+      "ar": "مثال: relay.example.com:443",
+      "hi": "उदा. relay.example.com:443"
+    },
     "例如：主力线路": {
       "zh-CN": "例如：主力线路",
       "zh-TW": "例如：主力線路",
@@ -825,6 +1002,32 @@
       "ru": "Изменить правило маршрутизации",
       "ar": "تعديل قاعدة توجيه",
       "hi": "रूटिंग नियम संपादित करें"
+    },
+    "修改前": {
+      "zh-TW": "修改前",
+      "en": "Before",
+      "ja": "変更前",
+      "ko": "변경 전",
+      "fr": "Avant",
+      "de": "Vorher",
+      "es": "Antes",
+      "pt": "Antes",
+      "ru": "До",
+      "ar": "قبل",
+      "hi": "पहले"
+    },
+    "修改后": {
+      "zh-TW": "修改後",
+      "en": "After",
+      "ja": "変更後",
+      "ko": "변경 후",
+      "fr": "Après",
+      "de": "Nachher",
+      "es": "Después",
+      "pt": "Depois",
+      "ru": "После",
+      "ar": "بعد",
+      "hi": "बाद में"
     },
     "修改局域网共享代理": {
       "zh-CN": "修改局域网共享代理",
@@ -938,6 +1141,20 @@
       "ar": "التشغيل في الخلفية",
       "hi": "बैकग्राउंड संचालन"
     },
+    "允许将本机作为代理出口节点": {
+      "zh-CN": "允许将本机作为代理出口节点",
+      "zh-TW": "允許將本機作為代理出口節點",
+      "en": "Allow using this device as a proxy exit node",
+      "ja": "このデバイスをプロキシ出口ノードとして許可",
+      "ko": "이 기기를 프록시 출구 노드로 사용 허용",
+      "fr": "Autoriser cet appareil comme nœud de sortie",
+      "de": "Dieses Gerät als Proxy-Exit-Knoten erlauben",
+      "es": "Permitir usar este equipo como nodo de salida",
+      "pt": "Permitir usar este dispositivo como nó de saída",
+      "ru": "Разрешить использовать как выходной узел",
+      "ar": "السماح باستخدام هذا الجهاز كعقدة خروج",
+      "hi": "इस डिवाइस को एग्ज़िट नोड के रूप में उपयोग करने दें"
+    },
     "允许已组网设备借道上网（出口节点）": {
       "zh-CN": "允许已组网设备借道上网（出口节点）",
       "zh-TW": "允許已組網裝置借道上網（出口節點）",
@@ -952,6 +1169,34 @@
       "ar": "السماح كعقدة خروج للأجهزة المقترنة",
       "hi": "पेयर किए गए डिवाइस के लिए एग्ज़िट नोड की अनुमति दें"
     },
+    "允许本次": {
+      "zh-CN": "允许本次",
+      "zh-TW": "允許本次",
+      "en": "Allow Once",
+      "ja": "今回のみ許可",
+      "ko": "이번만 허용",
+      "fr": "Autoriser une fois",
+      "de": "Einmal zulassen",
+      "es": "Permitir una vez",
+      "pt": "Permitir uma vez",
+      "ru": "Разрешить один раз",
+      "ar": "سماح لهذه المرة",
+      "hi": "एक बार अनुमति दें"
+    },
+    "允许访问本机开放的局域网子网": {
+      "zh-CN": "允许访问本机开放的局域网子网",
+      "zh-TW": "允許存取本機開放的區域網路子網",
+      "en": "Allow access to advertised local subnets",
+      "ja": "公開中のローカルサブネットへのアクセスを許可",
+      "ko": "공유된 로컬 서브넷 접근 허용",
+      "fr": "Autoriser l'accès aux sous-réseaux locaux",
+      "de": "Zugriff auf freigegebene lokale Subnetze erlauben",
+      "es": "Permitir acceso a subredes locales",
+      "pt": "Permitir acesso às sub-redes locais",
+      "ru": "Разрешить доступ к локальным подсетям",
+      "ar": "السماح بالوصول إلى الشبكات الفرعية المحلية",
+      "hi": "स्थानीय सबनेट तक पहुँच की अनुमति दें"
+    },
     "先经另一节点转发再连此节点，用于落地解锁": {
       "zh-CN": "先经另一节点转发再连此节点，用于落地解锁",
       "zh-TW": "先經另一節點轉發再連此節點，用於落地解鎖",
@@ -965,6 +1210,20 @@
       "ru": "Сначала направляет через другой узел",
       "ar": "يمر عبر عقدة أخرى أولاً",
       "hi": "पहले किसी अन्य नोड से रूट करता है"
+    },
+    "免装 flx 访问内网设备（NAS / 打印机 / 摄像头）": {
+      "zh-CN": "免装 flx 访问内网设备（NAS / 打印机 / 摄像头）",
+      "zh-TW": "免裝 flx 存取內網裝置（NAS / 印表機 / 攝影機）",
+      "en": "Agentless LAN Devices (NAS / Printers / Cameras)",
+      "ja": "flx 未導入の LAN 機器（NAS / プリンタ / カメラ）",
+      "ko": "flx 미설치 내부망 기기 (NAS / 프린터 / 카메라)",
+      "fr": "Appareils locaux sans flx (NAS / imprimantes / caméras)",
+      "de": "LAN-Geräte ohne flx (NAS / Drucker / Kameras)",
+      "es": "Equipos locales sin flx (NAS / impresoras / cámaras)",
+      "pt": "Dispositivos locais sem flx (NAS / impressoras / câmeras)",
+      "ru": "Устройства без flx (NAS / принтеры / камеры)",
+      "ar": "أجهزة الشبكة دون تثبيت flx (NAS / طابعات / كاميرات)",
+      "hi": "बिना flx के लोकल डिवाइस (NAS / प्रिंटर / कैमरा)"
     },
     "兜底规则": {
       "zh-CN": "兜底规则",
@@ -1035,6 +1294,19 @@
       "ru": "Кроссплатформенный прокси и приватная сеть",
       "ar": "وكيل متعدد المنصات وشبكة أجهزة خاصة",
       "hi": "क्रॉस-प्लेटफ़ॉर्म प्रॉक्सी और प्राइवेट डिवाइस मेश"
+    },
+    "全球最快": {
+      "zh-TW": "全球最快",
+      "en": "Global Fastest",
+      "ja": "グローバル最速",
+      "ko": "전체 자동 최저 지연",
+      "fr": "Plus rapide global",
+      "de": "Global Schnellster",
+      "es": "Más rápido global",
+      "pt": "Mais rápido global",
+      "ru": "Самый быстрый",
+      "ar": "الأسرع عالمياً",
+      "hi": "सबसे तेज़ स्वचालित"
     },
     "全部": {
       "zh-CN": "全部",
@@ -1526,6 +1798,20 @@
       "ar": "الوصول عن بُعد لأجهزة التوجيه أو NAS أو الطابعات في هذه الشبكة",
       "hi": "इस LAN के राउटर, NAS या प्रिंटर को दूर से एक्सेस करें"
     },
+    "分享链接": {
+      "zh-CN": "分享链接",
+      "zh-TW": "分享連結",
+      "en": "Share Link",
+      "ja": "リンクを共有",
+      "ko": "링크 공유",
+      "fr": "Partager le lien",
+      "de": "Link teilen",
+      "es": "Compartir enlace",
+      "pt": "Compartilhar link",
+      "ru": "Поделиться ссылкой",
+      "ar": "مشاركة الرابط",
+      "hi": "लिंक साझा करें"
+    },
     "分流规则与规则库": {
       "zh-CN": "分流规则与规则库",
       "zh-TW": "分流規則與規則庫",
@@ -1988,6 +2274,19 @@
       "ar": "DNS مشفّر",
       "hi": "एन्क्रिप्टेड DNS"
     },
+    "加载中…": {
+      "zh-TW": "載入中…",
+      "en": "Loading…",
+      "ja": "読み込み中…",
+      "ko": "불러오는 중…",
+      "fr": "Chargement…",
+      "de": "Laden…",
+      "es": "Cargando…",
+      "pt": "Carregando…",
+      "ru": "Загрузка…",
+      "ar": "جارٍ التحميل…",
+      "hi": "लोड हो रहा है…"
+    },
     "协议": {
       "zh-CN": "协议",
       "zh-TW": "協定",
@@ -2072,6 +2371,20 @@
       "ar": "إلغاء التثبيت",
       "hi": "अनइंस्टॉल"
     },
+    "去扫码配对": {
+      "zh-CN": "去扫码配对",
+      "zh-TW": "去掃描配對",
+      "en": "Scan to Pair",
+      "ja": "QR スキャンへ",
+      "ko": "QR 스캔으로 페어링",
+      "fr": "Scanner pour appairer",
+      "de": "Zum Koppeln scannen",
+      "es": "Escanear para vincular",
+      "pt": "Escanear para parear",
+      "ru": "Сканировать для сопряжения",
+      "ar": "المسح للاقتران",
+      "hi": "पेयर करने के लिए स्कैन करें"
+    },
     "去授权": {
       "zh-CN": "去授权",
       "zh-TW": "去授權",
@@ -2085,6 +2398,20 @@
       "ru": "Разрешить",
       "ar": "منح الإذن",
       "hi": "अनुमति दें"
+    },
+    "去粘贴链接 / 扫码": {
+      "zh-CN": "去粘贴链接 / 扫码",
+      "zh-TW": "去貼上連結 / 掃描",
+      "en": "Paste Link / Scan",
+      "ja": "リンク貼付・スキャンへ",
+      "ko": "링크 붙여넣기 / 스캔",
+      "fr": "Coller un lien / Scanner",
+      "de": "Link einfügen / Scannen",
+      "es": "Pegar enlace / Escanear",
+      "pt": "Colar link / Escanear",
+      "ru": "Вставить ссылку / Сканировать",
+      "ar": "لصق الرابط / مسح",
+      "hi": "लिंक पेस्ट / स्कैन करें"
     },
     "反馈": {
       "zh-CN": "反馈",
@@ -2142,6 +2469,20 @@
       "ar": "إلغاء",
       "hi": "रद्द करें"
     },
+    "另一台设备扫码或粘贴后，在本机确认即可加入": {
+      "zh-CN": "另一台设备扫码或粘贴后，在本机确认即可加入",
+      "zh-TW": "另一台裝置掃描或貼上後，在本機確認即可加入",
+      "en": "After the other device scans or pastes, confirm on this device to join",
+      "ja": "別のデバイスで読み取りまたは貼り付け後、この端末で確認すると参加できます",
+      "ko": "다른 기기에서 스캔하거나 붙여넣은 뒤 이 기기에서 승인하면 참여됩니다",
+      "fr": "Après scan ou collage sur l'autre appareil, confirmez ici pour rejoindre",
+      "de": "Nach dem Scannen oder Einfügen hier bestätigen, um beizutreten",
+      "es": "Tras escanear o pegar en el otro dispositivo, confirma aquí para unirte",
+      "pt": "Após escanear ou colar no outro dispositivo, confirme aqui para entrar",
+      "ru": "После сканирования или вставки на другом устройстве подтвердите здесь",
+      "ar": "بعد المسح أو اللصق في الجهاز الآخر، أكّد الطلب من هذا الجهاز للانضمام",
+      "hi": "दूसरे डिवाइस पर स्कैन या पेस्ट करने के बाद इस डिवाइस पर पुष्टि करें"
+    },
     "只读": {
       "zh-CN": "只读",
       "zh-TW": "唯讀",
@@ -2155,6 +2496,34 @@
       "ru": "Только чтение",
       "ar": "قراءة فقط",
       "hi": "केवल पढ़ें"
+    },
+    "同一 Wi-Fi 或局域网中的 flx 设备会自动显示在此": {
+      "zh-CN": "同一 Wi-Fi 或局域网中的 flx 设备会自动显示在此",
+      "zh-TW": "同一 Wi-Fi 或區域網路中的 flx 裝置會自動顯示於此",
+      "en": "flx devices on the same Wi-Fi or LAN appear here automatically",
+      "ja": "同じ Wi-Fi または LAN 上の flx デバイスが自動的に表示されます",
+      "ko": "같은 Wi-Fi 또는 LAN의 flx 기기가 여기에 자동으로 표시됩니다",
+      "fr": "Les appareils flx sur le même Wi-Fi ou LAN s'affichent automatiquement ici",
+      "de": "flx-Geräte im selben WLAN oder LAN erscheinen hier automatisch",
+      "es": "Los dispositivos flx en el mismo Wi-Fi o LAN aparecen aquí automáticamente",
+      "pt": "Dispositivos flx no mesmo Wi-Fi ou LAN aparecem aqui automaticamente",
+      "ru": "Устройства flx в той же сети Wi-Fi или LAN появляются здесь автоматически",
+      "ar": "تظهر أجهزة flx المتصلة بنفس شبكة Wi-Fi أو الشبكة المحلية هنا تلقائياً",
+      "hi": "एक ही Wi-Fi या LAN पर मौजूद flx डिवाइस यहाँ अपने-आप दिखाई देंगे"
+    },
+    "同局域网 flx": {
+      "zh-CN": "同局域网 flx",
+      "zh-TW": "同區域網路 flx",
+      "en": "Same LAN flx",
+      "ja": "同一 LAN flx",
+      "ko": "동일 LAN flx",
+      "fr": "Même LAN flx",
+      "de": "Gleiches LAN flx",
+      "es": "Misma LAN flx",
+      "pt": "Mesma LAN flx",
+      "ru": "Локальная сеть flx",
+      "ar": "نفس الشبكة المحلية flx",
+      "hi": "समान LAN flx"
     },
     "启停系统代理接管": {
       "zh-CN": "启停系统代理接管",
@@ -2351,6 +2720,20 @@
       "ru": "Зарубежные сайты",
       "ar": "المواقع العالمية",
       "hi": "ग्लोबल साइट्स"
+    },
+    "图片": {
+      "zh-CN": "图片",
+      "zh-TW": "圖片",
+      "en": "Image",
+      "ja": "画像",
+      "ko": "이미지",
+      "fr": "Image",
+      "de": "Bild",
+      "es": "Imagen",
+      "pt": "Imagem",
+      "ru": "Изображение",
+      "ar": "صورة",
+      "hi": "छवि"
     },
     "在同一 Wi-Fi / 局域网下自动发现设备，实现毫秒级内网直连。": {
       "zh-CN": "在同一 Wi-Fi / 局域网下自动发现设备，实现毫秒级内网直连。",
@@ -2576,6 +2959,19 @@
       "ar": "الذكاء الاصطناعي (MCP)",
       "hi": "AI (MCP)"
     },
+    "失败": {
+      "zh-TW": "失敗",
+      "en": "Failed",
+      "ja": "失敗",
+      "ko": "실패",
+      "fr": "Échoué",
+      "de": "Fehlgeschlagen",
+      "es": "Fallidos",
+      "pt": "Falhas",
+      "ru": "Ошибки",
+      "ar": "فشل",
+      "hi": "विफल"
+    },
     "好的": {
       "zh-CN": "好的",
       "zh-TW": "好的",
@@ -2589,6 +2985,20 @@
       "ru": "ОК",
       "ar": "حسناً",
       "hi": "ठीक है"
+    },
+    "始终信任": {
+      "zh-CN": "始终信任",
+      "zh-TW": "始終信任",
+      "en": "Always Trust",
+      "ja": "常に信頼",
+      "ko": "항상 신뢰",
+      "fr": "Toujours approuver",
+      "de": "Immer vertrauen",
+      "es": "Confiar siempre",
+      "pt": "Sempre confiar",
+      "ru": "Всегда доверять",
+      "ar": "الوثوق دائماً",
+      "hi": "हमेशा भरोसा करें"
     },
     "安装到终端": {
       "zh-CN": "安装到终端",
@@ -2660,6 +3070,34 @@
       "ar": "إعداد تكامل العميل",
       "hi": "क्लाइंट एकीकरण स्निपेट"
     },
+    "对方已拒绝本次配对": {
+      "zh-CN": "对方已拒绝本次配对",
+      "zh-TW": "對方已拒絕本次配對",
+      "en": "Pairing request declined",
+      "ja": "ペアリングが拒否されました",
+      "ko": "상대방이 페어링을 거부했습니다",
+      "fr": "Demande d'appairage refusée",
+      "de": "Kopplungsanfrage abgelehnt",
+      "es": "Solicitud rechazada",
+      "pt": "Solicitação recusada",
+      "ru": "Запрос сопряжения отклонён",
+      "ar": "تم رفض طلب الاقتران",
+      "hi": "पेयरिंग अनुरोध अस्वीकार किया गया"
+    },
+    "对方暂未响应（等待超时）": {
+      "zh-CN": "对方暂未响应（等待超时）",
+      "zh-TW": "對方暫無回應（等待逾時）",
+      "en": "Remote device did not respond",
+      "ja": "相手から応答がありません（時間切れ）",
+      "ko": "상대 기기 응답 시간 초과",
+      "fr": "Aucune réponse de l'appareil distant",
+      "de": "Keine Antwort vom entfernten Gerät",
+      "es": "El dispositivo remoto no respondió",
+      "pt": "O dispositivo remoto não respondeu",
+      "ru": "Удалённое устройство не ответило",
+      "ar": "لم يستجب الجهاز الآخر في الوقت المحدد",
+      "hi": "दूसरे डिवाइस से समय पर उत्तर नहीं मिला"
+    },
     "导入": {
       "zh-CN": "导入",
       "zh-TW": "匯入",
@@ -2702,6 +3140,34 @@
       "ar": "استيراد رابط اشتراك جديد",
       "hi": "नया सब्सक्रिप्शन लिंक आयात करें"
     },
+    "导入订阅开启加密代理，或将你的所有设备连成专属私密网络": {
+      "zh-CN": "导入订阅开启加密代理，或将你的所有设备连成专属私密网络",
+      "zh-TW": "匯入訂閱開啟加密代理，或將你的所有裝置連成專屬私密網路",
+      "en": "Import a subscription for encrypted proxy, or unify all your devices into a private mesh",
+      "ja": "サブスクを読み込んで暗号化プロキシを開始、または全デバイスを専用プライベート網へ接続",
+      "ko": "구독을 가져와 암호화 프록시를 시작하거나 모든 기기를 전용 사설망으로 연결하세요",
+      "fr": "Importez un abonnement proxy chiffré ou unifiez vos appareils en réseau privé",
+      "de": "Importiere ein Abo für verschlüsselten Proxy oder verbinde alle Geräte im privaten Netz",
+      "es": "Importa una suscripción para proxy cifrado o une tus dispositivos en una red privada",
+      "pt": "Importe uma assinatura para proxy criptografado ou una seus dispositivos em rede privada",
+      "ru": "Импортируйте подписку для шифрованного прокси или объедините устройства в частную сеть",
+      "ar": "استورد اشتراكاً للوكيل المشفّر أو وحّد جميع أجهزتك في شبكة خاصة",
+      "hi": "एन्क्रिप्टेड प्रॉक्सी के लिए सब्सक्रिप्शन आयात करें या सभी डिवाइस को निजी नेटवर्क में जोड़ें"
+    },
+    "导入订阅链接或单个节点，按规则加密访问互联网": {
+      "zh-CN": "导入订阅链接或单个节点，按规则加密访问互联网",
+      "zh-TW": "匯入訂閱連結或單一節點，依規則加密存取網際網路",
+      "en": "Import a subscription link or single node for rule-based encrypted internet access",
+      "ja": "サブスクURLや単一ノードを取り込み、ルールに沿って暗号化通信",
+      "ko": "구독 링크나 단일 노드를 가져와 규칙에 따라 암호화된 인터넷에 접속",
+      "fr": "Importez un abonnement ou un nœud pour un accès Internet chiffré par règles",
+      "de": "Importiere ein Abo oder einen Knoten für regelbasierten verschlüsselten Zugang",
+      "es": "Importa una suscripción o nodo para acceso cifrado a Internet según reglas",
+      "pt": "Importe uma assinatura ou nó para acesso criptografado por regras",
+      "ru": "Импортируйте подписку или узел для шифрованного доступа по правилам",
+      "ar": "استورد رابط اشتراك أو عقدة مفردة للوصول المشفّر وفق القواعد",
+      "hi": "नियम-आधारित एन्क्रिप्टेड इंटरनेट पहुँच के लिए सब्सक्रिप्शन या नोड आयात करें"
+    },
     "导入订阅链接或添加单个节点后即可启用代理": {
       "zh-CN": "导入订阅链接或添加单个节点后即可启用代理",
       "zh-TW": "匯入訂閱連結或新增單個節點後即可啟用代理",
@@ -2743,6 +3209,47 @@
       "ru": "Экспортировать зашифрованный .flxbackup",
       "ar": "تصدير نسخة .flxbackup مشفرة",
       "hi": "एन्क्रिप्टेड .flxbackup निर्यात करें"
+    },
+    "导出脱敏日志": {
+      "zh-TW": "匯出去識別化日誌",
+      "en": "Export Sanitized Log",
+      "ja": "マスク済みログをコピー",
+      "ko": "가림 처리된 로그 복사",
+      "fr": "Copier le journal anonymisé",
+      "de": "Bereinigtes Protokoll kopieren",
+      "es": "Copiar registro depurado",
+      "pt": "Copiar registro anonimizado",
+      "ru": "Копировать очищенный журнал",
+      "ar": "تصدير السجل المنقح",
+      "hi": "सैनिटाइज़्ड लॉग कॉपी करें"
+    },
+    "将另一台设备的配对二维码对准取景框": {
+      "zh-CN": "将另一台设备的配对二维码对准取景框",
+      "zh-TW": "將另一台裝置的配對行動條碼對準取景框",
+      "en": "Align the other device's pairing QR code inside the frame",
+      "ja": "別のデバイスのペアリング QR コードを枠内に合わせてください",
+      "ko": "다른 기기의 페어링 QR 코드를 프레임 안에 맞춰주세요",
+      "fr": "Placez le QR code de l'autre appareil dans le cadre",
+      "de": "Richte den QR-Code des anderen Geräts im Rahmen aus",
+      "es": "Alinea el código QR del otro dispositivo en el marco",
+      "pt": "Alinhe o QR Code do outro dispositivo dentro do quadro",
+      "ru": "Наведите рамку на QR-код сопряжения другого устройства",
+      "ar": "وجّه رمز QR الخاص بالجهاز الآخر داخل الإطار",
+      "hi": "दूसरे डिवाइस के पेयरिंग QR कोड को फ़्रेम में रखें"
+    },
+    "将电脑、手机、服务器与内网设备连成一张专属私密网络，随时随地安全直连": {
+      "zh-CN": "将电脑、手机、服务器与内网设备连成一张专属私密网络，随时随地安全直连",
+      "zh-TW": "將電腦、手機、伺服器與內網裝置串成一張專屬私密網路，隨時隨地安全直連",
+      "en": "Unify your computers, phones, servers, and LAN devices into one private direct network",
+      "ja": "PC・スマホ・サーバー・LAN機器を一つの専用プライベート網にまとめ、どこからでも安全に直結",
+      "ko": "컴퓨터, 휴대폰, 서버 및 내부망 기기를 하나의 전용 사설 네트워크로 안전하게 직결",
+      "fr": "Unifiez ordinateurs, téléphones, serveurs et appareils locaux dans un réseau privé direct",
+      "de": "Verbinde Computer, Handys, Server und LAN-Geräte zu einem privaten Direktnetzwerk",
+      "es": "Une tus ordenadores, teléfonos, servidores y equipos locales en una red privada directa",
+      "pt": "Unifique computadores, celulares, servidores e dispositivos locais em uma rede privada direta",
+      "ru": "Объедините компьютеры, телефоны, серверы и локальные устройства в единую частную сеть",
+      "ar": "وحّد حواسيبك وهواتفك وخوادمك وأجهزة الشبكة المحلية في شبكة خاصة مباشرة وآمنة",
+      "hi": "कंप्यूटर, फ़ोन, सर्वर और लोकल डिवाइस को एक सुरक्षित निजी सीधे नेटवर्क में जोड़ें"
     },
     "将订阅、规则与组网身份打包为本机 .flxbackup 加密文件，换机一键恢复": {
       "zh-CN": "将订阅、规则与组网身份打包为本机 .flxbackup 加密文件，换机一键恢复",
@@ -2814,6 +3321,34 @@
       "ar": "الشبكة المحلية والخاصة",
       "hi": "LAN और प्राइवेट"
     },
+    "局域网地址": {
+      "zh-CN": "局域网地址",
+      "zh-TW": "區域網路位址",
+      "en": "LAN Address",
+      "ja": "LAN アドレス",
+      "ko": "LAN 주소",
+      "fr": "Adresse LAN",
+      "de": "LAN-Adresse",
+      "es": "Dirección LAN",
+      "pt": "Endereço LAN",
+      "ru": "Локальный адрес",
+      "ar": "عنوان محلي",
+      "hi": "लोकल पता"
+    },
+    "局域网子网段": {
+      "zh-CN": "局域网子网段",
+      "zh-TW": "區域網路子網段",
+      "en": "LAN Subnet CIDR",
+      "ja": "LAN サブネット",
+      "ko": "LAN 서브넷",
+      "fr": "Sous-réseau LAN",
+      "de": "LAN-Subnetz",
+      "es": "Subred LAN",
+      "pt": "Sub-rede LAN",
+      "ru": "Подсеть LAN",
+      "ar": "الشبكة الفرعية المحلية",
+      "hi": "लोकल सबनेट"
+    },
     "展开": {
       "zh-CN": "展开",
       "zh-TW": "展開",
@@ -2828,6 +3363,19 @@
       "ar": "توسيع",
       "hi": "विस्तार करें"
     },
+    "展开侧边栏": {
+      "zh-TW": "展開側邊欄",
+      "en": "Expand Sidebar",
+      "ja": "サイドバーを展開",
+      "ko": "사이드바 펼치기",
+      "fr": "Développer la barre latérale",
+      "de": "Seitenleiste ausklappen",
+      "es": "Expandir barra lateral",
+      "pt": "Expandir barra lateral",
+      "ru": "Развернуть боковую панель",
+      "ar": "توسيع الشريط الجانبي",
+      "hi": "साइडबार विस्तृत करें"
+    },
     "已保存并同步订阅": {
       "zh-CN": "已保存并同步订阅",
       "zh-TW": "已儲存並同步訂閱",
@@ -2841,6 +3389,20 @@
       "ru": "Подписка сохранена и синхронизирована",
       "ar": "تم حفظ الاشتراك ومزامنته",
       "hi": "सब्सक्रिप्शन सहेजा और सिंक किया गया"
+    },
+    "已信任免确认": {
+      "zh-CN": "已信任免确认",
+      "zh-TW": "已信任免確認",
+      "en": "Trusted · Instant Connect",
+      "ja": "信頼済み・確認不要",
+      "ko": "신뢰됨 · 즉시 연결",
+      "fr": "Approuvé · Connexion directe",
+      "de": "Vertraut · Direktverbindung",
+      "es": "Confiable · Directo",
+      "pt": "Confiável · Direto",
+      "ru": "Доверенное · Без подтверждения",
+      "ar": "موثوق · اتصال فوري",
+      "hi": "विश्वसनीय · तुरंत कनेक्ट"
     },
     "已停用": {
       "zh-CN": "已停用",
@@ -2954,6 +3516,20 @@
       "ar": "تم تحديث مجموعة القواعد: {0}",
       "hi": "नियम-सेट रीफ़्रेश किया गया: {0}"
     },
+    "已匹配本地端到端信任密钥，无需对方再次点击允许。": {
+      "zh-CN": "已匹配本地端到端信任密钥，无需对方再次点击允许。",
+      "zh-TW": "已符合本機端對端信任金鑰，無須對方再次點擊允許。",
+      "en": "Matched local trusted key; no re-approval needed on the remote device.",
+      "ja": "信頼済み鍵と一致したため、相手側での再承認は不要です。",
+      "ko": "신뢰된 로컬 키와 일치하여 상대 기기의 재승인이 필요하지 않습니다.",
+      "fr": "Clé locale approuvée reconnue ; aucune nouvelle validation requise.",
+      "de": "Vertrauenswürdiger Schlüssel erkannt; keine erneute Freigabe nötig.",
+      "es": "Clave de confianza coincidente; no requiere nueva aprobación.",
+      "pt": "Chave confiável reconhecida; sem necessidade de aprovar novamente.",
+      "ru": "Доверенный ключ подтверждён; повторное одобрение не требуется.",
+      "ar": "تمت مطابقة مفتاح الثقة المحلي؛ لا حاجة لإعادة الموافقة.",
+      "hi": "स्थानीय विश्वसनीय कुंजी मिल गई; दोबारा अनुमति की आवश्यकता नहीं है।"
+    },
     "已同步最新开源分流规则库": {
       "zh-CN": "已同步最新开源分流规则库",
       "zh-TW": "已同步最新開源分流規則庫",
@@ -3038,6 +3614,20 @@
       "ar": "تم نسخ {0}",
       "hi": "{0} कॉपी हुआ"
     },
+    "已复制一键入网命令": {
+      "zh-CN": "已复制一键入网命令",
+      "zh-TW": "已複製一鍵入網命令",
+      "en": "Join command copied",
+      "ja": "参加コマンドをコピーしました",
+      "ko": "원클릭 참여 명령 복사됨",
+      "fr": "Commande copiée",
+      "de": "Befehl kopiert",
+      "es": "Comando copiado",
+      "pt": "Comando copiado",
+      "ru": "Команда скопирована",
+      "ar": "تم نسخ أمر الانضمام",
+      "hi": "कमांड कॉपी हो गया"
+    },
     "已复制操作日志": {
       "zh-CN": "已复制操作日志",
       "zh-TW": "已複製操作日誌",
@@ -3079,6 +3669,34 @@
       "ru": "Почта скопирована: feedback@flx.dev",
       "ar": "تم نسخ البريد: feedback@flx.dev",
       "hi": "ईमेल कॉपी हुआ: feedback@flx.dev"
+    },
+    "已复制配对短码": {
+      "zh-CN": "已复制配对短码",
+      "zh-TW": "已複製配對短碼",
+      "en": "Short code copied",
+      "ja": "短縮コードをコピーしました",
+      "ko": "짧은 코드 복사됨",
+      "fr": "Code court copié",
+      "de": "Kurzcode kopiert",
+      "es": "Código corto copiado",
+      "pt": "Código curto copiado",
+      "ru": "Короткий код скопирован",
+      "ar": "تم نسخ الرمز القصير",
+      "hi": "शॉर्ट कोड कॉपी हो गया"
+    },
+    "已复制配对链接": {
+      "zh-CN": "已复制配对链接",
+      "zh-TW": "已複製配對連結",
+      "en": "Pairing link copied",
+      "ja": "ペアリングリンクをコピーしました",
+      "ko": "페어링 링크 복사됨",
+      "fr": "Lien d'appairage copié",
+      "de": "Kopplungslink kopiert",
+      "es": "Enlace copiado",
+      "pt": "Link copiado",
+      "ru": "Ссылка скопирована",
+      "ar": "تم نسخ رابط الاقتران",
+      "hi": "पेयरिंग लिंक कॉपी हो गया"
     },
     "已复制链接域名": {
       "zh-CN": "已复制链接域名",
@@ -3262,6 +3880,19 @@
       "ar": "ممنوح",
       "hi": "स्वीकृत"
     },
+    "已撤销": {
+      "zh-TW": "已撤銷",
+      "en": "Reverted",
+      "ja": "元に戻しました",
+      "ko": "되돌림됨",
+      "fr": "Annulé",
+      "de": "Rückgängig",
+      "es": "Revertido",
+      "pt": "Revertido",
+      "ru": "Отменено",
+      "ar": "تم التراجع",
+      "hi": "पूर्ववत किया गया"
+    },
     "已断开": {
       "zh-CN": "已断开",
       "zh-TW": "已中斷",
@@ -3360,6 +3991,19 @@
       "ar": "تمت إضافة مجموعة القواعد البعيدة: {0}",
       "hi": "रिमोट नियम-सेट जोड़ा गया: {0}"
     },
+    "已生效": {
+      "zh-TW": "已生效",
+      "en": "Applied",
+      "ja": "適用済み",
+      "ko": "적용됨",
+      "fr": "Appliqué",
+      "de": "Übernommen",
+      "es": "Aplicado",
+      "pt": "Aplicado",
+      "ru": "Применено",
+      "ar": "تم التطبيق",
+      "hi": "लागू"
+    },
     "已用 {0}/{1} GB": {
       "zh-CN": "已用 {0}/{1} GB",
       "zh-TW": "已用 {0}/{1} GB",
@@ -3401,6 +4045,20 @@
       "ru": "Изображение вставлено: {0}",
       "ar": "تم لصق الصورة: {0}",
       "hi": "छवि पेस्ट हुई: {0}"
+    },
+    "已识别配对二维码": {
+      "zh-CN": "已识别配对二维码",
+      "zh-TW": "已辨識配對行動條碼",
+      "en": "Pairing QR Code Recognized",
+      "ja": "ペアリング QR を認識しました",
+      "ko": "페어링 QR 코드 인식됨",
+      "fr": "QR code d'appairage reconnu",
+      "de": "Kopplungs-QR erkannt",
+      "es": "Código QR reconocido",
+      "pt": "QR Code reconhecido",
+      "ru": "QR-код сопряжения распознан",
+      "ar": "تم التعرف على رمز الاقتران",
+      "hi": "पेयरिंग QR कोड पहचाना गया"
     },
     "已配对的手机、电脑等 flx 设备，出门在外也能经此设备访问外网": {
       "zh-CN": "已配对的手机、电脑等 flx 设备，出门在外也能经此设备访问外网",
@@ -3570,6 +4228,20 @@
       "ar": "تشغيل أو إيقاف الوكيل",
       "hi": "प्रॉक्सी चालू या बंद करें"
     },
+    "开始使用 flx": {
+      "zh-CN": "开始使用 flx",
+      "zh-TW": "開始使用 flx",
+      "en": "Get started with flx",
+      "ja": "flx をはじめよう",
+      "ko": "flx 시작하기",
+      "fr": "Bien démarrer avec flx",
+      "de": "Erste Schritte mit flx",
+      "es": "Comienza con flx",
+      "pt": "Comece a usar o flx",
+      "ru": "Начните работу с flx",
+      "ar": "ابدأ استخدام flx",
+      "hi": "flx के साथ शुरू करें"
+    },
     "开放接入": {
       "zh-CN": "开放接入",
       "zh-TW": "開放存取",
@@ -3625,6 +4297,20 @@
       "ru": "Только DoH",
       "ar": "فرض DoH",
       "hi": "DoH अनिवार्य करें"
+    },
+    "当前不经过 flx 代理，全部流量直接连接": {
+      "zh-CN": "当前不经过 flx 代理，全部流量直接连接",
+      "zh-TW": "目前不經過 flx 代理，全部流量直接連線",
+      "en": "Not routed via flx proxy; all traffic connects directly",
+      "ja": "現在 flx プロキシを経由せず、すべての通信を直接接続中",
+      "ko": "현재 flx 프록시를 거치지 않고 모든 트래픽이 직접 연결됩니다",
+      "fr": "Sans proxy flx ; tout le trafic se connecte directement",
+      "de": "Nicht über flx-Proxy; gesamter Datenverkehr direkt",
+      "es": "Sin proxy flx; todo el tráfico se conecta directamente",
+      "pt": "Sem proxy flx; todo o tráfego conecta diretamente",
+      "ru": "Без прокси flx; весь трафик идёт напрямую",
+      "ar": "لا يمر عبر وكيل flx؛ كل حركة المرور تتصل مباشرة",
+      "hi": "अभी flx प्रॉक्सी से नहीं गुजर रहा; पूरा ट्रैफ़िक सीधे जुड़ा है"
     },
     "当前不经过代理，全部流量走系统原生直连": {
       "zh-CN": "当前不经过代理，全部流量走系统原生直连",
@@ -3780,6 +4466,19 @@
       "ar": "يستعيد الإعدادات أعلاه دون حذف الاشتراكات أو العقد أو الأجهزة",
       "hi": "सब्सक्रिप्शन, नोड्स या डिवाइस हटाए बिना ऊपर के डिफ़ॉल्ट रीसेट करें"
     },
+    "恢复到此节点": {
+      "zh-TW": "還原到此節點",
+      "en": "Restore to Here",
+      "ja": "この時点へ復元",
+      "ko": "이 시점으로 복원",
+      "fr": "Restaurer ici",
+      "de": "Bis hierher wiederherstellen",
+      "es": "Restaurar aquí",
+      "pt": "Restaurar aqui",
+      "ru": "Восстановить сюда",
+      "ar": "استعادة إلى هنا",
+      "hi": "यहाँ तक पुनर्स्थापित करें"
+    },
     "恢复配置到历史快照": {
       "zh-CN": "恢复配置到历史快照",
       "zh-TW": "恢復設定至歷史快照",
@@ -3906,6 +4605,20 @@
       "ar": "عقد يدوية",
       "hi": "मैनुअल नोड्स"
     },
+    "手机与平板（iOS / Android / 鸿蒙）": {
+      "zh-CN": "手机与平板（iOS / Android / 鸿蒙）",
+      "zh-TW": "手機與平板（iOS / Android / 鴻蒙）",
+      "en": "Phones & Tablets (iOS / Android / HarmonyOS)",
+      "ja": "スマホ・タブレット（iOS / Android / HarmonyOS）",
+      "ko": "휴대폰 및 태블릿 (iOS / Android / HarmonyOS)",
+      "fr": "Téléphones et tablettes (iOS / Android / HarmonyOS)",
+      "de": "Smartphones & Tablets (iOS / Android / HarmonyOS)",
+      "es": "Teléfonos y tabletas (iOS / Android / HarmonyOS)",
+      "pt": "Celulares e tablets (iOS / Android / HarmonyOS)",
+      "ru": "Телефоны и планшеты (iOS / Android / HarmonyOS)",
+      "ar": "الهواتف والأجهزة اللوحية (iOS / Android / HarmonyOS)",
+      "hi": "फ़ोन और टैबलेट (iOS / Android / HarmonyOS)"
+    },
     "打开主窗口": {
       "zh-CN": "打开主窗口",
       "zh-TW": "開啟主視窗",
@@ -3920,6 +4633,20 @@
       "ar": "فتح النافذة الرئيسية",
       "hi": "मुख्य विंडो खोलें"
     },
+    "扫描二维码": {
+      "zh-CN": "扫描二维码",
+      "zh-TW": "掃描行動條碼",
+      "en": "Scan QR Code",
+      "ja": "QR コードをスキャン",
+      "ko": "QR 코드 스캔",
+      "fr": "Scanner un QR code",
+      "de": "QR-Code scannen",
+      "es": "Escanear código QR",
+      "pt": "Escanear QR Code",
+      "ru": "Сканировать QR-код",
+      "ar": "مسح رمز QR",
+      "hi": "QR कोड स्कैन करें"
+    },
     "扫描订阅链接二维码或另一台设备的配对二维码。": {
       "zh-CN": "扫描订阅链接二维码或另一台设备的配对二维码。",
       "zh-TW": "掃描訂閱連結二維碼或另一台裝置的配對二維碼。",
@@ -3933,6 +4660,20 @@
       "ru": "Сканирование QR-кодов подписок и связывания устройств.",
       "ar": "مسح رموز QR للاشتراكات أو إقران الأجهزة.",
       "hi": "सब्सक्रिप्शन या डिवाइस पेयरिंग QR कोड स्कैन करें।"
+    },
+    "扫码": {
+      "zh-CN": "扫码",
+      "zh-TW": "掃描",
+      "en": "Scan",
+      "ja": "スキャン",
+      "ko": "스캔",
+      "fr": "Scanner",
+      "de": "Scannen",
+      "es": "Escanear",
+      "pt": "Escanear",
+      "ru": "Сканировать",
+      "ar": "مسح",
+      "hi": "स्कैन"
     },
     "扫码配对": {
       "zh-CN": "扫码配对",
@@ -3961,6 +4702,20 @@
       "ru": "Объедините телефоны и ПК в одну приватную виртуальную сеть",
       "ar": "اربط الهواتف والحواسيب في شبكة افتراضية خاصة واحدة",
       "hi": "फ़ोन और कंप्यूटर को एक निजी वर्चुअल LAN से जोड़ें"
+    },
+    "拒绝": {
+      "zh-CN": "拒绝",
+      "zh-TW": "拒絕",
+      "en": "Decline",
+      "ja": "拒否",
+      "ko": "거절",
+      "fr": "Refuser",
+      "de": "Ablehnen",
+      "es": "Rechazar",
+      "pt": "Recusar",
+      "ru": "Отклонить",
+      "ar": "رفض",
+      "hi": "अस्वीकार"
     },
     "拒绝所有外部 AI/CLI 调用": {
       "zh-CN": "拒绝所有外部 AI/CLI 调用",
@@ -4074,6 +4829,20 @@
       "ar": "قائمة سماح الشبكات",
       "hi": "मेश LAN अनुमति सूची"
     },
+    "按设备类型查看入网方式与免装子网引导：": {
+      "zh-CN": "按设备类型查看入网方式与免装子网引导：",
+      "zh-TW": "依裝置類型檢視入網方式與免裝子網引導：",
+      "en": "Choose a device category for setup and agentless subnet guides:",
+      "ja": "デバイス種別ごとの参加方法とエージェントレス案内：",
+      "ko": "기기 유형별 참여 방법 및 무설치 서브넷 안내:",
+      "fr": "Guides d'ajout et de sous-réseau selon le type d'appareil :",
+      "de": "Einrichtung und Subnetz-Anleitung nach Gerätetyp:",
+      "es": "Guías de conexión y subred según tipo de dispositivo:",
+      "pt": "Guias de conexão e sub-rede por tipo de dispositivo:",
+      "ru": "Инструкции по подключению и подсетям по типу устройства:",
+      "ar": "أدلة الانضمام والشبكة الفرعية حسب نوع الجهاز:",
+      "hi": "डिवाइस प्रकार के अनुसार कनेक्शन और सबनेट मार्गदर्शन:"
+    },
     "按资源访问控制": {
       "zh-CN": "按资源访问控制",
       "zh-TW": "依資源存取控制",
@@ -4091,16 +4860,16 @@
     "接入": {
       "zh-CN": "接入",
       "zh-TW": "接入",
-      "en": "Connect",
-      "ja": "接続",
-      "ko": "연결",
-      "fr": "Connexion",
-      "de": "Verbinden",
-      "es": "Conectar",
-      "pt": "Conectar",
-      "ru": "Подключение",
-      "ar": "الاتصال",
-      "hi": "कनेक्ट"
+      "en": "Setup",
+      "ja": "設定",
+      "ko": "설정",
+      "fr": "Configurer",
+      "de": "Einrichten",
+      "es": "Configurar",
+      "pt": "Configurar",
+      "ru": "Настроить",
+      "ar": "إعداد",
+      "hi": "सेटअप"
     },
     "接管全部包括不遵循系统代理的应用流量": {
       "zh-CN": "接管全部包括不遵循系统代理的应用流量",
@@ -4256,6 +5025,33 @@
       "ar": "الكاميرا",
       "hi": "कैमरा"
     },
+    "摄像头扫码": {
+      "zh-CN": "摄像头扫码",
+      "zh-TW": "攝影機掃描",
+      "en": "Camera Scan",
+      "ja": "カメラでスキャン",
+      "ko": "카메라 스캔",
+      "fr": "Caméra",
+      "de": "Kamera-Scan",
+      "es": "Cámara",
+      "pt": "Câmera",
+      "ru": "Камера",
+      "ar": "الكاميرا",
+      "hi": "कैमरा स्कैन"
+    },
+    "撤销": {
+      "zh-TW": "撤銷",
+      "en": "Undo",
+      "ja": "元に戻す",
+      "ko": "실행 취소",
+      "fr": "Annuler",
+      "de": "Rückgängig",
+      "es": "Deshacer",
+      "pt": "Desfazer",
+      "ru": "Отменить",
+      "ar": "تراجع",
+      "hi": "पूर्ववत"
+    },
     "撤销可回滚操作": {
       "zh-CN": "撤销可回滚操作",
       "zh-TW": "撤銷可回滾操作",
@@ -4298,6 +5094,20 @@
       "ar": "سجل العمليات",
       "hi": "ऑडिट लॉग"
     },
+    "收到加入请求": {
+      "zh-CN": "收到加入请求",
+      "zh-TW": "收到加入請求",
+      "en": "Incoming Join Request",
+      "ja": "参加リクエストを受信",
+      "ko": "참여 요청 수신",
+      "fr": "Demande d'accès reçue",
+      "de": "Beitrittsanfrage erhalten",
+      "es": "Solicitud de unión",
+      "pt": "Pedido de entrada",
+      "ru": "Запрос на подключение",
+      "ar": "طلب انضمام وارد",
+      "hi": "जुड़ने का अनुरोध"
+    },
     "收起": {
       "zh-CN": "收起",
       "zh-TW": "收合",
@@ -4311,6 +5121,19 @@
       "ru": "Свернуть",
       "ar": "طي",
       "hi": "समेटें"
+    },
+    "收起侧边栏": {
+      "zh-TW": "收合側邊欄",
+      "en": "Collapse Sidebar",
+      "ja": "サイドバーを折りたたむ",
+      "ko": "사이드바 접기",
+      "fr": "Réduire la barre latérale",
+      "de": "Seitenleiste einklappen",
+      "es": "Contraer barra lateral",
+      "pt": "Recolher barra lateral",
+      "ru": "Свернуть боковую панель",
+      "ar": "طي الشريط الجانبي",
+      "hi": "साइडबार संकुचित करें"
     },
     "放大": {
       "zh-CN": "放大",
@@ -4550,6 +5373,19 @@
       "ar": "احتفظ بالإعدادات الافتراضية للاستخدام اليومي؛ عدّلها فقط للشبكات الخاصة.",
       "hi": "दैनिक उपयोग के लिए डिफ़ॉल्ट रखें; विशेष नेटवर्क में ही बदलें।"
     },
+    "暂无操作记录": {
+      "zh-TW": "尚無操作記錄",
+      "en": "No activity recorded yet.",
+      "ja": "操作履歴はまだありません。",
+      "ko": "기록된 활동이 아직 없습니다.",
+      "fr": "Aucune activité enregistrée.",
+      "de": "Noch keine Aktivitäten aufgezeichnet.",
+      "es": "Aún no hay actividad registrada.",
+      "pt": "Nenhuma atividade registrada ainda.",
+      "ru": "Записей пока нет.",
+      "ar": "لا توجد أنشطة مسجلة بعد.",
+      "hi": "अभी तक कोई गतिविधि दर्ज नहीं है।"
+    },
     "暂无订阅或节点": {
       "zh-CN": "暂无订阅或节点",
       "zh-TW": "暫無訂閱或節點",
@@ -4577,6 +5413,20 @@
       "ru": "Нет удалённых наборов. Нажмите справа сверху, чтобы добавить.",
       "ar": "لا توجد مجموعات بعيدة بعد. انقر أعلى اليمين للإضافة.",
       "hi": "अभी कोई रिमोट नियम-सेट नहीं। जोड़ने के लिए ऊपर-दाएँ क्लिक करें।"
+    },
+    "暂未发现同局域网设备": {
+      "zh-CN": "暂未发现同局域网设备",
+      "zh-TW": "尚無發現同區域網路裝置",
+      "en": "No nearby LAN devices found yet",
+      "ja": "同じ LAN 上にデバイスが見つかりません",
+      "ko": "근처 LAN 기기를 아직 찾지 못했습니다",
+      "fr": "Aucun appareil local détecté",
+      "de": "Noch keine LAN-Geräte gefunden",
+      "es": "Sin dispositivos locales aún",
+      "pt": "Nenhum dispositivo local encontrado",
+      "ru": "Устройства в локальной сети не найдены",
+      "ar": "لم يتم العثور على أجهزة محلية بعد",
+      "hi": "अभी कोई लोकल डिवाइस नहीं मिला"
     },
     "暂用系统代理": {
       "zh-CN": "暂用系统代理",
@@ -5082,6 +5932,20 @@
       "ar": "عرض سجلات التدقيق المنقحة",
       "hi": "सैनिटाइज़्ड ऑडिट लॉग देखें"
     },
+    "框选屏幕二维码": {
+      "zh-CN": "框选屏幕二维码",
+      "zh-TW": "框選螢幕行動條碼",
+      "en": "Capture Screen QR",
+      "ja": "画面から QR 読取",
+      "ko": "화면 QR 선택",
+      "fr": "Capturer QR à l'écran",
+      "de": "Bildschirm-QR erfassen",
+      "es": "Capturar QR en pantalla",
+      "pt": "Capturar QR na tela",
+      "ru": "Захват QR с экрана",
+      "ar": "التقاط رمز QR من الشاشة",
+      "hi": "स्क्रीन से QR चुनें"
+    },
     "检查更新": {
       "zh-CN": "检查更新",
       "zh-TW": "檢查更新",
@@ -5109,6 +5973,73 @@
       "ru": "Проверить статус системных разрешений",
       "ar": "فحص حالة أذونات النظام",
       "hi": "सिस्टम अनुमति स्थिति जांचें"
+    },
+    "正在免确认直连「{0}」…": {
+      "zh-CN": "正在免确认直连「{0}」…",
+      "zh-TW": "正在免確認直連「{0}」…",
+      "en": "Connecting directly to {0}…",
+      "ja": "「{0}」へ確認不要で直結中…",
+      "ko": "{0}에 바로 연결 중…",
+      "fr": "Connexion directe à {0}…",
+      "de": "Direktverbindung zu {0}…",
+      "es": "Conectando directamente a {0}…",
+      "pt": "Conectando diretamente a {0}…",
+      "ru": "Прямое подключение к {0}…",
+      "ar": "جارٍ الاتصال المباشر بـ {0}…",
+      "hi": "{0} से सीधा कनेक्शन स्थापित हो रहा है…"
+    },
+    "正在加载": {
+      "zh-TW": "正在載入",
+      "en": "Loading",
+      "ja": "読み込み中:",
+      "ko": "불러오는 중:",
+      "fr": "Chargement",
+      "de": "Laden",
+      "es": "Cargando",
+      "pt": "Carregando",
+      "ru": "Загрузка",
+      "ar": "جارٍ تحميل",
+      "hi": "लोड हो रहा है"
+    },
+    "正在加载 {0} 语言包…": {
+      "zh-TW": "正在載入 {0} 語言包…",
+      "en": "Loading {0} language pack…",
+      "ja": "読み込み中: {0} 言語パック…",
+      "ko": "불러오는 중: {0} 언어 팩…",
+      "fr": "Chargement {0} pack de langue…",
+      "de": "Laden {0} Sprachpaket…",
+      "es": "Cargando {0} paquete de idioma…",
+      "pt": "Carregando {0} pacote de idioma…",
+      "ru": "Загрузка {0} языковой пакет…",
+      "ar": "جارٍ تحميل {0} حزمة اللغة…",
+      "hi": "लोड हो रहा है {0} भाषा पैक…"
+    },
+    "正在加载语言包…": {
+      "zh-TW": "正在載入語言包…",
+      "en": "Loading language pack…",
+      "ja": "言語パックを読み込み中…",
+      "ko": "언어 팩 불러오는 중…",
+      "fr": "Chargement du pack de langue…",
+      "de": "Sprachpaket wird geladen…",
+      "es": "Cargando paquete de idioma…",
+      "pt": "Carregando pacote de idioma…",
+      "ru": "Загрузка языкового пакета…",
+      "ar": "جارٍ تحميل حزمة اللغة…",
+      "hi": "भाषा पैक लोड हो रहा है…"
+    },
+    "正在扫描附近的设备…": {
+      "zh-CN": "正在扫描附近的设备…",
+      "zh-TW": "正在掃描附近的裝置…",
+      "en": "Scanning nearby devices…",
+      "ja": "近くのデバイスを検索中…",
+      "ko": "근처 기기 검색 중…",
+      "fr": "Recherche d'appareils à proximité…",
+      "de": "Suche Geräte in der Nähe…",
+      "es": "Buscando dispositivos cercanos…",
+      "pt": "Procurando dispositivos próximos…",
+      "ru": "Поиск устройств рядом…",
+      "ar": "جارٍ البحث عن الأجهزة القريبة…",
+      "hi": "आस-पास के डिवाइस खोजे जा रहे हैं…"
     },
     "每 1 小时": {
       "zh-CN": "每 1 小时",
@@ -5390,6 +6321,20 @@
       "ar": "إضافة اشتراك أو عقدة",
       "hi": "सब्सक्रिप्शन या नोड जोड़ें"
     },
+    "添加设备": {
+      "zh-CN": "添加设备",
+      "zh-TW": "新增裝置",
+      "en": "Add Device",
+      "ja": "デバイスを追加",
+      "ko": "기기 추가",
+      "fr": "Ajouter un appareil",
+      "de": "Gerät hinzufügen",
+      "es": "Añadir dispositivo",
+      "pt": "Adicionar dispositivo",
+      "ru": "Добавить устройство",
+      "ar": "إضافة جهاز",
+      "hi": "डिवाइस जोड़ें"
+    },
     "清理超时失效节点": {
       "zh-CN": "清理超时失效节点",
       "zh-TW": "清理逾時失效節點",
@@ -5403,6 +6348,20 @@
       "ru": "Очистить недоступные узлы",
       "ar": "تنظيف العقد منتهية المهلة",
       "hi": "टाइम-आउट नोड्स साफ़ करें"
+    },
+    "清空": {
+      "zh-CN": "清空",
+      "zh-TW": "清除",
+      "en": "Clear",
+      "ja": "クリア",
+      "ko": "지우기",
+      "fr": "Effacer",
+      "de": "Leeren",
+      "es": "Limpiar",
+      "pt": "Limpar",
+      "ru": "Очистить",
+      "ar": "مسح",
+      "hi": "साफ़ करें"
     },
     "点击修改连接方式与使用节点": {
       "zh-CN": "点击修改连接方式与使用节点",
@@ -5544,6 +6503,20 @@
       "ar": "تحليل النطاقات عبر DNS مشفّر لمنع الاختطاف",
       "hi": "ISP हाइजैकिंग से बचने के लिए एन्क्रिप्टेड DNS का उपयोग करें"
     },
+    "电脑（macOS / Windows / Linux / 鸿蒙 PC）": {
+      "zh-CN": "电脑（macOS / Windows / Linux / 鸿蒙 PC）",
+      "zh-TW": "電腦（macOS / Windows / Linux / 鴻蒙 PC）",
+      "en": "Computers (macOS / Windows / Linux / HarmonyOS PC)",
+      "ja": "PC（macOS / Windows / Linux / HarmonyOS PC）",
+      "ko": "컴퓨터 (macOS / Windows / Linux / HarmonyOS PC)",
+      "fr": "Ordinateurs (macOS / Windows / Linux / HarmonyOS PC)",
+      "de": "Computer (macOS / Windows / Linux / HarmonyOS PC)",
+      "es": "Ordenadores (macOS / Windows / Linux / HarmonyOS PC)",
+      "pt": "Computadores (macOS / Windows / Linux / HarmonyOS PC)",
+      "ru": "Компьютеры (macOS / Windows / Linux / HarmonyOS PC)",
+      "ar": "الحواسيب (macOS / Windows / Linux / HarmonyOS PC)",
+      "hi": "कंप्यूटर (macOS / Windows / Linux / HarmonyOS PC)"
+    },
     "畅通": {
       "zh-CN": "畅通",
       "zh-TW": "暢通",
@@ -5600,6 +6573,20 @@
       "ar": "تشغيل flx تلقائياً في الخلفية عند تسجيل الدخول إلى macOS",
       "hi": "macOS लॉगिन पर पृष्ठभूमि में flx शुरू करें"
     },
+    "目标局域网": {
+      "zh-CN": "目标局域网",
+      "zh-TW": "目標區域網路",
+      "en": "Target LAN",
+      "ja": "対象 LAN",
+      "ko": "대상 LAN",
+      "fr": "Réseau cible",
+      "de": "Ziel-LAN",
+      "es": "Red destino",
+      "pt": "Rede destino",
+      "ru": "Целевая сеть",
+      "ar": "الشبكة المستهدفة",
+      "hi": "लक्ष्य नेटवर्क"
+    },
     "直连": {
       "zh-CN": "直连",
       "zh-TW": "直連",
@@ -5613,6 +6600,34 @@
       "ru": "Напрямую",
       "ar": "مباشر",
       "hi": "डायरेक्ट"
+    },
+    "知道了": {
+      "zh-CN": "知道了",
+      "zh-TW": "知道了",
+      "en": "Got it",
+      "ja": "了解",
+      "ko": "확인",
+      "fr": "Compris",
+      "de": "Verstanden",
+      "es": "Entendido",
+      "pt": "Entendi",
+      "ru": "Понятно",
+      "ar": "حسناً",
+      "hi": "ठीक है"
+    },
+    "确认配对后，请在对方设备上点一次允许": {
+      "zh-CN": "确认配对后，请在对方设备上点一次允许",
+      "zh-TW": "確認配對後，請在對方裝置上點一次允許",
+      "en": "After confirming, tap Allow once on the remote device",
+      "ja": "確認後、相手デバイスで「許可」を一度押してください",
+      "ko": "확인 후 상대 기기에서 허용을 한 번 눌러주세요",
+      "fr": "Après confirmation, appuyez une fois sur Autoriser sur l'autre appareil",
+      "de": "Nach Bestätigung einmal auf dem anderen Gerät auf Zulassen tippen",
+      "es": "Tras confirmar, pulsa Permitir una vez en el otro dispositivo",
+      "pt": "Após confirmar, toque em Permitir no outro dispositivo",
+      "ru": "После подтверждения нажмите «Разрешить» на другом устройстве",
+      "ar": "بعد التأكيد، اضغط على سماح مرة واحدة على الجهاز الآخر",
+      "hi": "पुष्टि के बाद दूसरे डिवाइस पर एक बार अनुमति दें दबाएं"
     },
     "禁止": {
       "zh-CN": "禁止",
@@ -5698,6 +6713,48 @@
       "ar": "تحديث الآن",
       "hi": "अभी अपडेट करें"
     },
+    "立即连接": {
+      "zh-CN": "立即连接",
+      "zh-TW": "立即連線",
+      "en": "Connect Now",
+      "ja": "今すぐ接続",
+      "ko": "지금 연결",
+      "fr": "Connecter maintenant",
+      "de": "Jetzt verbinden",
+      "es": "Conectar ahora",
+      "pt": "Conectar agora",
+      "ru": "Подключиться сейчас",
+      "ar": "اتصال الآن",
+      "hi": "अभी कनेक्ट करें"
+    },
+    "端到端加密": {
+      "zh-CN": "端到端加密",
+      "zh-TW": "端對端加密",
+      "en": "E2E Encrypted",
+      "ja": "E2E 暗号化",
+      "ko": "종단간 암호화",
+      "fr": "Chiffré E2E",
+      "de": "E2E-verschlüsselt",
+      "es": "Cifrado E2E",
+      "pt": "Criptografia E2E",
+      "ru": "Сквозное шифрование",
+      "ar": "تشفير شامل",
+      "hi": "एंड-टू-एंड एन्क्रिप्टेड"
+    },
+    "端到端加密直连 · 零中继托管": {
+      "zh-CN": "端到端加密直连 · 零中继托管",
+      "zh-TW": "端對端加密直連 · 零中繼託管",
+      "en": "End-to-end encrypted direct link · Zero hosted relay",
+      "ja": "エンドツーエンド暗号化直結 · サーバー不要",
+      "ko": "종단간 암호화 직결 · 중계 서버 불필요",
+      "fr": "Liaison directe chiffrée de bout en bout · Sans relais hébergé",
+      "de": "Ende-zu-Ende-verschlüsselte Direktverbindung · Kein gehostetes Relay",
+      "es": "Conexión directa cifrada de extremo a extremo · Sin relé alojado",
+      "pt": "Conexão direta criptografada ponta a ponta · Sem relay hospedado",
+      "ru": "Сквозное шифрование напрямую · Без выделенного сервера",
+      "ar": "اتصال مباشر مشفّر من طرف لطرف · بدون خادم ترحيل مستضاف",
+      "hi": "एंड-टू-एंड एन्क्रिप्टेड सीधा लिंक · कोई होस्टेड रिले नहीं"
+    },
     "端口": {
       "zh-CN": "端口",
       "zh-TW": "連接埠",
@@ -5711,6 +6768,20 @@
       "ru": "Порт",
       "ar": "المنفذ",
       "hi": "पोर्ट"
+    },
+    "等待「{0}」确认…": {
+      "zh-CN": "等待「{0}」确认…",
+      "zh-TW": "等待「{0}」確認…",
+      "en": "Waiting for {0} to confirm…",
+      "ja": "「{0}」の確認を待っています…",
+      "ko": "{0}의 승인을 기다리는 중…",
+      "fr": "En attente de confirmation de {0}…",
+      "de": "Warte auf Bestätigung von {0}…",
+      "es": "Esperando confirmación de {0}…",
+      "pt": "Aguardando confirmação de {0}…",
+      "ru": "Ожидание подтверждения от {0}…",
+      "ar": "بانتظار تأكيد {0}…",
+      "hi": "{0} की पुष्टि की प्रतीक्षा…"
     },
     "管理": {
       "zh-CN": "管理",
@@ -5739,6 +6810,20 @@
       "ru": "Управление сетью ›",
       "ar": "إدارة الشبكة ›",
       "hi": "मेश प्रबंधित करें ›"
+    },
+    "粘贴": {
+      "zh-CN": "粘贴",
+      "zh-TW": "貼上",
+      "en": "Paste",
+      "ja": "貼り付け",
+      "ko": "붙여넣기",
+      "fr": "Coller",
+      "de": "Einfügen",
+      "es": "Pegar",
+      "pt": "Colar",
+      "ru": "Вставить",
+      "ar": "لصق",
+      "hi": "पेस्ट करें"
     },
     "粘贴链接 / 扫码导入": {
       "zh-CN": "粘贴链接 / 扫码导入",
@@ -6174,6 +7259,19 @@
       "ar": "القدرات",
       "hi": "क्षमताएँ"
     },
+    "脱敏日志已复制": {
+      "zh-TW": "去識別化日誌已複製",
+      "en": "Sanitized log copied",
+      "ja": "ログをコピーしました",
+      "ko": "로그 복사됨",
+      "fr": "Journal copié",
+      "de": "Protokoll kopiert",
+      "es": "Registro copiado",
+      "pt": "Registro copiado",
+      "ru": "Журнал скопирован",
+      "ar": "تم نسخ السجل",
+      "hi": "लॉग कॉपी किया गया"
+    },
     "自动": {
       "zh-CN": "自动",
       "zh-TW": "自動",
@@ -6285,6 +7383,20 @@
       "ru": "Авто (рекомендуется)",
       "ar": "تلقائي (موصى به)",
       "hi": "ऑटो (अनुशंसित)"
+    },
+    "自定义中继服务器（默认零 VPS 自动中继，无需填写）": {
+      "zh-CN": "自定义中继服务器（默认零 VPS 自动中继，无需填写）",
+      "zh-TW": "自訂中繼伺服器（預設零 VPS 自動中繼，無須填寫）",
+      "en": "Custom relay server (automatic zero-VPS relay by default; optional)",
+      "ja": "カスタムリレー（既定は自動リレーのため入力不要）",
+      "ko": "사용자 지정 릴레이 서버(기본 자동 중계, 입력 불필요)",
+      "fr": "Serveur relais personnalisé (relais automatique sans VPS par défaut)",
+      "de": "Eigener Relay-Server (standardmäßig automatisches Zero-VPS-Relay)",
+      "es": "Servidor relé personalizado (relé automático sin VPS por defecto)",
+      "pt": "Servidor relay personalizado (relay automático sem VPS por padrão)",
+      "ru": "Свой релей-сервер (по умолчанию автоматический без VPS)",
+      "ar": "خادم ترحيل مخصص (الترحيل التلقائي بدون خادم مفعّل افتراضياً)",
+      "hi": "कस्टम रिले सर्वर (डिफ़ॉल्ट स्वचालित बिना-VPS रिले, भरना आवश्यक नहीं)"
     },
     "自定义规则集": {
       "zh-CN": "自定义规则集",
@@ -6706,6 +7818,19 @@
       "ar": "اللغة",
       "hi": "भाषा"
     },
+    "语言包…": {
+      "zh-TW": "語言包…",
+      "en": "language pack…",
+      "ja": "言語パック…",
+      "ko": "언어 팩…",
+      "fr": "pack de langue…",
+      "de": "Sprachpaket…",
+      "es": "paquete de idioma…",
+      "pt": "pacote de idioma…",
+      "ru": "языковой пакет…",
+      "ar": "حزمة اللغة…",
+      "hi": "भाषा पैक…"
+    },
     "说说遇到的问题，或任何建议与想法…": {
       "zh-CN": "说说遇到的问题，或任何建议与想法…",
       "zh-TW": "說說遇到的問題，或任何建議與想法…",
@@ -6720,6 +7845,20 @@
       "ar": "صف المشكلة أو شارك اقتراحك…",
       "hi": "कोई समस्या बताएँ या सुझाव साझा करें…"
     },
+    "请与对方屏幕核对 6 位安全核对码": {
+      "zh-CN": "请与对方屏幕核对 6 位安全核对码",
+      "zh-TW": "請與對方螢幕核對 6 位安全核對碼",
+      "en": "Verify the 6-digit security code matches the other screen",
+      "ja": "相手の画面と6桁のセキュリティコードが一致するか確認してください",
+      "ko": "상대 화면의 6자리 보안 코드와 일치하는지 확인하세요",
+      "fr": "Vérifiez que le code à 6 chiffres correspond à l'autre écran",
+      "de": "Vergleiche den 6-stelligen Sicherheitscode mit dem anderen Bildschirm",
+      "es": "Comprueba que el código de 6 dígitos coincida con la otra pantalla",
+      "pt": "Verifique se o código de 6 dígitos corresponde à outra tela",
+      "ru": "Сверьте 6-значный код безопасности с экраном другого устройства",
+      "ar": "تحقق من تطابق رمز الأمان المكون من 6 أرقام مع الشاشة الأخرى",
+      "hi": "दूसरे स्क्रीन से 6 अंकों के सुरक्षा कोड का मिलान करें"
+    },
     "请求标识（UA）": {
       "zh-CN": "请求标识（UA）",
       "zh-TW": "請求識別（UA）",
@@ -6733,6 +7872,20 @@
       "ru": "User-Agent",
       "ar": "User-Agent",
       "hi": "User-Agent"
+    },
+    "请确认对方屏幕显示一致的数字并点击「允许」": {
+      "zh-CN": "请确认对方屏幕显示一致的数字并点击「允许」",
+      "zh-TW": "請確認對方螢幕顯示一致的數字並點擊「允許」",
+      "en": "Confirm the same digits appear on the other screen and tap Allow",
+      "ja": "相手の画面に同じ数字が表示されていることを確認し「許可」を押してください",
+      "ko": "상대 화면에 동일한 숫자가 표시되는지 확인하고 허용을 누르세요",
+      "fr": "Vérifiez que les mêmes chiffres s'affichent sur l'autre écran puis cliquez sur Autoriser",
+      "de": "Prüfe, ob dieselben Ziffern auf dem anderen Gerät erscheinen, und tippe auf Zulassen",
+      "es": "Comprueba que coincidan los dígitos en la otra pantalla y pulsa Permitir",
+      "pt": "Confirme os mesmos dígitos na outra tela e toque em Permitir",
+      "ru": "Убедитесь, что на другом экране те же цифры, и нажмите «Разрешить»",
+      "ar": "تأكد من تطابق الأرقام على الشاشة الأخرى ثم اضغط على سماح",
+      "hi": "सुनिश्चित करें कि दूसरी स्क्रीन पर समान अंक दिख रहे हैं और अनुमति दें दबाएं"
     },
     "读": {
       "zh-CN": "读",
@@ -6818,6 +7971,20 @@
       "ar": "اتبع العام",
       "hi": "ग्लोबल का पालन"
     },
+    "路由器（OpenWrt / 软路由网关）": {
+      "zh-CN": "路由器（OpenWrt / 软路由网关）",
+      "zh-TW": "路由器（OpenWrt / 軟路由閘道）",
+      "en": "Routers (OpenWrt / Gateway Subnet Router)",
+      "ja": "ルーター（OpenWrt / ソフトルーター）",
+      "ko": "라우터 (OpenWrt / 게이트웨이)",
+      "fr": "Routeurs (OpenWrt / passerelle)",
+      "de": "Router (OpenWrt / Gateway)",
+      "es": "Routers (OpenWrt / pasarela)",
+      "pt": "Roteadores (OpenWrt / gateway)",
+      "ru": "Роутеры (OpenWrt / шлюз)",
+      "ar": "الموجّهات (OpenWrt / بوابة الشبكة)",
+      "hi": "राउटर (OpenWrt / गेटवे)"
+    },
     "软件版本": {
       "zh-CN": "软件版本",
       "zh-TW": "軟體版本",
@@ -6888,6 +8055,20 @@
       "ar": "الانضمام إلى الشبكة المحلية برمز الإقران",
       "hi": "पेयरिंग कोड से LAN में शामिल हों"
     },
+    "输入配对链接、配对短码，或局域网 IP…": {
+      "zh-CN": "输入配对链接、配对短码，或局域网 IP…",
+      "zh-TW": "輸入配對連結、配對短碼或區域網路 IP…",
+      "en": "Enter pairing link, short code, or LAN IP…",
+      "ja": "ペアリングリンク、短縮コード、または LAN IP を入力…",
+      "ko": "페어링 링크, 짧은 코드 또는 LAN IP 입력…",
+      "fr": "Saisir un lien, un code court ou une IP locale…",
+      "de": "Kopplungslink, Kurzcode oder LAN-IP eingeben…",
+      "es": "Introduce enlace, código corto o IP local…",
+      "pt": "Digite link, código curto ou IP local…",
+      "ru": "Введите ссылку, короткий код или локальный IP…",
+      "ar": "أدخل رابط الاقتران أو الرمز القصير أو عنوان IP المحلي…",
+      "hi": "पेयरिंग लिंक, शॉर्ट कोड या लोकल IP दर्ज करें…"
+    },
     "返回": {
       "zh-CN": "返回",
       "zh-TW": "返回",
@@ -6915,6 +8096,48 @@
       "ru": "Удалённые наборы ({0})",
       "ar": "المجموعات البعيدة ({0})",
       "hi": "रिमोट नियम-सेट ({0})"
+    },
+    "连接": {
+      "zh-CN": "连接",
+      "zh-TW": "連線",
+      "en": "Connect",
+      "ja": "接続",
+      "ko": "연결",
+      "fr": "Connecter",
+      "de": "Verbinden",
+      "es": "Conectar",
+      "pt": "Conectar",
+      "ru": "Подключить",
+      "ar": "اتصال",
+      "hi": "कनेक्ट करें"
+    },
+    "连接你的所有设备": {
+      "zh-CN": "连接你的所有设备",
+      "zh-TW": "連線你的所有裝置",
+      "en": "Connect all your devices",
+      "ja": "すべてのデバイスを接続",
+      "ko": "모든 기기를 연결하세요",
+      "fr": "Connectez tous vos appareils",
+      "de": "Verbinde alle deine Geräte",
+      "es": "Conecta todos tus dispositivos",
+      "pt": "Conecte todos os seus dispositivos",
+      "ru": "Подключите все ваши устройства",
+      "ar": "اربط جميع أجهزتك",
+      "hi": "अपने सभी डिवाइस जोड़ें"
+    },
+    "连接帮助": {
+      "zh-CN": "连接帮助",
+      "zh-TW": "連線說明",
+      "en": "Connection Help",
+      "ja": "接続ヘルプ",
+      "ko": "연결 도움말",
+      "fr": "Aide à la connexion",
+      "de": "Verbindungshilfe",
+      "es": "Ayuda de conexión",
+      "pt": "Ajuda de conexão",
+      "ru": "Помощь по подключению",
+      "ar": "مساعدة الاتصال",
+      "hi": "कनेक्शन सहायता"
     },
     "退出": {
       "zh-CN": "退出",
@@ -6957,6 +8180,20 @@
       "ru": "Выйти из теста",
       "ar": "إنهاء الاختبار",
       "hi": "परीक्षण बंद करें"
+    },
+    "选择图片": {
+      "zh-CN": "选择图片",
+      "zh-TW": "選擇圖片",
+      "en": "Choose Image",
+      "ja": "画像を選択",
+      "ko": "이미지 선택",
+      "fr": "Choisir une image",
+      "de": "Bild auswählen",
+      "es": "Elegir imagen",
+      "pt": "Escolher imagem",
+      "ru": "Выбрать изображение",
+      "ar": "اختيار صورة",
+      "hi": "छवि चुनें"
     },
     "选择图片，或直接按 ⌘V 粘贴截图": {
       "zh-CN": "选择图片，或直接按 ⌘V 粘贴截图",
@@ -7070,6 +8307,20 @@
       "ar": "إقران",
       "hi": "पेयर"
     },
+    "配对凭证": {
+      "zh-CN": "配对凭证",
+      "zh-TW": "配對憑證",
+      "en": "Pairing Credential",
+      "ja": "ペアリング資格情報",
+      "ko": "페어링 자격 증명",
+      "fr": "Identifiant d'appairage",
+      "de": "Kopplungsdaten",
+      "es": "Credencial",
+      "pt": "Credencial",
+      "ru": "Данные сопряжения",
+      "ar": "بيانات الاقتران",
+      "hi": "पेयरिंग प्रमाण"
+    },
     "配对另一台装有 flx 的设备即可组成私密虚拟局域网": {
       "zh-CN": "配对另一台装有 flx 的设备即可组成私密虚拟局域网",
       "zh-TW": "配對另一台裝有 flx 的裝置即可組成私密虛擬區域網路",
@@ -7098,6 +8349,20 @@
       "ar": "إقران جهاز جديد",
       "hi": "नया डिवाइस पेयर करें"
     },
+    "配对短码": {
+      "zh-CN": "配对短码",
+      "zh-TW": "配對短碼",
+      "en": "Short Code",
+      "ja": "短縮コード",
+      "ko": "짧은 코드",
+      "fr": "Code court",
+      "de": "Kurzcode",
+      "es": "Código corto",
+      "pt": "Código curto",
+      "ru": "Короткий код",
+      "ar": "الرمز القصير",
+      "hi": "शॉर्ट कोड"
+    },
     "配对设备": {
       "zh-CN": "配对设备",
       "zh-TW": "配對裝置",
@@ -7111,6 +8376,20 @@
       "ru": "Связать",
       "ar": "إقران جهاز",
       "hi": "डिवाइस पेयर"
+    },
+    "配对链接": {
+      "zh-CN": "配对链接",
+      "zh-TW": "配對連結",
+      "en": "Pairing Link",
+      "ja": "ペアリングリンク",
+      "ko": "페어링 링크",
+      "fr": "Lien d'appairage",
+      "de": "Kopplungslink",
+      "es": "Enlace de vinculación",
+      "pt": "Link de pareamento",
+      "ru": "Ссылка сопряжения",
+      "ar": "رابط الاقتران",
+      "hi": "पेयरिंग लिंक"
     },
     "配置加密备份与换机迁移": {
       "zh-CN": "配置加密备份与换机迁移",
@@ -7126,6 +8405,20 @@
       "ar": "نسخ احتياطي مشفّر وترحيل",
       "hi": "एन्क्रिप्टेड बैकअप और माइग्रेशन"
     },
+    "配置子网": {
+      "zh-CN": "配置子网",
+      "zh-TW": "設定子網",
+      "en": "Configure Subnet",
+      "ja": "サブネット設定",
+      "ko": "서브넷 설정",
+      "fr": "Configurer sous-réseau",
+      "de": "Subnetz konfigurieren",
+      "es": "Configurar subred",
+      "pt": "Configurar sub-rede",
+      "ru": "Настроить подсеть",
+      "ar": "إعداد الشبكة الفرعية",
+      "hi": "सबनेट कॉन्फ़िगर करें"
+    },
     "配置物理内网网段共享": {
       "zh-CN": "配置物理内网网段共享",
       "zh-TW": "設定實體內網網段共享",
@@ -7139,6 +8432,48 @@
       "ru": "Настроить общий доступ к локальной подсети",
       "ar": "تكوين مشاركة الشبكة الفرعية المحلية",
       "hi": "लोकल सबनेट साझाकरण कॉन्फ़िगर करें"
+    },
+    "重新发起": {
+      "zh-CN": "重新发起",
+      "zh-TW": "重新發起",
+      "en": "Retry",
+      "ja": "再試行",
+      "ko": "다시 시도",
+      "fr": "Réessayer",
+      "de": "Erneut versuchen",
+      "es": "Reintentar",
+      "pt": "Tentar novamente",
+      "ru": "Повторить",
+      "ar": "إعادة المحاولة",
+      "hi": "पुनः प्रयास करें"
+    },
+    "重新扫码": {
+      "zh-CN": "重新扫码",
+      "zh-TW": "重新掃描",
+      "en": "Scan Again",
+      "ja": "再スキャン",
+      "ko": "다시 스캔",
+      "fr": "Rescanner",
+      "de": "Neu scannen",
+      "es": "Escanear de nuevo",
+      "pt": "Escanear novamente",
+      "ru": "Сканировать снова",
+      "ar": "إعادة المسح",
+      "hi": "फिर से स्कैन करें"
+    },
+    "重新生成": {
+      "zh-CN": "重新生成",
+      "zh-TW": "重新產生",
+      "en": "Regenerate",
+      "ja": "再生成",
+      "ko": "재생성",
+      "fr": "Régénérer",
+      "de": "Neu erzeugen",
+      "es": "Regenerar",
+      "pt": "Gerar novo",
+      "ru": "Обновить код",
+      "ar": "إعادة توليد",
+      "hi": "पुनः बनाएं"
     },
     "重置偏好设置": {
       "zh-CN": "重置偏好设置",
@@ -7237,6 +8572,20 @@
       "ru": "Приложить базовую диагностику",
       "ar": "تضمين التشخيص الأساسي",
       "hi": "बुनियादी निदान जानकारी शामिल करें"
+    },
+    "附近的设备": {
+      "zh-CN": "附近的设备",
+      "zh-TW": "附近的裝置",
+      "en": "Nearby Devices",
+      "ja": "近くのデバイス",
+      "ko": "근처 기기",
+      "fr": "Appareils à proximité",
+      "de": "Geräte in der Nähe",
+      "es": "Dispositivos cercanos",
+      "pt": "Dispositivos próximos",
+      "ru": "Устройства рядом",
+      "ar": "الأجهزة القريبة",
+      "hi": "आस-पास के डिवाइस"
     },
     "隐私保护": {
       "zh-CN": "隐私保护",
@@ -7350,6 +8699,20 @@
       "ar": "تتطلب البطاقة الافتراضية إذن ملحق الشبكة في macOS",
       "hi": "वर्चुअल NIC के लिए macOS नेटवर्क एक्सटेंशन अनुमति चाहिए"
     },
+    "首次配对后重连免确认": {
+      "zh-CN": "首次配对后重连免确认",
+      "zh-TW": "首次配對後重連免確認",
+      "en": "Auto-reconnect after first pairing",
+      "ja": "初回以降は確認不要で再接続",
+      "ko": "최초 페어링 후 자동 재연결",
+      "fr": "Reconnexion auto après le 1er appairage",
+      "de": "Auto-Wiederverbindung nach Erstkopplung",
+      "es": "Reconexión automática tras emparejar",
+      "pt": "Reconexão automática após parear",
+      "ru": "Повторное подключение без подтверждения",
+      "ar": "إعادة اتصال تلقائية بعد الاقتران الأول",
+      "hi": "पहली पेयरिंग के बाद स्वतः पुन: कनेक्ट"
+    },
     "首页": {
       "zh-CN": "首页",
       "zh-TW": "首頁",
@@ -7378,6 +8741,19 @@
       "ar": "تم حظر تغيير عالي الخطورة · يتطلب تأكيداً",
       "hi": "उच्च-जोखिम परिवर्तन अवरुद्ध · पुष्टि आवश्यक"
     },
+    "高影响": {
+      "zh-TW": "高影響",
+      "en": "High Impact",
+      "ja": "高影響",
+      "ko": "높은 영향",
+      "fr": "Impact élevé",
+      "de": "Hohe Wirkung",
+      "es": "Alto impacto",
+      "pt": "Alto impacto",
+      "ru": "Высокий риск",
+      "ar": "تأثير عالٍ",
+      "hi": "उच्च प्रभाव"
+    },
     "高级": {
       "zh-CN": "高级",
       "zh-TW": "進階",
@@ -7405,6 +8781,20 @@
       "ru": "Расширенный протокол и цепочка",
       "ar": "بروتوكول متقدم وتوجيه متسلسل",
       "hi": "उन्नत प्रोटोकॉल और चेन हॉप"
+    },
+    "高级：自定义中继": {
+      "zh-CN": "高级：自定义中继",
+      "zh-TW": "進階：自訂中繼",
+      "en": "Advanced: Custom Relay",
+      "ja": "詳細：カスタムリレー",
+      "ko": "고급: 사용자 지정 릴레이",
+      "fr": "Avancé : relais personnalisé",
+      "de": "Erweitert: Eigenes Relay",
+      "es": "Avanzado: relé personalizado",
+      "pt": "Avançado: relay personalizado",
+      "ru": "Дополнительно: свой релей",
+      "ar": "متقدم: مرحّل مخصص",
+      "hi": "उन्नत: कस्टम रिले"
     },
     "默认": {
       "zh-CN": "默认",
@@ -7503,318 +8893,6 @@
       "ru": "Правила по умолчанию ({0})",
       "ar": "القواعد الافتراضية ({0})",
       "hi": "डिफ़ॉल्ट नियम ({0})"
-    },
-    "收起侧边栏": {
-      "zh-TW": "收合側邊欄",
-      "en": "Collapse Sidebar",
-      "ja": "サイドバーを折りたたむ",
-      "ko": "사이드바 접기",
-      "fr": "Réduire la barre latérale",
-      "de": "Seitenleiste einklappen",
-      "es": "Contraer barra lateral",
-      "pt": "Recolher barra lateral",
-      "ru": "Свернуть боковую панель",
-      "ar": "طي الشريط الجانبي",
-      "hi": "साइडबार संकुचित करें"
-    },
-    "展开侧边栏": {
-      "zh-TW": "展開側邊欄",
-      "en": "Expand Sidebar",
-      "ja": "サイドバーを展開",
-      "ko": "사이드바 펼치기",
-      "fr": "Développer la barre latérale",
-      "de": "Seitenleiste ausklappen",
-      "es": "Expandir barra lateral",
-      "pt": "Expandir barra lateral",
-      "ru": "Развернуть боковую панель",
-      "ar": "توسيع الشريط الجانبي",
-      "hi": "साइडबार विस्तृत करें"
-    },
-    "一键开启或关闭全应用加速，关闭后自动还原网络": {
-      "zh-TW": "一鍵開啟或關閉全應用加速，關閉後自動還原網路",
-      "en": "Turn full-app acceleration on or off; restores your network automatically when off.",
-      "ja": "全アプリ通信の加速を切り替え。オフにすると自動で元のネットワークへ戻ります。",
-      "ko": "전체 앱 가속을 켜거나 끕니다. 끄면 네트워크가 자동으로 복원됩니다.",
-      "fr": "Active ou désactive l'accélération ; restaure le réseau automatiquement à l'arrêt.",
-      "de": "Beschleunigung ein- oder ausschalten; stellt das Netzwerk beim Deaktivieren automatisch wieder her.",
-      "es": "Activa o desactiva la aceleración; restaura tu red automáticamente al apagar.",
-      "pt": "Ativa ou desativa a aceleração; restaura sua rede automaticamente ao desligar.",
-      "ru": "Включает или отключает ускорение; при выключении сеть восстанавливается автоматически.",
-      "ar": "تشغيل أو إيقاف تسريع التطبيقات؛ يستعيد شبكتك تلقائياً عند الإيقاف.",
-      "hi": "फ़ुल-ऐप त्वरण चालू या बंद करें; बंद होने पर नेटवर्क स्वतः पुनर्स्थापित होता है।"
-    },
-    "已生效": {
-      "zh-TW": "已生效",
-      "en": "Applied",
-      "ja": "適用済み",
-      "ko": "적용됨",
-      "fr": "Appliqué",
-      "de": "Übernommen",
-      "es": "Aplicado",
-      "pt": "Aplicado",
-      "ru": "Применено",
-      "ar": "تم التطبيق",
-      "hi": "लागू"
-    },
-    "仅记录本软件的状态变更，隐私信息已自动隐藏": {
-      "zh-TW": "僅記錄本軟體的狀態變更，隱私資訊已自動隱藏",
-      "en": "Records changes for this app only; private info is hidden automatically.",
-      "ja": "このアプリの変更のみ記録し、個人情報は自動で非表示にします。",
-      "ko": "이 앱의 변경 사항만 기록하며 개인정보는 자동으로 가려집니다.",
-      "fr": "Enregistre uniquement les changements de cette app ; les données privées sont masquées.",
-      "de": "Zeichnet nur Änderungen dieser App auf; sensible Daten werden ausgeblendet.",
-      "es": "Registra solo los cambios de esta app; los datos privados se ocultan automáticamente.",
-      "pt": "Registra apenas alterações deste app; dados privados são ocultados automaticamente.",
-      "ru": "Записываются только изменения этого приложения; личные данные скрыты автоматически.",
-      "ar": "يسجل تغييرات هذا التطبيق فقط؛ يتم إخفاء المعلومات الخاصة تلقائياً.",
-      "hi": "केवल इस ऐप के बदलाव दर्ज होते हैं; निजी जानकारी स्वतः छिपी रहती है।"
-    },
-    "导出脱敏日志": {
-      "zh-TW": "匯出去識別化日誌",
-      "en": "Export Sanitized Log",
-      "ja": "マスク済みログをコピー",
-      "ko": "가림 처리된 로그 복사",
-      "fr": "Copier le journal anonymisé",
-      "de": "Bereinigtes Protokoll kopieren",
-      "es": "Copiar registro depurado",
-      "pt": "Copiar registro anonimizado",
-      "ru": "Копировать очищенный журнал",
-      "ar": "تصدير السجل المنقح",
-      "hi": "सैनिटाइज़्ड लॉग कॉपी करें"
-    },
-    "脱敏日志已复制": {
-      "zh-TW": "去識別化日誌已複製",
-      "en": "Sanitized log copied",
-      "ja": "ログをコピーしました",
-      "ko": "로그 복사됨",
-      "fr": "Journal copié",
-      "de": "Protokoll kopiert",
-      "es": "Registro copiado",
-      "pt": "Registro copiado",
-      "ru": "Журнал скопирован",
-      "ar": "تم نسخ السجل",
-      "hi": "लॉग कॉपी किया गया"
-    },
-    "仅 AI": {
-      "zh-TW": "僅 AI",
-      "en": "AI Only",
-      "ja": "AI のみ",
-      "ko": "AI만",
-      "fr": "IA uniquement",
-      "de": "Nur AI",
-      "es": "Solo IA",
-      "pt": "Somente IA",
-      "ru": "Только ИИ",
-      "ar": "الذكاء الاصطناعي فقط",
-      "hi": "केवल AI"
-    },
-    "仅自己": {
-      "zh-TW": "僅自己",
-      "en": "You Only",
-      "ja": "自分のみ",
-      "ko": "본인만",
-      "fr": "Vous seul",
-      "de": "Nur Du",
-      "es": "Solo tú",
-      "pt": "Somente você",
-      "ru": "Только вы",
-      "ar": "أنت فقط",
-      "hi": "केवल आप"
-    },
-    "高影响": {
-      "zh-TW": "高影響",
-      "en": "High Impact",
-      "ja": "高影響",
-      "ko": "높은 영향",
-      "fr": "Impact élevé",
-      "de": "Hohe Wirkung",
-      "es": "Alto impacto",
-      "pt": "Alto impacto",
-      "ru": "Высокий риск",
-      "ar": "تأثير عالٍ",
-      "hi": "उच्च प्रभाव"
-    },
-    "失败": {
-      "zh-TW": "失敗",
-      "en": "Failed",
-      "ja": "失敗",
-      "ko": "실패",
-      "fr": "Échoué",
-      "de": "Fehlgeschlagen",
-      "es": "Fallidos",
-      "pt": "Falhas",
-      "ru": "Ошибки",
-      "ar": "فشل",
-      "hi": "विफल"
-    },
-    "暂无操作记录": {
-      "zh-TW": "尚無操作記錄",
-      "en": "No activity recorded yet.",
-      "ja": "操作履歴はまだありません。",
-      "ko": "기록된 활동이 아직 없습니다.",
-      "fr": "Aucune activité enregistrée.",
-      "de": "Noch keine Aktivitäten aufgezeichnet.",
-      "es": "Aún no hay actividad registrada.",
-      "pt": "Nenhuma atividade registrada ainda.",
-      "ru": "Записей пока нет.",
-      "ar": "لا توجد أنشطة مسجلة بعد.",
-      "hi": "अभी तक कोई गतिविधि दर्ज नहीं है।"
-    },
-    "已撤销": {
-      "zh-TW": "已撤銷",
-      "en": "Reverted",
-      "ja": "元に戻しました",
-      "ko": "되돌림됨",
-      "fr": "Annulé",
-      "de": "Rückgängig",
-      "es": "Revertido",
-      "pt": "Revertido",
-      "ru": "Отменено",
-      "ar": "تم التراجع",
-      "hi": "पूर्ववत किया गया"
-    },
-    "撤销": {
-      "zh-TW": "撤銷",
-      "en": "Undo",
-      "ja": "元に戻す",
-      "ko": "실행 취소",
-      "fr": "Annuler",
-      "de": "Rückgängig",
-      "es": "Deshacer",
-      "pt": "Desfazer",
-      "ru": "Отменить",
-      "ar": "تراجع",
-      "hi": "पूर्ववत"
-    },
-    "修改前": {
-      "zh-TW": "修改前",
-      "en": "Before",
-      "ja": "変更前",
-      "ko": "변경 전",
-      "fr": "Avant",
-      "de": "Vorher",
-      "es": "Antes",
-      "pt": "Antes",
-      "ru": "До",
-      "ar": "قبل",
-      "hi": "पहले"
-    },
-    "修改后": {
-      "zh-TW": "修改後",
-      "en": "After",
-      "ja": "変更後",
-      "ko": "변경 후",
-      "fr": "Après",
-      "de": "Nachher",
-      "es": "Después",
-      "pt": "Depois",
-      "ru": "После",
-      "ar": "بعد",
-      "hi": "बाद में"
-    },
-    "恢复到此节点": {
-      "zh-TW": "還原到此節點",
-      "en": "Restore to Here",
-      "ja": "この時点へ復元",
-      "ko": "이 시점으로 복원",
-      "fr": "Restaurer ici",
-      "de": "Bis hierher wiederherstellen",
-      "es": "Restaurar aquí",
-      "pt": "Restaurar aqui",
-      "ru": "Восстановить сюда",
-      "ar": "استعادة إلى هنا",
-      "hi": "यहाँ तक पुनर्स्थापित करें"
-    },
-    "全球最快": {
-      "zh-TW": "全球最快",
-      "en": "Global Fastest",
-      "ja": "グローバル最速",
-      "ko": "전체 자동 최저 지연",
-      "fr": "Plus rapide global",
-      "de": "Global Schnellster",
-      "es": "Más rápido global",
-      "pt": "Mais rápido global",
-      "ru": "Самый быстрый",
-      "ar": "الأسرع عالمياً",
-      "hi": "सबसे तेज़ स्वचालित"
-    },
-    "{0} · 自动最快": {
-      "zh-TW": "{0} · 自動最快",
-      "en": "{0} · Auto Fastest",
-      "ja": "{0} · 自動最速",
-      "ko": "{0} · 자동 최저 지연",
-      "fr": "{0} · Plus rapide",
-      "de": "{0} · Schnellster",
-      "es": "{0} · Más rápido",
-      "pt": "{0} · Mais rápido",
-      "ru": "{0} · Самый быстрый",
-      "ar": "{0} · الأسرع تلقائياً",
-      "hi": "{0} · सबसे तेज़"
-    },
-    "正在加载语言包…": {
-      "zh-TW": "正在載入語言包…",
-      "en": "Loading language pack…",
-      "ja": "言語パックを読み込み中…",
-      "ko": "언어 팩 불러오는 중…",
-      "fr": "Chargement du pack de langue…",
-      "de": "Sprachpaket wird geladen…",
-      "es": "Cargando paquete de idioma…",
-      "pt": "Carregando pacote de idioma…",
-      "ru": "Загрузка языкового пакета…",
-      "ar": "جارٍ تحميل حزمة اللغة…",
-      "hi": "भाषा पैक लोड हो रहा है…"
-    },
-    "加载中…": {
-      "zh-TW": "載入中…",
-      "en": "Loading…",
-      "ja": "読み込み中…",
-      "ko": "불러오는 중…",
-      "fr": "Chargement…",
-      "de": "Laden…",
-      "es": "Cargando…",
-      "pt": "Carregando…",
-      "ru": "Загрузка…",
-      "ar": "جارٍ التحميل…",
-      "hi": "लोड हो रहा है…"
-    },
-    "正在加载": {
-      "zh-TW": "正在載入",
-      "en": "Loading",
-      "ja": "読み込み中:",
-      "ko": "불러오는 중:",
-      "fr": "Chargement",
-      "de": "Laden",
-      "es": "Cargando",
-      "pt": "Carregando",
-      "ru": "Загрузка",
-      "ar": "جارٍ تحميل",
-      "hi": "लोड हो रहा है"
-    },
-    "语言包…": {
-      "zh-TW": "語言包…",
-      "en": "language pack…",
-      "ja": "言語パック…",
-      "ko": "언어 팩…",
-      "fr": "pack de langue…",
-      "de": "Sprachpaket…",
-      "es": "paquete de idioma…",
-      "pt": "pacote de idioma…",
-      "ru": "языковой пакет…",
-      "ar": "حزمة اللغة…",
-      "hi": "भाषा पैक…"
-    },
-    "正在加载 {0} 语言包…": {
-      "zh-TW": "正在載入 {0} 語言包…",
-      "en": "Loading {0} language pack…",
-      "ja": "読み込み中: {0} 言語パック…",
-      "ko": "불러오는 중: {0} 언어 팩…",
-      "fr": "Chargement {0} pack de langue…",
-      "de": "Laden {0} Sprachpaket…",
-      "es": "Cargando {0} paquete de idioma…",
-      "pt": "Carregando {0} pacote de idioma…",
-      "ru": "Загрузка {0} языковой пакет…",
-      "ar": "جارٍ تحميل {0} حزمة اللغة…",
-      "hi": "लोड हो रहा है {0} भाषा पैक…"
     }
   }
 }

@@ -247,7 +247,11 @@ struct FlxMacApp: App {
 
         let rpcClient = EmbeddedDaemonHolder.shared.bootstrapIfBundled()
         let prefsStore = SovereignPrefsStore()
-        let brainStore = SovereignBrainStore()
+        #if !FLX_LEAN_RELEASE
+        let brainStore: SovereignBrainStore? = SovereignBrainStore()
+        #else
+        let brainStore: SovereignBrainStore? = nil
+        #endif
         let theme = ThemeController(
             systemAppearance: initialAppearance,
             initialPreference: prefsStore.hasLoadedFile ? prefsStore.current.themePreference : nil
@@ -280,24 +284,18 @@ struct FlxMacApp: App {
             vm?.syncLaunchAtLoginStatus()
             vm?.startPermissionCenter()
             vm?.startSovereignPrefsSync()
+            #if !FLX_LEAN_RELEASE
             vm?.startSovereignBrainSync()
+            #endif
         }
         EmbeddedDaemonHolder.shared.registerTerminationCleanup { [weak vm] in
-            if Thread.isMainThread {
-                MainActor.assumeIsolated {
-                    vm?.stopNetworkWakeObserver()
-                    vm?.stopPermissionCenter()
-                    vm?.stopSovereignPrefsSync()
-                    vm?.stopSovereignBrainSync()
-                }
-            } else {
-                Task { @MainActor in
-                    vm?.stopNetworkWakeObserver()
-                    vm?.stopPermissionCenter()
-                    vm?.stopSovereignPrefsSync()
-                    vm?.stopSovereignBrainSync()
-                }
+            let cleanup: @MainActor () -> Void = {
+                vm?.stopNetworkWakeObserver(); vm?.stopPermissionCenter(); vm?.stopSovereignPrefsSync()
+                #if !FLX_LEAN_RELEASE
+                vm?.stopSovereignBrainSync()
+                #endif
             }
+            if Thread.isMainThread { MainActor.assumeIsolated(cleanup) } else { Task { @MainActor in cleanup() } }
         }
 
         _themeController = StateObject(wrappedValue: theme)
@@ -351,28 +349,25 @@ struct FlxMacApp: App {
                 }
                 .keyboardShortcut("t", modifiers: [.command])
 
+                #if !FLX_LEAN_RELEASE
                 if viewModel.releaseScope.showsLiveConnections {
-                    Button(localeStore.ui("liveconn.open_entry")) {
-                        viewModel.openLiveConnectionsSheet()
-                    }
-                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                    Button(localeStore.ui("liveconn.open_entry")) { viewModel.openLiveConnectionsSheet() }
+                        .keyboardShortcut("l", modifiers: [.command, .shift])
                 }
+                #endif
             }
         }
 
+        #if !FLX_LEAN_RELEASE
         Window(localeStore.ui(_Uk.settings_title), id: "settings") {
             SettingsWindowContent(
-                viewModel: viewModel,
-                themeController: themeController,
-                localeStore: localeStore,
-                openMainWindow: {
-                    openWindow(id: "main")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
+                viewModel: viewModel, themeController: themeController, localeStore: localeStore,
+                openMainWindow: { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
             )
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 760, height: 520)
+        #endif
 
         MenuBarExtra {
             MenuBarPopoverView(

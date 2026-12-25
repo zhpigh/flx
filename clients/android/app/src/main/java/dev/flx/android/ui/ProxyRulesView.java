@@ -15,7 +15,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
@@ -179,7 +178,7 @@ public final class ProxyRulesView {
         footer.addView(FlxUiKit.ghostAction(ctx, p, s.t("rules.manage"), v -> cb.onOpenRuleDbSheet()));
         footer.addView(FlxUiKit.ghostAction(ctx, p, s.t("rules.check_update"), v -> {
             cb.onCheckRuleDbUpdate();
-            Toast.makeText(ctx, s.t("rules.updated_toast"), Toast.LENGTH_SHORT).show();
+            FlxToast.show(ctx, s.t("rules.updated_toast"));
         }));
         root.addView(footer);
         return root;

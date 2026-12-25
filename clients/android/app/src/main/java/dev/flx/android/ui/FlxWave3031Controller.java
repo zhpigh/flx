@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
-import android.widget.Toast;
 import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxFeedbackSanitizer;
 import dev.flx.android.model.FlxFeedbackSanitizer.FeedbackPreview;
@@ -109,7 +108,7 @@ public final class FlxWave3031Controller {
             }
             @Override public void onCreateGroup(String name) {
                 if (draftPoolNodeIds.isEmpty()) {
-                    Toast.makeText(activity, FlxStrings.resolve(stateStore.getLocaleId()).t("w31.select_node_hint"), Toast.LENGTH_SHORT).show();
+                    FlxToast.show(activity, FlxStrings.resolve(stateStore.getLocaleId()).t("w31.select_node_hint"));
                     return;
                 }
                 w31Store.upsertGroup(name, new ArrayList<>(draftPoolNodeIds), FlxWave3031Models.STRATEGY_FASTEST, draftStrictHold);

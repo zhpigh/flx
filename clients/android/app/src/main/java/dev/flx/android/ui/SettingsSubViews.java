@@ -16,7 +16,6 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxRulesAuditStore.AuditEntry;
 import dev.flx.android.model.FlxStateStore;
@@ -81,7 +80,7 @@ public final class SettingsSubViews {
                 v -> { if (expandedLogs != null && !expandedLogs.remove(idx)) expandedLogs.add(idx); cb.onStateChanged(); },
                 v -> {
                     if (undoneLogs != null) undoneLogs.add(idx);
-                    Toast.makeText(ctx, s.t("common.undone") + ": " + title, Toast.LENGTH_SHORT).show();
+                    FlxToast.show(ctx, s.t("common.undone") + ": " + title);
                     cb.onStateChanged();
                 }));
             shown++;
@@ -262,7 +261,7 @@ public final class SettingsSubViews {
             String val = "http://127.0.0.1:" + store.getMixedPort();
             ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-port", val));
-            Toast.makeText(ctx, s.t("common.copied") + " " + val, Toast.LENGTH_SHORT).show();
+            FlxToast.show(ctx, s.t("common.copied") + " " + val);
         }));
         netCard.addView(portRow);
         netCard.addView(FlxUiKit.hairline(ctx, p, 0));
@@ -314,7 +313,7 @@ public final class SettingsSubViews {
         relayRow.addView(rIn);
         relayRow.addView(smallBtn(ctx, p, s.t("common.save"), v -> {
             store.setFallbackRelay(rIn.getText().toString().trim());
-            Toast.makeText(ctx, s.t("common.save"), Toast.LENGTH_SHORT).show();
+            FlxToast.show(ctx, s.t("common.save"));
             cb.onStateChanged();
         }));
         relayRow.addView(relayControls);

@@ -48,6 +48,8 @@ public final class FlxSheets {
 
     public static boolean isShowing() { return (activeDialog != null && activeDialog.isShowing()) || FlxPopoverBubble.isShowing(); }
 
+    static Dialog activeDialogWindow() { return activeDialog; }
+
     public static void bindFabView(View fab) {
         boundFab = fab;
         if (fab != null) fab.setVisibility(activeDialog != null && activeDialog.isShowing() ? View.GONE : View.VISIBLE);

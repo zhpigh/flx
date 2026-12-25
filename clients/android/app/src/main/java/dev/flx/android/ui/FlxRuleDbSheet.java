@@ -14,7 +14,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 import dev.flx.android.model.FlxV1Models.RemoteRuleSet;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
 
@@ -58,7 +57,7 @@ final class FlxRuleDbSheet {
                 r1.addView(c1);
                 r1.addView(FlxNavHeader.chipBtn(act, p, zh ? "\u7ACB\u5373\u66F4\u65B0" : "Update", v -> {
                     v1.geoVersion = zh ? "v2026.12.24 (\u6700\u65B0)" : "v2026.12.24 (Latest)";
-                    Toast.makeText(act, s.t("rules.updated_toast"), Toast.LENGTH_SHORT).show();
+                    FlxToast.show(act, s.t("rules.updated_toast"));
                     run();
                     if (onChanged != null) onChanged.run();
                 }));
@@ -95,7 +94,7 @@ final class FlxRuleDbSheet {
                 if (!DEFAULT_GEO_URL.equals(v1.geoSourceUrl)) {
                     uHdr.addView(FlxUiKit.ghostAction(act, p, zh ? "\u6062\u590D\u9ED8\u8BA4" : "Reset", v -> {
                         v1.geoSourceUrl = DEFAULT_GEO_URL;
-                        Toast.makeText(act, zh ? "\u5DF2\u6062\u590D\u9ED8\u8BA4\u89C4\u5219\u5E93\u6E90" : "Restored default URL", Toast.LENGTH_SHORT).show();
+                        FlxToast.show(act, zh ? "\u5DF2\u6062\u590D\u9ED8\u8BA4\u89C4\u5219\u5E93\u6E90" : "Restored default URL");
                         run();
                     }));
                 }
@@ -147,7 +146,7 @@ final class FlxRuleDbSheet {
                     uRow.addView(ruIn);
                     TextView addRsBtn = FlxProxySheets.footerActionBtn(act, p, s.t("common.add"), true, v -> {
                         String u = ruIn.getText().toString().trim();
-                        if (u.isEmpty()) { Toast.makeText(act, zh ? "\u8BF7\u586B\u5199\u89C4\u5219\u96C6\u94FE\u63A5" : "Enter rule set URL", Toast.LENGTH_SHORT).show(); return; }
+                        if (u.isEmpty()) { FlxToast.show(act, zh ? "\u8BF7\u586B\u5199\u89C4\u5219\u96C6\u94FE\u63A5" : "Enter rule set URL"); return; }
                         String nm = nmIn.getText().toString().trim();
                         if (nm.isEmpty()) nm = zh ? "\u81EA\u5B9A\u4E49\u89C4\u5219\u96C6" : "Custom Set";
                         v1.remoteRuleSets.add(new RemoteRuleSet("rs" + System.currentTimeMillis(), nm, u,
@@ -188,7 +187,7 @@ final class FlxRuleDbSheet {
                         row.addView(col);
                         row.addView(iconCell(act, p, FlxIcons.Kind.REFRESH, v -> {
                             rs.updated = zh ? "\u521A\u521A" : "Just now";
-                            Toast.makeText(act, (zh ? "\u5DF2\u5237\u65B0\u89C4\u5219\u96C6\uFF1A" : "Refreshed ") + rs.name, Toast.LENGTH_SHORT).show();
+                            FlxToast.show(act, (zh ? "\u5DF2\u5237\u65B0\u89C4\u5219\u96C6\uFF1A" : "Refreshed ") + rs.name);
                             run();
                         }));
                         row.addView(iconCell(act, p, FlxIcons.Kind.CLOSE, v -> { v1.remoteRuleSets.remove(idx); run(); }));

@@ -36,6 +36,8 @@ pub mod multipath_wire;
 pub mod nat;
 pub mod nat_birthday;
 pub mod nat_traversal;
+pub mod nearby;
+mod nearby_wire;
 pub mod onion;
 mod onion_wire;
 pub mod ori_crdt_sync;
@@ -174,6 +176,12 @@ pub use nat_traversal::{
     encode_nat_pmp_udp_response, encode_pcp_map_response, encode_stun_change_request,
     infer_port_stride, peek_traversal_relay_header, probe_stun_concurrent,
     probe_stun_ordered_socket, probe_stun_with_filtering,
+};
+pub use nearby::{
+    DEFAULT_NEARBY_TTL_MS, DiscoveredNearbyDevice, LocalNearbyIdentity, MAX_NEARBY_BEACON_BYTES,
+    MAX_NEARBY_DEVICES, NEARBY_BEACON_MAGIC, NEARBY_DISCOVERY_UDP_PORT, NEARBY_MULTICAST_GROUP_V4,
+    NearbyDiscoveryService, NearbyError, current_nearby_os_type, derive_sas_code,
+    derive_sas_code_hex, seal_nearby_beacon,
 };
 pub use onion::{
     MAX_ONION_HOPS, MIN_ONION_HOPS, ONION_HEADER_LEN, ONION_VERSION, OnionError, OnionHopSpec,

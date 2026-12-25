@@ -155,7 +155,11 @@ struct MainControlWindow: View {
         }
         .flxOnAppear {
             viewModel.icebergState.onOpenSettingsWindow = {
+                #if FLX_LEAN_RELEASE
+                vm.openSettings(section: vm.activeSettingsSection)
+                #else
                 openWindow(id: "settings")
+                #endif
                 NSApp.activate(ignoringOtherApps: true)
             }
             localeStore.prewarmArchiveInBackground()

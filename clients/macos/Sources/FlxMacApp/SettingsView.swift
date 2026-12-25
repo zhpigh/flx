@@ -4,6 +4,7 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
+#if !FLX_LEAN_RELEASE
 /// Standard standalone macOS Settings window (`760 × 520`, `⌘,` open, `Esc` close).
 /// Strictly inherits live light/dark appearance (zero dark-mode white popups) and mounts
 /// Settings-scoped overlays (`⌘K`, R2/R3 confirm, Dead-Man banner, Undo toast, Pre-Prompt, Brain Share).
@@ -48,15 +49,18 @@ struct SettingsWindowContent: View {
     }
 
     private func handleEscapeKey() {
-        if viewModel.icebergState.isCommandPalettePresented { viewModel.closeCommandPalette() }
-        else if viewModel.icebergState.activeConfirmPrompt != nil { viewModel.cancelIcebergModal() }
-        else if viewModel.brainState.editingEndpointId != nil { viewModel.cancelEditingBrainEndpoint() }
-        else if viewModel.brainState.addModelExpanded { viewModel.brainState.addModelExpanded = false; viewModel.brainState.notifyChange() }
-        else if viewModel.brainState.isShareModalPresented { viewModel.dismissBrainShareModal() }
-        else if viewModel.permissionCenter.activePrePrompt != nil { viewModel.permissionCenter.dismissPrePrompt() }
-        else { viewModel.closeSettingsWindow(); dismissWindow(id: "settings") }
+        if viewModel.icebergState.isCommandPalettePresented { viewModel.closeCommandPalette(); return }
+        if viewModel.icebergState.activeConfirmPrompt != nil { viewModel.cancelIcebergModal(); return }
+        #if !FLX_LEAN_RELEASE
+        if viewModel.brainState.editingEndpointId != nil { viewModel.cancelEditingBrainEndpoint(); return }
+        if viewModel.brainState.addModelExpanded { viewModel.brainState.addModelExpanded = false; viewModel.brainState.notifyChange(); return }
+        if viewModel.brainState.isShareModalPresented { viewModel.dismissBrainShareModal(); return }
+        #endif
+        if viewModel.permissionCenter.activePrePrompt != nil { viewModel.permissionCenter.dismissPrePrompt(); return }
+        viewModel.closeSettingsWindow(); dismissWindow(id: "settings")
     }
 }
+#endif
 
 /// Full-window pushed Settings view (`← 返回` + 6 V1 tabs: `通用`, `开放接入`, `系统权限`, `操作日志`, `高级`, `关于`).
 struct SettingsView: View {
@@ -140,34 +144,47 @@ struct SettingsView: View {
     private func activeSectionContent(_ p: FlxCraftPalette) -> AnyView {
         switch activeSection {
         case .general:
-            if viewModel.releaseScope == .v1 {
-                return V1AdvancedAndAboutViews.generalSection(
-                    viewModel: viewModel, themeController: themeController, localeStore: localeStore,
-                    palette: p, languagePicker: languagePickerControl, onSaved: flashSavedBadge
-                )
-            }
+            #if FLX_LEAN_RELEASE
+            return V1AdvancedAndAboutViews.generalSection(viewModel: viewModel, themeController: themeController, localeStore: localeStore, palette: p, languagePicker: languagePickerControl, onSaved: flashSavedBadge)
+            #else
+            if viewModel.releaseScope == .v1 { return V1AdvancedAndAboutViews.generalSection(viewModel: viewModel, themeController: themeController, localeStore: localeStore, palette: p, languagePicker: languagePickerControl, onSaved: flashSavedBadge) }
             return generalCard
-        case .openAccess:
-            return V1OpenAccessSettingsView.view(viewModel: viewModel, localeStore: localeStore, palette: p, onSaved: flashSavedBadge)
+            #endif
+        case .openAccess: return V1OpenAccessSettingsView.view(viewModel: viewModel, localeStore: localeStore, palette: p, onSaved: flashSavedBadge)
         case .proxyRouting:
-            return SettingsExtraSectionsUI.proxyRoutingSection(
-                viewModel: viewModel, localeStore: localeStore, palette: p, openMainWindow: openMainWindow, onSaved: flashSavedBadge
-            )
+            #if FLX_LEAN_RELEASE
+            return AnyView(EmptyView())
+            #else
+            return SettingsExtraSectionsUI.proxyRoutingSection(viewModel: viewModel, localeStore: localeStore, palette: p, openMainWindow: openMainWindow, onSaved: flashSavedBadge)
+            #endif
         case .mesh:
-            return SettingsExtraSectionsUI.meshSection(
-                viewModel: viewModel, localeStore: localeStore, palette: p, openMainWindow: openMainWindow, onSaved: flashSavedBadge
-            )
-        case .aiModels: return aiModelsCard
+            #if FLX_LEAN_RELEASE
+            return AnyView(EmptyView())
+            #else
+            return SettingsExtraSectionsUI.meshSection(viewModel: viewModel, localeStore: localeStore, palette: p, openMainWindow: openMainWindow, onSaved: flashSavedBadge)
+            #endif
+        case .aiModels:
+            #if FLX_LEAN_RELEASE
+            return AnyView(EmptyView())
+            #else
+            return aiModelsCard
+            #endif
         case .permissions: return FlxPermissionsUI.settingsSection(viewModel: viewModel, localeStore: localeStore, palette: p)
         case .activityLog: return IcebergSettingsUI.auditLogPanel(viewModel: viewModel, localeStore: localeStore, palette: p)
-        case .feedback: return feedbackCard
+        case .feedback:
+            #if FLX_LEAN_RELEASE
+            return AnyView(EmptyView())
+            #else
+            return feedbackCard
+            #endif
         case .advanced:
-            if viewModel.releaseScope == .v1 {
-                return V1AdvancedAndAboutViews.advancedSection(viewModel: viewModel, localeStore: localeStore, palette: p, onSaved: flashSavedBadge)
-            }
+            #if FLX_LEAN_RELEASE
+            return V1AdvancedAndAboutViews.advancedSection(viewModel: viewModel, localeStore: localeStore, palette: p, onSaved: flashSavedBadge)
+            #else
+            if viewModel.releaseScope == .v1 { return V1AdvancedAndAboutViews.advancedSection(viewModel: viewModel, localeStore: localeStore, palette: p, onSaved: flashSavedBadge) }
             return advancedCard
-        case .about:
-            return V1AdvancedAndAboutViews.aboutSection(viewModel: viewModel, localeStore: localeStore, palette: p)
+            #endif
+        case .about: return V1AdvancedAndAboutViews.aboutSection(viewModel: viewModel, localeStore: localeStore, palette: p)
         }
     }
 
@@ -225,6 +242,7 @@ struct SettingsView: View {
 
     // MARK: - Section Cards
 
+    #if !FLX_LEAN_RELEASE
     @inline(never)
     private func sectionCard(titleKey: String? = nil, _ rows: [AnyView]) -> AnyView {
         let p = palette
@@ -240,15 +258,10 @@ struct SettingsView: View {
 
     /// General strictly contains 3 items in V2: Appearance, Language, Launch at Login (`Sync to Other Apps` lives in `⌘K`).
     private var generalCard: AnyView { sectionCard([themeRow, languageRow, launchAtLoginRow]) }
-    #if !FLX_LEAN_RELEASE
     private var aiModelsCard: AnyView { FlxBrainSettingsUI.settingsSection(viewModel: viewModel, localeStore: localeStore, palette: palette) }
     private var feedbackCard: AnyView {
         AnyView(FeedbackFormView(viewModel: viewModel, themeController: themeController, localeStore: localeStore, embeddedInSettings: true))
     }
-    #else
-    private var aiModelsCard: AnyView { V1OpenAccessSettingsView.view(viewModel: viewModel, localeStore: localeStore, palette: palette, onSaved: flashSavedBadge) }
-    private var feedbackCard: AnyView { generalCard }
-    #endif
 
     @inline(never)
     private func labeledRow(icon: String, titleKey: String, hintKey: String? = nil, trailing: AnyView) -> AnyView {
@@ -268,6 +281,7 @@ struct SettingsView: View {
             }
         ).flxPadH(16).flxFrame(height: 52)
     }
+    #endif
 
     private var languagePickerControl: AnyView {
         let p = palette
@@ -293,6 +307,7 @@ struct SettingsView: View {
         .flxShapeRR(8)
     }
 
+    #if !FLX_LEAN_RELEASE
     private var languageRow: AnyView {
         labeledRow(icon: "globe", titleKey: "prefs.language", trailing: languagePickerControl).flxPadH(16).flxFrame(height: 52)
     }
@@ -331,6 +346,7 @@ struct SettingsView: View {
         rows.append(contentsOf: IcebergSettingsUI.advancedIcebergRows(viewModel: viewModel, localeStore: localeStore, palette: p))
         return sectionCard(rows)
     }
+    #endif
 
     private func flashSavedBadge() {
         showSavedIndicator = true

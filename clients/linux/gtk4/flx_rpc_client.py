@@ -161,6 +161,12 @@ class FlxLinuxRpcClient:
     def forget_peer(self, peer_id: str, locale: Optional[str] = None) -> Dict[str, Any]:
         return self.call("mesh.forget", self._human_params({"peer_id": peer_id}), locale)
 
+    def mesh_nearby_discover(self, timeout_ms: int = 400, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("mesh.nearby_discover", self._human_params({"timeout_ms": int(timeout_ms)}), locale)
+
+    def mesh_sas_code(self, peer_pubkey_hex: str, locale: Optional[str] = None) -> Dict[str, Any]:
+        return self.call("mesh.sas_code", self._human_params({"peer_pubkey_hex": peer_pubkey_hex}), locale)
+
     def decide_subscription_share(self, request_id: str, decision: str, locale: Optional[str] = None) -> Dict[str, Any]:
         wire = decision if decision in SUBSCRIPTION_SHARE_DECISIONS else "reject"
         return self.call(

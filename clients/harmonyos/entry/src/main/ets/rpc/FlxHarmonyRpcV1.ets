@@ -109,6 +109,14 @@ export class FlxHarmonyRpcV1 {
     return this.rpc.call('mesh.relay_set', this.human(extra), locale);
   }
 
+  meshNearbyDiscover(timeoutMs: number = 400, locale?: string): string {
+    return this.rpc.call('mesh.nearby_discover', this.human({ timeout_ms: timeoutMs }), locale);
+  }
+
+  meshSasCode(peerPubkeyHex: string, locale?: string): string {
+    return this.rpc.call('mesh.sas_code', this.human({ peer_pubkey_hex: peerPubkeyHex }), locale);
+  }
+
   backupExport(passphrase: string, outputPath: string, locale?: string): string {
     return this.rpc.call('backup.export', this.human({
       passphrase: passphrase,

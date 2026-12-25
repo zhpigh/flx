@@ -9,7 +9,6 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Handler;
 import android.provider.OpenableColumns;
-import android.widget.Toast;
 import dev.flx.android.mesh.FlxMeshVirtualLan;
 import dev.flx.android.mesh.Fxt1TransferClient;
 import dev.flx.android.mesh.MeshLocalServer;
@@ -179,7 +178,7 @@ public final class FlxMeshController {
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText("flx_pair", text));
             String msg = FlxStrings.resolve(store.getLocaleId()).t("common.copied");
-            main.post(() -> Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show());
+            main.post(() -> FlxToast.show(ctx, msg));
         }
     }
 

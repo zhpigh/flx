@@ -145,6 +145,27 @@ public extension FlxIosRpcBuilder {
         )
     }
 
+    static func meshNearbyDiscover(scanMs: Int = 280, targets: [String] = [], locale: String? = nil) -> String {
+        var extra: [String: Any] = ["scan_ms": scanMs]
+        if !targets.isEmpty { extra["targets"] = targets }
+        return requestJson(
+            method: "mesh.nearby_discover",
+            params: v1Human(extra),
+            locale: locale
+        )
+    }
+
+    static func meshSasCode(peerPubkeyHex: String? = nil, peerId: String? = nil, locale: String? = nil) -> String {
+        var extra: [String: Any] = [:]
+        if let peerPubkeyHex, !peerPubkeyHex.isEmpty { extra["peer_pubkey_hex"] = peerPubkeyHex }
+        if let peerId, !peerId.isEmpty { extra["peer_id"] = peerId }
+        return requestJson(
+            method: "mesh.sas_code",
+            params: v1Human(extra),
+            locale: locale
+        )
+    }
+
     // MARK: - Local Encrypted Backup (.flxbackup) & Reset Preferences
 
     static func backupExport(passphrase: String, outputPath: String, locale: String? = nil) -> String {

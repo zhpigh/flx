@@ -228,7 +228,7 @@ enum V1SharedUI {
                 minWidth: minWidth,
                 accessibilityLabel: label
             ) { isOpen in
-                flxH2(5, p.t(label, _fs(24, 1, 21, 1)), flxActionIcon(.chevDown, size: 11.5, color: (hovered || isOpen) ? p.textPrimary : p.textSecondary))
+                flxH2(5, p.t(label, _fs(24, 1, 21, 1)), flxActionIcon(isOpen ? .chevDown : .chevRight, size: 11.5, color: (hovered || isOpen) ? p.textPrimary : p.textSecondary))
                     .flxPadH(10).flxFrame(height: height)
                     .craftBg((hovered || isOpen) ? p.rowHoverFill : .clear, radius: 6)
                     .flxShapeRR(6)
@@ -248,7 +248,7 @@ enum V1SharedUI {
         _flxHoverState { hovered in
             flxMenu(
                 items,
-                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)).flxLineLimit(1, trunc: .tail), flxActionIcon(.chevDown, size: 11.5, color: p.textSecondary))
+                label: flxH2(5, p.t(label, _fs(24, 1, 21, 1)).flxLineLimit(1, trunc: .tail), flxActionIcon(.chevRight, size: 11.5, color: p.textSecondary))
                     .flxPadH(10).flxFrame(height: height)
                     .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6)
                     .flxShapeRR(6),

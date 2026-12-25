@@ -23,14 +23,8 @@ func V1MeshView(
     let onlineTotal = allPeers.filter(\.isConnected).count + 1
     let totalDevices = allPeers.count + 1
 
-    @MainActor func openPair(joinMode: Bool) {
-        viewModel.requestLocalNetworkActionFromUI {
-            viewModel.pairSheetInitialJoinMode = joinMode
-            viewModel.lastPairInspectResult = nil
-            viewModel.pairJoinError = nil
-            viewModel.isPairSheetPresented = true
-            if !joinMode { flxTask { await viewModel.createPairingCode() } }
-        }
+    @MainActor func openPair(shareTab: Bool) {
+        viewModel.openPairModal(shareTab: shareTab)
     }
 
     return _flxBagState(_FlxBag(s0: "all", s1: "", s2: "all")) { bag in
@@ -48,19 +42,19 @@ func V1MeshView(
         let activeLanId = selectedCircle?.circleId ?? "personal"
         let activeLanOn = !viewModel.v1State.lanDisabledIds.contains(activeLanId)
 
-        let plusBtn = V1SharedUI.primaryPlusButton(help: V1Copy.t(localeStore, "配对新设备"), palette: p) {
-            openPair(joinMode: false)
+        let plusBtn = V1SharedUI.primaryPlusButton(help: V1Copy.t(localeStore, "添加设备"), palette: p) {
+            openPair(shareTab: false)
         }
         let moreMenu: [FlxMenuItem] = [
-            .item(V1Copy.t(localeStore, "配对新设备"), icon: "qrcode") { openPair(joinMode: false) },
-            .item(V1Copy.t(localeStore, "输入配对码"), icon: "keyboard") { openPair(joinMode: true) },
+            .item(V1Copy.t(localeStore, "添加设备"), icon: "plus") { openPair(shareTab: false) },
+            .item(V1Copy.t(localeStore, "分享链接"), icon: "square.and.arrow.up") { openPair(shareTab: true) },
             .divider,
             .item(V1Copy.t(localeStore, "新增局域网"), icon: "plus.circle") { viewModel.wave3031.isNewCircleSheetPresented = true },
             .item(V1Copy.t(localeStore, "刷新设备状态"), icon: "arrow.clockwise") { flxTask { await viewModel.fetchDevicesCollections() } }
         ]
         let iconGroup = V1SharedUI.compactIconGroup([
             V1SharedUI.actionIcon(.qrScan, help: V1Copy.t(localeStore, "扫码配对"), palette: p) {
-                openPair(joinMode: true)
+                openPair(shareTab: false)
             },
             V1SharedUI.moreMenuButton(items: moreMenu, palette: p, boxW: 32, boxH: 28, help: V1Copy.t(localeStore, "更多操作"))
         ], palette: p)
@@ -127,7 +121,7 @@ func V1MeshView(
                         p.n(V1Copy.f(localeStore, "{0} 在线 · {1} 离线", "\(onlineTotal)", "\(offlineTotal)"), _fs(21, 0, 23))
                     ),
                     flxSpacer(4),
-                    p.b(V1Copy.t(localeStore, "配对设备"), nil, _bf(24, 8, 22, false, false)) { openPair(joinMode: false) },
+                    p.b(V1Copy.t(localeStore, "添加设备"), nil, _bf(24, 8, 22, false, false)) { openPair(shareTab: false) },
                     CraftToggleSwitch(isOn: activeLanOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: curLanLabel) { next in
                         if next { viewModel.v1State.lanDisabledIds.remove(activeLanId) }
                         else { viewModel.v1State.lanDisabledIds.insert(activeLanId) }
@@ -261,12 +255,13 @@ func V1MeshView(
             cardRows.append(p.div())
             cardRows.append(
                 flxVC3(8,
-                    p.t(V1Copy.t(localeStore, "当前局域网仅有本机"), _fs(26, 1, 21)),
-                    p.t(V1Copy.t(localeStore, "配对另一台装有 flx 的设备即可组成私密虚拟局域网"), _fs(23, 0, 22)),
-                    flxH2(8,
-                        p.pb(V1Copy.t(localeStore, "配对新设备"), nil, _bf(28, 12, 23, false, false)) { openPair(joinMode: false) },
-                        p.b(V1Copy.t(localeStore, "输入配对码"), nil, _bf(28, 12, 23, false, false)) { openPair(joinMode: true) }
-                    )
+                    p.t(V1Copy.t(localeStore, "连接你的所有设备"), _fs(27, 2, 21)),
+                    p.t(V1Copy.t(localeStore, "将电脑、手机、服务器与内网设备连成一张专属私密网络，随时随地安全直连"), _fs(23, 0, 22, 2))
+                        .flxTextAlign(.center).flxFlexFrame(maxWidth: 340),
+                    PairDeviceTabsUI.pairCtaButtons(palette: p, localeStore: localeStore, height: 29,
+                        onAdd: { openPair(shareTab: false) },
+                        onShare: { openPair(shareTab: true) }
+                    ).flxPad(.top, 2)
                 )
                 .flxFlexFrame(maxWidth: .infinity)
                 .flxPad(16, 22)
