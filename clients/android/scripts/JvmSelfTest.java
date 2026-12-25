@@ -9,9 +9,11 @@ import dev.flx.android.mesh.SovereignTransferClient;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.qr.FlxQrDecoder;
 import dev.flx.android.qr.FlxQrEncoder;
+import dev.flx.android.ui.FlxEdgeSwipeBack;
 import dev.flx.android.ui.FlxOpenAccessCatalog;
 import dev.flx.android.ui.FlxStrings;
 import dev.flx.android.ui.FlxStringsExtra;
+import dev.flx.android.ui.FlxUiKit;
 import dev.flx.android.ui.SettingsSubViews;
 import dev.flx.android.vpn.FlxRoutingEngine;
 import dev.flx.android.vpn.FlxVpnService;
@@ -295,7 +297,16 @@ public final class JvmSelfTest {
             || !SettingsSubViews.matchesActorFilter("error", "fail")) {
             throw new AssertionError("Audit log actor filter mismatch");
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit OK");
+        if (FlxUiKit.hairlinePx(null) != 1) {
+            throw new AssertionError("hairlinePx must return exact 1 physical pixel");
+        }
+        if (!FlxEdgeSwipeBack.shouldTriggerForTest(18f, 240f, 900f, 920f, 1080, 96, 192)
+            || !FlxEdgeSwipeBack.shouldTriggerForTest(1062f, 820f, 900f, 910f, 1080, 96, 192)
+            || FlxEdgeSwipeBack.shouldTriggerForTest(540f, 820f, 900f, 910f, 1080, 96, 192)
+            || FlxEdgeSwipeBack.shouldTriggerForTest(18f, 220f, 900f, 1300f, 1080, 96, 192)) {
+            throw new AssertionError("Edge swipe-back gesture detector failed geometry check");
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + 1px OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

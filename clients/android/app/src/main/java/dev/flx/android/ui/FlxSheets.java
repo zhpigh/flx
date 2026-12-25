@@ -43,6 +43,8 @@ public final class FlxSheets {
 
     private FlxSheets() { }
 
+    public static boolean isShowing() { return activeDialog != null && activeDialog.isShowing(); }
+
     public static void bindFabView(View fab) {
         boundFab = fab;
         if (fab != null) fab.setVisibility(activeDialog != null && activeDialog.isShowing() ? View.GONE : View.VISIBLE);

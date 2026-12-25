@@ -10,12 +10,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.view.Window;
@@ -42,8 +44,10 @@ public final class FlxQrScannerActivity extends Activity {
 
     private TextureView previewView;
     private View permissionOverlay;
-    private TextView torchBtn;
+    private FrameLayout torchBtn;
+    private ImageView torchIcon;
     private FlxQrCameraController cameraController;
+    private FlxEdgeSwipeBack swipeBack;
     private String scanMode = "any";
     private FlxStrings strings;
     private final AtomicBoolean delivered = new AtomicBoolean(false);
@@ -61,6 +65,7 @@ public final class FlxQrScannerActivity extends Activity {
             w.setStatusBarColor(Color.BLACK);
             w.setNavigationBarColor(Color.BLACK);
         }
+        swipeBack = new FlxEdgeSwipeBack(this);
         setContentView(buildContentView());
         cameraController = new FlxQrCameraController(this, previewView,
             payload -> runOnUiThread(() -> deliverScanResult(payload)));
@@ -92,9 +97,13 @@ public final class FlxQrScannerActivity extends Activity {
         root.addView(overlay);
 
         LinearLayout topBar = buildTopBar();
+        int initTop = FlxUiBars.resolveStatusBarHeightPx(this);
+        int initBot = FlxUiBars.resolveNavBarInsetPx(this);
+        topBar.setPadding(FlxUiKit.dp(this, 12), initTop + FlxUiKit.dp(this, 10), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 10));
         root.addView(topBar);
 
         LinearLayout botBar = buildBottomBar();
+        botBar.setPadding(FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 20), initBot + FlxUiKit.dp(this, 36));
         root.addView(botBar);
 
         permissionOverlay = buildPermissionOverlay(dark);
@@ -102,22 +111,34 @@ public final class FlxQrScannerActivity extends Activity {
         root.addView(permissionOverlay);
 
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int topInset;
-            int botInset;
+            int topInset = initTop;
+            int botInset = initBot;
             if (Build.VERSION.SDK_INT >= 30) {
-                topInset = insets.getInsets(WindowInsets.Type.statusBars()).top;
-                botInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                topInset = Math.max(insets.getInsets(WindowInsets.Type.statusBars()).top, initTop);
+                botInset = Math.max(insets.getInsets(WindowInsets.Type.navigationBars()).bottom, initBot);
             } else {
                 @SuppressWarnings("deprecation") int st = insets.getSystemWindowInsetTop();
                 @SuppressWarnings("deprecation") int nb = insets.getSystemWindowInsetBottom();
-                topInset = st;
-                botInset = nb;
+                topInset = Math.max(st, initTop);
+                botInset = Math.max(nb, initBot);
             }
             topBar.setPadding(FlxUiKit.dp(this, 12), topInset + FlxUiKit.dp(this, 10), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 10));
-            botBar.setPadding(FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 20), botInset + FlxUiKit.dp(this, 24));
+            botBar.setPadding(FlxUiKit.dp(this, 20), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 20), botInset + FlxUiKit.dp(this, 36));
             return insets;
         });
         return root;
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (swipeBack != null && swipeBack.onTouchEvent(ev, getResources().getDisplayMetrics().widthPixels, true, this::finish)) {
+            MotionEvent cancel = MotionEvent.obtain(ev);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            return true;
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     private LinearLayout buildTopBar() {
@@ -186,20 +207,34 @@ public final class FlxQrScannerActivity extends Activity {
         hint.setLayoutParams(hLp);
         botBar.addView(hint);
 
-        torchBtn = new TextView(this);
-        torchBtn.setText(isZh() ? "\u624B\u7535\u7B52" : "Flashlight");
-        torchBtn.setTextColor(Color.WHITE);
-        torchBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        torchBtn.setBackground(FlxUiKit.roundedRect(this, 0x66000000, 0x44FFFFFF, 20));
-        torchBtn.setPadding(FlxUiKit.dp(this, 18), FlxUiKit.dp(this, 9), FlxUiKit.dp(this, 18), FlxUiKit.dp(this, 9));
+        int btnSz = FlxUiKit.dp(this, 52);
+        torchBtn = new FrameLayout(this);
+        torchBtn.setLayoutParams(new LinearLayout.LayoutParams(btnSz, btnSz));
+        torchBtn.setContentDescription(isZh() ? "\u624B\u7535\u7B52" : "Flashlight");
+        torchIcon = new ImageView(this);
+        int icSz = FlxUiKit.dp(this, 22);
+        torchIcon.setLayoutParams(new FrameLayout.LayoutParams(icSz, icSz, Gravity.CENTER));
+        torchBtn.addView(torchIcon);
+        applyTorchStyle(false);
         torchBtn.setOnClickListener(v -> {
             if (cameraController == null) return;
-            boolean on = cameraController.toggleTorch();
-            torchBtn.setBackground(FlxUiKit.roundedRect(this, on ? Color.WHITE : 0x66000000, 0x44FFFFFF, 20));
-            torchBtn.setTextColor(on ? Color.BLACK : Color.WHITE);
+            applyTorchStyle(cameraController.toggleTorch());
         });
         botBar.addView(torchBtn);
         return botBar;
+    }
+
+    private void applyTorchStyle(boolean on) {
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(on ? Color.WHITE : 0x55000000);
+        circle.setStroke(FlxUiKit.hairlinePx(this), on ? Color.WHITE : 0x44FFFFFF);
+        torchBtn.setBackground(circle);
+        torchIcon.setImageDrawable(FlxIcons.create(
+            on ? FlxIcons.Kind.FLASHLIGHT_ON : FlxIcons.Kind.FLASHLIGHT,
+            on ? 0xFF111111 : Color.WHITE,
+            FlxUiKit.dp(this, 22)
+        ));
     }
 
     private View buildPermissionOverlay(FlxPalette dark) {

@@ -13,11 +13,11 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -193,22 +193,53 @@ final class FlxUiBars {
         View footerView,
         boolean cardSurface
     ) {
-        Dialog dialog = new Dialog(activity);
+        final FlxEdgeSwipeBack swipeBack = new FlxEdgeSwipeBack(activity);
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar) {
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                int sw = getContext().getResources().getDisplayMetrics().widthPixels;
+                if (swipeBack.onTouchEvent(ev, sw, true, this::dismiss)) {
+                    MotionEvent cancel = MotionEvent.obtain(ev);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(cancel);
+                    cancel.recycle();
+                    return true;
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCancelable(true);
         dialog.setCanceledOnTouchOutside(true);
 
         int screenH = computeVisibleHeightPx(activity);
-        int maxSheetH = (int) (screenH * 0.82f);
-        int navBarFallback = getNavBarHeightPx(activity);
+        int initTopInset = resolveStatusBarHeightPx(activity);
+        int initNavInset = resolveNavBarInsetPx(activity);
+        int sideGap = FlxUiKit.dp(activity, 12);
+        int bottomGap = FlxUiKit.dp(activity, 12);
+        int topGap = FlxUiKit.dp(activity, 24);
         int surfaceColor = cardSurface ? p.bgCard : p.bgCanvas;
-        int sidePad = FlxUiKit.dp(activity, 16);
-        int baseBottomPad = FlxUiKit.dp(activity, 24);
+        int cardSidePad = FlxUiKit.dp(activity, 16);
+        int cardBotPad = FlxUiKit.dp(activity, 16);
+        int reservedHeaderFooter = FlxUiKit.dp(activity, footerView != null ? 156 : 96);
 
-        MaxHeightLinearLayout sheet = new MaxHeightLinearLayout(activity, maxSheetH);
+        int initMaxCardH = Math.max(FlxUiKit.dp(activity, 220),
+            Math.min(screenH - initTopInset - initNavInset - FlxUiKit.dp(activity, 48), (int) (screenH * 0.82f)));
+
+        FrameLayout overlay = new FrameLayout(activity);
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+        overlay.setPadding(sideGap, initTopInset + topGap, sideGap, initNavInset + bottomGap);
+        overlay.setOnClickListener(v -> dialog.dismiss());
+
+        MaxHeightLinearLayout sheet = new MaxHeightLinearLayout(activity, initMaxCardH);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(FlxUiKit.topRoundedRect(activity, surfaceColor, p.borderStrong, 20));
-        sheet.setPadding(sidePad, FlxUiKit.dp(activity, 10), sidePad, baseBottomPad + navBarFallback);
+        sheet.setBackground(FlxUiKit.roundedRect(activity, surfaceColor, p.borderStrong, 18));
+        sheet.setPadding(cardSidePad, FlxUiKit.dp(activity, 10), cardSidePad, cardBotPad);
+        sheet.setClipToOutline(true);
+        sheet.setClickable(true);
+        sheet.setLayoutParams(new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+        ));
 
         View grab = new View(activity);
         grab.setBackground(FlxUiKit.roundedRect(activity, p.borderStrong, 0, 2));
@@ -252,9 +283,8 @@ final class FlxUiBars {
             sheet.addView(titleRow);
         }
 
-        int reservedHeaderFooter = FlxUiKit.dp(activity, footerView != null ? 156 : 96);
-        int maxBodyH = Math.max(FlxUiKit.dp(activity, 140), maxSheetH - reservedHeaderFooter - navBarFallback);
-        MaxHeightScrollView sv = new MaxHeightScrollView(activity, maxBodyH);
+        int initMaxBodyH = Math.max(FlxUiKit.dp(activity, 140), initMaxCardH - reservedHeaderFooter);
+        MaxHeightScrollView sv = new MaxHeightScrollView(activity, initMaxBodyH);
         sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         sv.addView(contentView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
@@ -274,73 +304,84 @@ final class FlxUiBars {
             ));
         }
 
-        sheet.setOnApplyWindowInsetsListener((v, insets) -> {
-            int insetBottom;
+        overlay.addView(sheet);
+        overlay.setOnApplyWindowInsetsListener((v, insets) -> {
+            int topIn = initTopInset;
+            int botIn = initNavInset;
             if (Build.VERSION.SDK_INT >= 30) {
-                insetBottom = insets.getInsets(WindowInsets.Type.navigationBars() | WindowInsets.Type.ime()).bottom;
+                int sysTop = insets.getInsets(WindowInsets.Type.statusBars()).top;
+                int navBot = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                int imeBot = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                topIn = Math.max(sysTop, initTopInset);
+                botIn = Math.max(Math.max(navBot, imeBot), initNavInset);
             } else {
-                @SuppressWarnings("deprecation")
-                int sysBot = insets.getSystemWindowInsetBottom();
-                insetBottom = Math.max(sysBot, navBarFallback);
+                @SuppressWarnings("deprecation") int sTop = insets.getSystemWindowInsetTop();
+                @SuppressWarnings("deprecation") int sBot = insets.getSystemWindowInsetBottom();
+                topIn = Math.max(sTop, initTopInset);
+                botIn = Math.max(sBot, initNavInset);
             }
-            v.setPadding(sidePad, FlxUiKit.dp(activity, 10), sidePad, baseBottomPad + insetBottom);
-            sv.setMaxHeight(Math.max(FlxUiKit.dp(activity, 120), maxSheetH - reservedHeaderFooter - insetBottom));
+            v.setPadding(sideGap, topIn + topGap, sideGap, botIn + bottomGap);
+            int availH = Math.max(FlxUiKit.dp(activity, 200), screenH - topIn - botIn - FlxUiKit.dp(activity, 48));
+            int capH = Math.min(availH, (int) (screenH * 0.82f));
+            sheet.setMaxHeight(capH);
+            sv.setMaxHeight(Math.max(FlxUiKit.dp(activity, 110), capH - reservedHeaderFooter));
             return insets;
         });
 
-        dialog.setContentView(sheet);
+        dialog.setContentView(overlay);
         Window w = dialog.getWindow();
         if (w != null) {
             w.getDecorView().setPadding(0, 0, 0, 0);
             w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            w.setNavigationBarColor(surfaceColor);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS | WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
             if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.gravity = Gravity.BOTTOM;
             lp.dimAmount = p.isLightSurface ? 0.36f : 0.56f;
             w.setAttributes(lp);
-            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            if (Build.VERSION.SDK_INT >= 30) {
-                View decor = w.getDecorView();
-                if (decor != null) {
-                    decor.post(() -> {
-                        try {
-                            WindowInsetsController ctrl = decor.getWindowInsetsController();
-                            if (ctrl != null) {
-                                int mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                                ctrl.setSystemBarsAppearance(p.isLightSurface ? mask : 0, mask);
-                            }
-                        } catch (Throwable ignored) { }
-                    });
-                }
-            }
         }
         dialog.show();
-        sheet.requestApplyInsets();
+        overlay.requestApplyInsets();
         return dialog;
     }
 
     static int computeVisibleHeightPx(Activity act) {
-        try {
-            if (Build.VERSION.SDK_INT >= 30) {
-                return act.getWindowManager().getCurrentWindowMetrics().getBounds().height();
-            }
-        } catch (Throwable ignored) { }
+        try { if (Build.VERSION.SDK_INT >= 30) return act.getWindowManager().getCurrentWindowMetrics().getBounds().height(); }
+        catch (Throwable ignored) { }
         DisplayMetrics dm = act.getResources().getDisplayMetrics();
         return dm != null ? dm.heightPixels : 2000;
     }
 
-    static int getNavBarHeightPx(Context ctx) {
-        int id = ctx.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-        if (id > 0) return ctx.getResources().getDimensionPixelSize(id);
-        return FlxUiKit.dp(ctx, 24);
+    static int resolveNavBarInsetPx(Activity act) { return resolveSystemBarInsetPx(act, false); }
+    static int resolveStatusBarHeightPx(Activity act) { return resolveSystemBarInsetPx(act, true); }
+
+    private static int resolveSystemBarInsetPx(Activity act, boolean top) {
+        try {
+            View decor = act.getWindow() != null ? act.getWindow().getDecorView() : null;
+            WindowInsets root = decor != null ? decor.getRootWindowInsets() : null;
+            if (root != null) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    int v = top ? root.getInsets(WindowInsets.Type.statusBars()).top : root.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                    if (v > 0) return v;
+                } else {
+                    @SuppressWarnings("deprecation") int v = top ? root.getSystemWindowInsetTop() : root.getSystemWindowInsetBottom();
+                    if (v > 0) return v;
+                }
+            }
+        } catch (Throwable ignored) { }
+        int id = act.getResources().getIdentifier(top ? "status_bar_height" : "navigation_bar_height", "dimen", "android");
+        return id > 0 ? act.getResources().getDimensionPixelSize(id) : FlxUiKit.dp(act, top ? 28 : 24);
     }
 
     private static final class MaxHeightLinearLayout extends LinearLayout {
-        private final int maxH;
+        private int maxH;
         MaxHeightLinearLayout(Context ctx, int maxH) { super(ctx); this.maxH = maxH; }
+        void setMaxHeight(int h) { if (this.maxH != h) { this.maxH = h; requestLayout(); } }
         @Override protected void onMeasure(int wSpec, int hSpec) {
             super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST));
         }

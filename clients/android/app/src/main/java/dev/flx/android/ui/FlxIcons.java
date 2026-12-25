@@ -22,7 +22,7 @@ public final class FlxIcons {
         CHEVRON_RIGHT, CHEVRON_DOWN, BACK, SEARCH,
         PHONE, LAPTOP, WIFI, BATTERY_BG, CAMERA, BELL,
         CLOSE, COPY, USER, AI_SPARK, WARN,
-        CLIPBOARD, IMAGE, HISTORY
+        CLIPBOARD, IMAGE, HISTORY, FLASHLIGHT, FLASHLIGHT_ON
     }
 
     public static Drawable create(Kind kind, int color, int sizePx) {

@@ -42,6 +42,8 @@ final class FlxIconsExtra {
             case CLIPBOARD: drawClipboard(c, stroke, ox, oy, s); break;
             case IMAGE: drawImage(c, stroke, fill, ox, oy, s); break;
             case HISTORY: drawHistory(c, stroke, ox, oy, s); break;
+            case FLASHLIGHT: drawFlashlight(c, stroke, fill, ox, oy, s, false); break;
+            case FLASHLIGHT_ON: drawFlashlight(c, stroke, fill, ox, oy, s, true); break;
             default: break;
         }
     }
@@ -257,5 +259,28 @@ final class FlxIconsExtra {
         c.drawLine(ox + s * 0.18f, oy + s * 0.42f, ox + s * 0.38f, oy + s * 0.42f, stroke);
         c.drawLine(ox + s * 0.50f, oy + s * 0.34f, ox + s * 0.50f, oy + s * 0.52f, stroke);
         c.drawLine(ox + s * 0.50f, oy + s * 0.52f, ox + s * 0.64f, oy + s * 0.60f, stroke);
+    }
+
+    private static void drawFlashlight(Canvas c, Paint stroke, Paint fill, float ox, float oy, float s, boolean rays) {
+        if (rays) {
+            c.drawLine(ox + s * 0.50f, oy + s * 0.12f, ox + s * 0.50f, oy + s * 0.21f, stroke);
+            c.drawLine(ox + s * 0.30f, oy + s * 0.17f, ox + s * 0.36f, oy + s * 0.24f, stroke);
+            c.drawLine(ox + s * 0.70f, oy + s * 0.17f, ox + s * 0.64f, oy + s * 0.24f, stroke);
+        }
+        float topY = rays ? 0.30f : 0.22f;
+        float neckY = rays ? 0.46f : 0.40f;
+        float botY = 0.84f;
+        Path p = new Path();
+        p.moveTo(ox + s * 0.32f, oy + s * topY);
+        p.lineTo(ox + s * 0.68f, oy + s * topY);
+        p.lineTo(ox + s * 0.68f, oy + s * (topY + 0.08f));
+        p.lineTo(ox + s * 0.59f, oy + s * neckY);
+        p.lineTo(ox + s * 0.59f, oy + s * botY);
+        p.lineTo(ox + s * 0.41f, oy + s * botY);
+        p.lineTo(ox + s * 0.41f, oy + s * neckY);
+        p.lineTo(ox + s * 0.32f, oy + s * (topY + 0.08f));
+        p.close();
+        c.drawPath(p, stroke);
+        c.drawCircle(ox + s * 0.50f, oy + s * (neckY + 0.12f), Math.max(1.8f, s * 0.036f), fill);
     }
 }
