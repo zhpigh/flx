@@ -96,7 +96,7 @@ enum V1AdvancedAndAboutViews {
             ?? (viewModel.icebergEffectiveValue(for: "inbound.mixed_port").uint64Value.map(String.init) ?? "7890")
         let dnsOpts = [("auto", L("自动（推荐）")), ("doh", L("强制加密（DoH）")), ("system", L("系统"))]
 
-        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF4F4F4)
+        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF5F5F7)
         return _flxBagState(_FlxBag(s0: livePortStr, s1: viewModel.v1State.customRelayServer)) { bag in
             let portBind = Binding<String>(get: { bag.wrappedValue.s0 }, set: { bag.wrappedValue.s0 = $0.filter(\.isNumber) })
             let relayBind = Binding<String>(get: { bag.wrappedValue.s1 }, set: { bag.wrappedValue.s1 = $0 })

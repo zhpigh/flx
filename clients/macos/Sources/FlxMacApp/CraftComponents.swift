@@ -18,8 +18,8 @@ enum FlxYoukunMark {
 /// Renders directly on the surface in `#F5F5F5/#A6A6A6` (Dark) or `#111111/#666666` (Light).
 @MainActor @inline(never)
 func FlxBrandMark(size: CGFloat = 24, isDark: Bool = false) -> AnyView {
-    let primaryColor = isDark ? Color(hex: 0xF5F5F5) : Color(hex: 0x111111)
-    let secondaryColor = isDark ? Color(hex: 0xA6A6A6) : Color(hex: 0x666666)
+    let primaryColor = isDark ? Color(hex: 0xF5F5F5) : Color(hex: 0x141416)
+    let secondaryColor = isDark ? Color(hex: 0xA6A6A6) : Color(hex: 0x7E7E88)
     return AnyView(
         Canvas { ctx, canvasSize in
             let s = min(canvasSize.width, canvasSize.height) / 512.0
@@ -230,6 +230,7 @@ struct _FlxPixelBoxSurfaceView: View {
     let border: Color
     let radius: CGFloat
     let requestedLineWidth: CGFloat
+    var ambientShadow: Bool = false
 
     var body: some View {
         let px: CGFloat = 1.0 / max(displayScale, 1.0)
@@ -243,6 +244,7 @@ struct _FlxPixelBoxSurfaceView: View {
             .overlay {
                 shape.strokeBorder(border, lineWidth: lw)
             }
+            .shadow(color: ambientShadow ? Color.black.opacity(0.038) : .clear, radius: ambientShadow ? 1.5 : 0, x: 0, y: ambientShadow ? 1 : 0)
     }
 }
 

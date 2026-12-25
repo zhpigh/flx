@@ -4,7 +4,7 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// V1 full-bleed macOS workbench (`920 × 620`, min `780 × 520`):
+/// V1 full-bleed macOS workbench (`900 × 600`, min `780 × 548`):
 /// - Full-bleed left sidebar (`156 pt` expanded / `72 pt` collapsed) with 3 V1 primary nav items
 ///   (`首页`, `代理` [节点 | 规则], `组网`), plus bottom `反馈` (zero-tab modal) and `设置` (pushed full-window Settings)
 /// - `0.5pt` Retina hairlines, zero card shadows, V1 scope cleanly hiding AI Assistant & Live Connections
@@ -126,7 +126,7 @@ struct MainControlWindow: View {
 
         return mainSplit
         .ignoresSafeArea(.container, edges: .top).flxAny()
-        .flxFlexFrame(minWidth: 780, minHeight: 520)
+        .flxFlexFrame(minWidth: 780, minHeight: 548)
         .flxSheet($viewModel.isAddSheetPresented) { AnyView(AddNodeSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
         .flxSheet($viewModel.isSubManagerSheetPresented) { AnyView(SubscriptionManagerSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
         .flxSheet($viewModel.isAddRuleSheetPresented, onDismiss: { vm.pendingDroppedApp = nil; vm.editingRule = nil }) {

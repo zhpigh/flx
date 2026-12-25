@@ -118,7 +118,7 @@ private struct _HomeTopologyInteractiveView: View {
             x: (selfCenter.x + cardW * 0.5 + proxyCenter.x - cardW * 0.5) * 0.5,
             y: (selfCenter.y + proxyCenter.y) * 0.5
         )
-        let leftGroupBg: Color = p.isDark ? Color(hex: 0x141414) : Color(hex: 0xF3F3F3)
+        let leftGroupBg: Color = p.isDark ? Color(hex: 0x141414) : Color(hex: 0xF3F3F5)
 
         let graphLayer = ZStack {
             // Live Bezier wire layer updating on every drag frame
@@ -216,8 +216,8 @@ private struct _HomeTopologyInteractiveView: View {
             flxH2(4, CraftStatusDot(color: p.textTertiary, size: 5.5), p.t(L("无流量"), _fs(21, 0, 23)))
         )
         let topFloating = flxV2(7, headerOverlay, legend)
-            .flxFlexFrame(maxWidth: 720, alignment: .leading)
-            .flxPad(.top, 36).flxPadH(22)
+            .flxFlexFrame(maxWidth: 820, alignment: .leading)
+            .flxPad(.top, 36).flxPadH(24)
             .flxFlexFrame(maxWidth: .infinity, alignment: .center)
 
         let vDiv = flxVDivider(p.hairline, height: 14)

@@ -18,9 +18,9 @@ extension ThemePreference {
     }
 }
 
-/// Exact V1 `flx-design.html` pure-neutral mirrored dual-theme (`R === G === B`, ZERO shadows, `0.5pt` Retina hairlines):
-/// - Dark ("left slightly lighter, right deeper obsidian"): `#131313` sidebar, `#0A0A0A` canvas, `#171717` cards, `#111111` expand
-/// - Light ("left bright porcelain, right grounded gray"): `#F8F8F8` sidebar, `#ECECEC` canvas, `#FFFFFF` cards, `#F5F5F5` expand
+/// Apple/Linear Swiss-Minimalist dual-theme (`0.5pt` Retina hairlines):
+/// - Dark ("left slightly lighter, right deeper obsidian", ZERO shadows): `#131313` sidebar, `#0A0A0A` canvas, `#171717` cards, `#111111` expand
+/// - Light ("softly recessed sidebar, airy luminous canvas"): `#F3F3F5` sidebar, `#FAFAFB` canvas, `#FFFFFF` cards (+ featherlight `0 1px 2px rgba(0,0,0,0.038)`), `#F7F7F9` expand
 final class FlxCraftPalette {
     let isDark: Bool
     let stageNSColor: NSColor
@@ -121,9 +121,9 @@ final class FlxCraftPalette {
     @inline(never) func div() -> AnyView { flxDivider(c[6]) }
     @inline(never) func dot(_ ci: Int, _ sz: CGFloat = 6) -> AnyView { CraftStatusDot(color: c[ci], size: sz) }
     @inline(never) func box(_ v: AnyView, _ f: Int, _ b: Int, _ r: CGFloat) -> AnyView {
-        // Composite light-mode inputFill (`rgba(0,0,0,0.045)`) over white (`#F4F4F4`) so
-        // single-line text fields look uniform on both `#FFFFFF` cards and `#ECECEC` modals.
-        let fill: Color = (!isDark && f == 9) ? Color(hex: 0xF4F4F4) : c[f]
+        // Composite light-mode inputFill over white (`#F5F5F7`) so
+        // single-line text fields look uniform on both `#FFFFFF` cards and `#FAFAFB` modals.
+        let fill: Color = (!isDark && f == 9) ? Color(hex: 0xF5F5F7) : c[f]
         return _flxBox05(v, fill: fill, border: b < 0 ? .clear : c[b], radius: r)
     }
     @inline(never) func bg(_ v: AnyView, _ f: Int, _ r: CGFloat) -> AnyView {
@@ -179,43 +179,43 @@ final class FlxCraftPalette {
 
     static let light = FlxCraftPalette(
         isDark: false,
-        rail: Color(hex: 0xF8F8F8),
-        listColumn: Color(hex: 0xF5F5F5),
-        stage: Color(hex: 0xECECEC),
-        stageNSColor: NSColor(srgbRed: 236 / 255, green: 236 / 255, blue: 236 / 255, alpha: 1),
+        rail: Color(hex: 0xF3F3F5),
+        listColumn: Color(hex: 0xF7F7F9),
+        stage: Color(hex: 0xFAFAFB),
+        stageNSColor: NSColor(srgbRed: 250 / 255, green: 250 / 255, blue: 251 / 255, alpha: 1),
         cardSurface: Color(hex: 0xFFFFFF),
-        cardSecondary: Color(hex: 0xF5F5F5),
-        cardBorder: Color.black.opacity(0.145),
-        borderStrong: Color.black.opacity(0.24),
-        hairline: Color.black.opacity(0.145),
-        rowSelectedFill: Color(hex: 0xE9E9E9),
-        rowHoverFill: Color.black.opacity(0.045),
-        inputFill: Color.black.opacity(0.045),
-        chipInactiveFill: Color(hex: 0xE0E0E0),
-        chipActiveFill: Color(hex: 0x111111),
+        cardSecondary: Color(hex: 0xF7F7F9),
+        cardBorder: Color.black.opacity(0.105),
+        borderStrong: Color.black.opacity(0.185),
+        hairline: Color.black.opacity(0.105),
+        rowSelectedFill: Color(hex: 0xEEEEF1),
+        rowHoverFill: Color.black.opacity(0.042),
+        inputFill: Color.black.opacity(0.038),
+        chipInactiveFill: Color(hex: 0xF0F0F3),
+        chipActiveFill: Color(hex: 0x141416),
         chipActiveText: Color(hex: 0xFFFFFF),
-        sidebarSelectedFill: Color(hex: 0xE9E9E9),
-        sidebarSelectedText: Color(hex: 0x111111),
-        tileSelectedFill: Color(hex: 0xE9E9E9),
-        tileSelectedBorder: Color.black.opacity(0.24),
-        badgeFill: Color(hex: 0xE0E0E0), badgeBorder: Color.black.opacity(0.145),
-        trackFill: Color.black.opacity(0.08),
-        trackBorder: Color.black.opacity(0.065),
+        sidebarSelectedFill: Color.black.opacity(0.068),
+        sidebarSelectedText: Color(hex: 0x141416),
+        tileSelectedFill: Color(hex: 0xF0F0F3),
+        tileSelectedBorder: Color.black.opacity(0.185),
+        badgeFill: Color(hex: 0xEEEEF1), badgeBorder: Color.black.opacity(0.105),
+        trackFill: Color.black.opacity(0.048),
+        trackBorder: Color.black.opacity(0.075),
         thumbFill: Color(hex: 0xFFFFFF),
         btnBg: Color(hex: 0xFFFFFF),
-        btnHover: Color(hex: 0xF3F3F3),
-        btnBorder: Color.black.opacity(0.20),
-        textPrimary: Color(hex: 0x111111),
-        textSecondary: Color(hex: 0x474747),
-        textTertiary: Color(hex: 0x666666),
-        neutralMeta: Color(hex: 0x666666),
-        accent: Color(hex: 0x111111),
-        accentHover: Color(hex: 0x2A2A2A),
+        btnHover: Color(hex: 0xF5F5F7),
+        btnBorder: Color.black.opacity(0.155),
+        textPrimary: Color(hex: 0x141416),
+        textSecondary: Color(hex: 0x52525B),
+        textTertiary: Color(hex: 0x7E7E88),
+        neutralMeta: Color(hex: 0x7E7E88),
+        accent: Color(hex: 0x141416),
+        accentHover: Color(hex: 0x2A2A2E),
         textOnAccent: Color(hex: 0xFFFFFF),
         statusGreen: Color(hex: 0x157A4B), statusBlue: Color(hex: 0x0066D6), statusAmber: Color(hex: 0xA85400), statusRed: Color(hex: 0xC92A2A),
         timeoutText: Color(hex: 0x8F6D6D),
-        chartStroke: Color(hex: 0x474747),
-        popoverSurface: Color(hex: 0xECECEC)
+        chartStroke: Color(hex: 0x52525B),
+        popoverSurface: Color(hex: 0xFAFAFB)
     )
 
     static func resolve(_ theme: SolidTheme) -> FlxCraftPalette {
@@ -245,7 +245,7 @@ internal func _flxElevatedCard(
     palette: FlxCraftPalette,
     cornerRadius: CGFloat
 ) -> AnyView {
-    AnyView(_FlxPixelBoxSurfaceView(content: content, fill: palette.cardSurface, border: palette.cardBorder, radius: cornerRadius, requestedLineWidth: 0.5))
+    AnyView(_FlxPixelBoxSurfaceView(content: content, fill: palette.cardSurface, border: palette.cardBorder, radius: cornerRadius, requestedLineWidth: 0.5, ambientShadow: !palette.isDark))
 }
 
 @inline(never)

@@ -63,7 +63,7 @@ func CraftToggleSwitch(
     let resolvedTrack: Color = (isOn && modeTint != nil) ? (modeTint ?? trackFill) : trackFill
     let resolvedKnob: Color = (isOn && modeTint != nil) ? Color.white : knobColor
     let trackStroke: Color = isOn ? .clear : palette.trackBorder
-    let knobRim: Color = (!isOn && !palette.isDark) ? Color.black.opacity(0.14) : .clear
+    let knobRim: Color = (!isOn && !palette.isDark) ? Color.black.opacity(0.12) : .clear
     let visual = AnyView(_FlxSwitchVisualView(
         isOn: isOn,
         trackW: trackW,
@@ -97,7 +97,7 @@ func flxSegmented(
     onSelect: @escaping (Int) -> Void
 ) -> AnyView {
     let resolvedHelps = helps.count == labels.count ? helps : Array(repeating: "", count: labels.count)
-    let segBorder = palette.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.14)
+    let segBorder = palette.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.105)
     return _flxIntState(-1) { st in
         let hoveredIdx = st.wrappedValue
         return flxHList(spacing: 2, labels.indices.map { idx in
@@ -126,7 +126,7 @@ func flxSegmented(
         .flxPad(compact ? 2.5 : 3)
         .craftBoxSurface(
             fill: palette.trackFill,
-            border: palette.isDark ? palette.trackBorder : Color.black.opacity(0.09),
+            border: palette.trackBorder,
             radius: compact ? 7.5 : 8,
             lineWidth: 0.5
         )
@@ -166,8 +166,8 @@ func flxThemeSegmentedPill(
     onSelect: @escaping (ThemePreference) -> Void
 ) -> AnyView {
     let opts = ThemePreference.allCases
-    let activeBorder = palette.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.09)
-    let activeFg = palette.isDark ? Color.white : Color(hex: 0x111111)
+    let activeBorder = palette.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.095)
+    let activeFg = palette.isDark ? Color.white : Color(hex: 0x141416)
     return _flxIntState(-1) { st in
         let hoveredIdx = st.wrappedValue
         return flxHList(spacing: 2, opts.indices.map { idx in
@@ -210,13 +210,13 @@ extension FlxCraftPalette {
         return _flxHoverState { isHovered in
             if pri {
                 let priFg: Color = disabled
-                    ? (palette.isDark ? Color(hex: 0x8A8A8A) : Color(hex: 0x8C8C8C))
+                    ? (palette.isDark ? Color(hex: 0x8A8A8A) : Color(hex: 0x8E8E98))
                     : palette.textOnAccent
                 let priBg: Color = disabled
-                    ? (palette.isDark ? Color(hex: 0x262626) : Color(hex: 0xEDEDED))
+                    ? (palette.isDark ? Color(hex: 0x262626) : Color(hex: 0xEEEEF1))
                     : (isHovered ? palette.accentHover : palette.accent)
                 let priBorder: Color = disabled
-                    ? (palette.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.14))
+                    ? (palette.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.105))
                     : .clear
                 var items: [AnyView] = []
                 if let ic { items.append(flxIcon(ic, fontSize - 1, .medium, priFg)) }
@@ -234,14 +234,14 @@ extension FlxCraftPalette {
                 ).flxDisabled(disabled).flxA11yLabel(title)
             }
             let fg: Color = disabled
-                ? (palette.isDark ? palette.textTertiary : Color(hex: 0x737373))
+                ? (palette.isDark ? palette.textTertiary : Color(hex: 0x7E7E88))
                 : (destructive ? (isHovered ? palette.statusRed : palette.textSecondary) : palette.textPrimary)
             let iconFg: Color = disabled ? fg : (destructive ? fg : palette.textSecondary)
             let bg: Color = disabled
-                ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF7F7F7))
+                ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF7F7F9))
                 : (isHovered ? palette.btnHover : palette.btnBg)
             let borderColor: Color = disabled
-                ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color.black.opacity(0.16))
+                ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color.black.opacity(0.115))
                 : palette.btnBorder
             var items: [AnyView] = []
             if let ic { items.append(flxIcon(ic, 12, .regular, iconFg)) }

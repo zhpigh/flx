@@ -149,8 +149,8 @@ func ProxyWorkspaceView(
         : V1ProxyRulesView(viewModel: viewModel, palette: p, localeStore: localeStore)
 
     return flxVL(13, [pageHead, tabBar, bodyContent.flxFill()])
-        .flxFlexFrame(maxWidth: 720, alignment: .leading)
-        .flxPad(.top, 36).flxPadH(22).flxPad(.bottom, 18)
+        .flxFlexFrame(maxWidth: 820, alignment: .leading)
+        .flxPad(.top, 36).flxPadH(24).flxPad(.bottom, 18)
         .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .flxFillBg(p.stage)
 }

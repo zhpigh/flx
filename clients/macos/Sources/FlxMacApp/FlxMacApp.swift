@@ -312,7 +312,7 @@ struct FlxMacApp: App {
             )
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 920, height: 620)
+        .defaultSize(width: 900, height: 600)
         .commands {
             CommandGroup(replacing: .appSettings) {
                 Button(localeStore.ui(_Uk.nav_settings)) {

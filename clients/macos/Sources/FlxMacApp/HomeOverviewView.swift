@@ -239,8 +239,8 @@ func HomeOverviewView(
 
     return flxScroll(.vertical, indicators: false,
         flxVL(16, sections)
-            .flxFlexFrame(maxWidth: 720, alignment: .leading)
-            .flxPad(.top, 36).flxPadH(22).flxPad(.bottom, 24)
+            .flxFlexFrame(maxWidth: 820, alignment: .leading)
+            .flxPad(.top, 36).flxPadH(24).flxPad(.bottom, 24)
             .flxFlexFrame(maxWidth: .infinity, alignment: .center)
     )
     .flxClip().flxFill().flxFillBg(p.stage)
