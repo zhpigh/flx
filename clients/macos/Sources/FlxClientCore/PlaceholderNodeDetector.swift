@@ -7,17 +7,62 @@ import Foundation
 /// or dummy `127.0.0.53` / `0.0.0.0` / `198.18.x.x` records) are always demoted even when
 /// speaking to an older daemon that does not emit `is_info_node`.
 public enum PlaceholderNodeDetector {
-    private static let keywordBytes: [[UInt8]] = _flxArr(
-        "traffic reset,expire date,expiration,remaining,days left,next reset,reset date,剩余流量,流量剩余,套餐到期,到期时间,过期时间,距离下次重置,下次重置,官网,重置,永久域名,最新地址,公告,续费,有效期,节点更新"
+    private static let asciiKeywords: [[UInt8]] = _flxArr(
+        "traffic reset,expire date,expiration,remaining,days left,next reset,reset date"
     ).map { Array($0.utf8) }
+    private static let cjkKeywords: [[UInt8]] = _flxArr(
+        "剩余流量,流量剩余,套餐到期,到期时间,过期时间,距离下次重置,下次重置,官网,重置,永久域名,最新地址,公告,续费,有效期,节点更新"
+    ).map { Array($0.utf8) }
+    private static let quotaPatterns: [[UInt8]] = [
+        Array("gb|".utf8), Array("tb|".utf8), Array("mb|".utf8),
+        Array("gb/".utf8), Array("tb/".utf8), Array("mb/".utf8)
+    ]
 
     public static func isPlaceholderName(_ name: String) -> Bool {
+        guard !name.isEmpty else { return false }
         let lower = _flxTrimLow(name)
         guard !lower.isEmpty else { return false }
-        let bytes = Array(lower.utf8)
-        for needle in keywordBytes where utf8Contains(bytes, needle) {
-            return true
+        return isPlaceholderLowerName(lower)
+    }
+
+    private static func isPlaceholderLowerName(_ lower: String) -> Bool {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(lower.utf8.count)
+        var b0: UInt64 = 0, b1: UInt64 = 0, b2: UInt64 = 0, b3: UInt64 = 0
+        var hasAsciiLetter = false
+        var hasNonAscii = false
+        var hasQuotaDelim = false
+        for b in lower.utf8 {
+            bytes.append(b)
+            switch b >> 6 {
+            case 0: b0 |= 1 &<< (b & 63)
+            case 1: b1 |= 1 &<< (b & 63)
+            case 2: b2 |= 1 &<< (b & 63)
+            default: b3 |= 1 &<< (b & 63)
+            }
+            if b >= 0x61 && b <= 0x7A { hasAsciiLetter = true }
+            else if b >= 0x80 { hasNonAscii = true }
+            else if b == 0x2F || b == 0x7C { hasQuotaDelim = true }
         }
+        @inline(__always) func hasByte(_ v: UInt8) -> Bool {
+            switch v >> 6 {
+            case 0: return (b0 & (1 &<< (v & 63))) != 0
+            case 1: return (b1 & (1 &<< (v & 63))) != 0
+            case 2: return (b2 & (1 &<< (v & 63))) != 0
+            default: return (b3 & (1 &<< (v & 63))) != 0
+            }
+        }
+        if hasAsciiLetter {
+            for needle in asciiKeywords where hasByte(needle[0]) && hasByte(needle[1]) && utf8Contains(bytes, needle) {
+                return true
+            }
+        }
+        if hasNonAscii {
+            for needle in cjkKeywords where hasByte(needle[1]) && hasByte(needle[2]) && utf8Contains(bytes, needle) {
+                return true
+            }
+        }
+        guard hasQuotaDelim && hasAsciiLetter else { return false }
         let compact = bytes.filter { $0 != 0x20 && $0 != 0x09 && $0 != 0x0A && $0 != 0x0D }
         return hasNumericQuotaPattern(compact)
     }
@@ -40,6 +85,13 @@ public enum PlaceholderNodeDetector {
     }
 
     public static func isPlaceholderServer(_ server: String) -> Bool {
+        guard let first = server.utf8.first else { return true }
+        // Fast path for normal domain hostnames (not IPv4/IPv6/bracketed/whitespace/localhost)
+        if first > 0x20 && first != 0x5B && first != 0x3A && (first < 0x30 || first > 0x39) {
+            if let last = server.utf8.last, last != 0x74 && last != 0x54 && last > 0x20 {
+                return false
+            }
+        }
         let trimmed = _flxTrimLow(server)
         if trimmed.isEmpty { return true }
         if trimmed == "localhost" || trimmed.hasSuffix(".localhost") { return true }
@@ -72,11 +124,13 @@ public enum PlaceholderNodeDetector {
     }
 
     public static func isPlaceholder(name: String, server: String, port: UInt16) -> Bool {
+        if name == "direct" || name == "reject" { return false }
         let lower = _flxTrimLow(name)
         if lower == "direct" || lower == "reject" {
             return false
         }
-        return port == 0 || isPlaceholderServer(server) || isPlaceholderName(name)
+        if port == 0 || isPlaceholderServer(server) { return true }
+        return !lower.isEmpty && isPlaceholderLowerName(lower)
     }
 
     /// Parses subscription info banner nodes (e.g. `"Traffic Reset: 29 Days Left"`) into a clean localized group subtitle.
@@ -121,11 +175,7 @@ public enum PlaceholderNodeDetector {
     }
 
     private static func hasNumericQuotaPattern(_ bytes: [UInt8]) -> Bool {
-        let patterns: [[UInt8]] = [
-            Array("gb|".utf8), Array("tb|".utf8), Array("mb|".utf8),
-            Array("gb/".utf8), Array("tb/".utf8), Array("mb/".utf8)
-        ]
-        for pat in patterns {
+        for pat in quotaPatterns {
             let pLen = pat.count
             guard bytes.count > pLen else { continue }
             for idx in 1...(bytes.count - pLen) {

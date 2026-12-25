@@ -21,6 +21,11 @@ public enum NodeDisplayFormatter {
 
     /// Returns true if `raw` contains an HTTP/proxy URL, `[REDACTED]` marker, or masked domain (`a*******9.com`).
     public static func containsUrlOrMaskedHost(_ raw: String) -> Bool {
+        let rawUtf8 = raw.utf8
+        guard !rawUtf8.isEmpty,
+              rawUtf8.contains(0x5B) || rawUtf8.contains(0x3A) || rawUtf8.contains(0x2A) || rawUtf8.contains(0x2E) else {
+            return false
+        }
         let lower = _flxTrimLow(raw)
         guard !lower.isEmpty else { return false }
         let utf8 = lower.utf8
@@ -29,9 +34,6 @@ public enum NodeDisplayFormatter {
             for scheme in urlSchemes where lower.contains(scheme) {
                 return true
             }
-        }
-        guard utf8.contains(0x2A) || utf8.contains(0x2E) || utf8.contains(0x3A) || utf8.contains(0x5B) else {
-            return false
         }
         for piece in lower.split(whereSeparator: \.isWhitespace) {
             let token = String(piece).trimmingCharacters(in: wrapperChars)
@@ -223,6 +225,11 @@ public enum NodeDisplayFormatter {
     }
 
     private static func isGenericNodePlaceholder(_ raw: String) -> Bool {
+        guard let first = raw.utf8.first else { return false }
+        // Fast reject: only trimmed strings starting with whitespace, n/N/s/S/p/P, or CJK 节(0xE8)/節(0xE7) can match.
+        if first >= 0x21 && first < 0x80 && first != 0x6E && first != 0x4E && first != 0x73 && first != 0x53 && first != 0x70 && first != 0x50 {
+            return false
+        }
         let lower = _flxTrimLow(raw)
         for prefix in genericPlaceholderPrefixes where lower.hasPrefix(prefix) {
             let tail = String(lower.dropFirst(prefix.count))
@@ -242,13 +249,17 @@ public enum NodeDisplayFormatter {
     }
 
     private static func isPureNumeric(_ token: String) -> Bool {
+        if token.utf8.contains(where: { ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A) || $0 >= 0xE4 }) {
+            return false
+        }
         let s = token.trimmingCharacters(in: trimEdgeChars)
         return !s.isEmpty && s.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
     private static func isRandomIdToken(_ token: String) -> Bool {
+        guard token.utf8.count >= 16, token.utf8.allSatisfy({ $0 < 0x80 }) else { return false }
         let s = token.trimmingCharacters(in: wrapperChars)
-        guard s.count >= 16, s.allSatisfy({ $0.isASCII }) else { return false }
+        guard s.count >= 16 else { return false }
         let hexChars = CharacterSet(charactersIn: "0123456789abcdefABCDEF-")
         if s.unicodeScalars.allSatisfy({ hexChars.contains($0) }) {
             return true
@@ -269,15 +280,19 @@ public enum NodeDisplayFormatter {
 
     /// Decodes the first ISO 3166-1 alpha-2 country code from a Unicode Regional Indicator flag pair.
     public static func extractFlagRegionCode(from raw: String) -> String? {
-        let scalars = Array(raw.unicodeScalars)
-        var i = 0
-        while i + 1 < scalars.count {
-            let a = scalars[i].value, b = scalars[i + 1].value
-            if (0x1F1E6...0x1F1FF).contains(a), (0x1F1E6...0x1F1FF).contains(b),
-               let sa = UnicodeScalar(0x41 + (a - 0x1F1E6)), let sb = UnicodeScalar(0x41 + (b - 0x1F1E6)) {
-                return "\(Character(sa))\(Character(sb))"
+        var prev: UInt32 = 0
+        for scalar in raw.unicodeScalars {
+            let v = scalar.value
+            if v >= 0x1F1E6 && v <= 0x1F1FF {
+                if prev >= 0x1F1E6 && prev <= 0x1F1FF,
+                   let sa = UnicodeScalar(0x41 + (prev - 0x1F1E6)),
+                   let sb = UnicodeScalar(0x41 + (v - 0x1F1E6)) {
+                    return "\(Character(sa))\(Character(sb))"
+                }
+                prev = v
+            } else {
+                prev = 0
             }
-            i += 1
         }
         return nil
     }
