@@ -2,6 +2,8 @@
 
 package dev.flx.android.ui;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -12,19 +14,21 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
-import dev.flx.android.model.FlxWave3031Models.ActiveExitSummary;
 import dev.flx.android.model.FlxWave3031Models.CircleItem;
 import dev.flx.android.vpn.FlxVpnService;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * Pixel-faithful `flx-design.html` Mobile Home tab:
- * - Proxy card with master pill switch + uniform 3-line 4-cell grid (2x2 on phone, 4x1 on tablet).
- * - Mesh card with 32dp corner-dot device tiles and NO toggle switch on self (`本机`).
+ * Pixel-faithful `flx-design.html` Mobile Home tab (`L16315-L16438`):
+ * - Proxy card with mode-tinted master switch + uniform 3-line 2x2 grid (4x1 on tablet).
+ * - Mesh card with `默认局域网`, 32dp corner-dot self row (NO toggle on self, tap copies IP),
+ *   and compact empty-peer prompt opening Pair Bottom Sheet.
  */
 public final class HomeTabView {
     public interface Callbacks {
@@ -49,7 +53,6 @@ public final class HomeTabView {
         FlxRulesAuditStore rulesStore,
         List<CircleItem> circles,
         boolean circleEnabled,
-        ActiveExitSummary activeExits,
         Callbacks cb
     ) {
         LinearLayout root = new LinearLayout(ctx);
@@ -60,7 +63,7 @@ public final class HomeTabView {
         boolean autoSelect = store.isAutoSelectExit();
         FlxNode active = store.getSelectedNode();
         List<FlxNode> allNodes = store.getNodes();
-        int ruleCount = rulesStore != null ? rulesStore.getRules().size() : 3;
+        int ruleCount = rulesStore != null ? rulesStore.getRules().size() : 4;
 
         // Section 1 Header: Proxy + Test All + Nodes & Rules >
         LinearLayout proxyHdr = sectionHeader(ctx, p, s.t("home.proxy_sec"));
@@ -68,12 +71,12 @@ public final class HomeTabView {
         proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.nodes_rules") + " \u203A", v -> cb.onOpenProxyTab()));
         root.addView(proxyHdr);
 
-        // Unified Proxy Card
+        // Proxy Card
         LinearLayout proxyCard = FlxUiKit.mobCard(ctx, p);
         LinearLayout masterRow = new LinearLayout(ctx);
         masterRow.setOrientation(LinearLayout.HORIZONTAL);
         masterRow.setGravity(Gravity.CENTER_VERTICAL);
-        masterRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14));
+        masterRow.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 14));
 
         LinearLayout masterMeta = new LinearLayout(ctx);
         masterMeta.setOrientation(LinearLayout.VERTICAL);
@@ -91,32 +94,31 @@ public final class HomeTabView {
         masterMeta.addView(descTv);
         masterRow.addView(masterMeta);
 
-        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, p.statusSuccess, v -> cb.onToggleVpn());
-        LinearLayout.LayoutParams swLp = (LinearLayout.LayoutParams) sw.getLayoutParams();
-        swLp.setMarginStart(FlxUiKit.dp(ctx, 10));
-        sw.setLayoutParams(swLp);
+        int modeTint = "global".equals(mode) ? p.statusBlue : p.statusSuccess;
+        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, modeTint, v -> cb.onToggleVpn());
+        ((LinearLayout.LayoutParams) sw.getLayoutParams()).setMarginStart(FlxUiKit.dp(ctx, 10));
         masterRow.addView(sw);
         proxyCard.addView(masterRow);
-
         proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
         // 4-cell Uniform 3-Line Grid
-        String modeVal = "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule");
+        String modeVal = "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule_full");
         String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc") : (ruleCount + s.t("home.rules_suffix"));
-        String scopeVal = autoSelect ? s.t("home.all_nodes") : (active != null ? active.group : s.t("home.all_nodes"));
+        String scopeVal = autoSelect ? s.t("home.all_nodes")
+            : (active != null ? ("Default".equals(active.group) ? s.t("nodes.default_sub") : active.group) : s.t("home.all_nodes"));
         String scopeSub = s.t("home.nodes_prefix") + allNodes.size() + s.t("home.nodes_suffix");
         String stratVal = autoSelect ? s.t("home.strat_fastest") : s.t("home.strat_manual");
         String stratSub = autoSelect ? s.t("home.strat_fastest_desc") : s.t("home.strat_manual_desc");
         String exitVal = (connected && active != null) ? (active.iso + " " + active.name) : s.t("home.off_short");
         String exitSub = (connected && active != null)
-            ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase())
+            ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase(Locale.US))
             : s.t("home.enable_to_route");
 
         boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.82f, v -> cb.onOpenModeSheet());
-        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.82f, v -> cb.onOpenScopeSheet());
-        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, autoSelect, connected ? 1f : 0.82f, v -> cb.onOpenStrategySheet());
-        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.56f, v -> cb.onOpenExitSheet());
+        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenModeSheet());
+        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.80f, v -> cb.onOpenScopeSheet());
+        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, autoSelect, connected ? 1f : 0.80f, v -> cb.onOpenStrategySheet());
+        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.54f, v -> cb.onOpenExitSheet());
 
         if (isTablet) {
             LinearLayout r = new LinearLayout(ctx);
@@ -183,7 +185,7 @@ public final class HomeTabView {
         String selfOs = "Android " + Build.VERSION.RELEASE;
         meshCard.addView(buildDeviceRow(
             ctx, p, s, FlxIcons.Kind.PHONE, selfModel, selfOs,
-            store.getMeshVirtualIp(), true, circleEnabled, null
+            store.getMeshVirtualIp(), null, true, circleEnabled, null
         ));
 
         // Paired Peer Row (if any) or compact Pair CTA
@@ -191,7 +193,7 @@ public final class HomeTabView {
             meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
             meshCard.addView(buildDeviceRow(
                 ctx, p, s, FlxIcons.Kind.LAPTOP, store.getPeerName(), store.getPeerTag(),
-                store.getPeerEndpoint(), false, peerOn, v -> cb.onTogglePeerConnected()
+                store.getPeerEndpoint(), null, false, peerOn, v -> cb.onTogglePeerConnected()
             ));
         } else {
             meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
@@ -207,14 +209,14 @@ public final class HomeTabView {
             pt.addView(FlxUiKit.label(ctx, p, s.t("mesh.only_self"), 13, false));
             pt.addView(FlxUiKit.muted(ctx, p, s.t("mesh.only_self_sub"), 11));
             pairRow.addView(pt);
-            pairRow.addView(FlxUiKit.tagBadge(ctx, p, s.t("mesh.pair"), false));
+            TextView pBtn = FlxUiKit.secondaryButton(ctx, p, s.t("mesh.pair"), v -> cb.onOpenPairSheet());
+            pBtn.setMinHeight(FlxUiKit.dp(ctx, 28));
+            pBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            pBtn.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 4));
+            pairRow.addView(pBtn);
             meshCard.addView(pairRow);
         }
         root.addView(meshCard);
-
-        if (activeExits != null && activeExits.capsuleVisible) {
-            root.addView(FlxWave3031Views.buildActiveExitCapsule(ctx, p, s, activeExits));
-        }
         return root;
     }
 
@@ -278,19 +280,24 @@ public final class HomeTabView {
 
     public static View buildDeviceRow(
         Context ctx, FlxPalette p, FlxStrings s, FlxIcons.Kind icon,
-        String name, String metaTag, String ipSub,
+        String name, String metaTag, String ipAddr, String circlePrefix,
         boolean isSelf, boolean online, View.OnClickListener onTogglePeer
     ) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
+        row.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 11));
+        if (ipAddr != null && !ipAddr.isEmpty()) {
+            row.setOnClickListener(v -> {
+                ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-ip", ipAddr));
+                Toast.makeText(ctx, s.t("mesh.copied_ip") + ipAddr, Toast.LENGTH_SHORT).show();
+            });
+        }
 
         int dotCol = online ? p.statusSuccess : p.textMuted;
         View tile = FlxUiKit.deviceIconTile(ctx, p, icon, online, dotCol);
-        LinearLayout.LayoutParams tLp = (LinearLayout.LayoutParams) tile.getLayoutParams();
-        tLp.setMarginEnd(FlxUiKit.dp(ctx, 10));
-        tile.setLayoutParams(tLp);
+        ((LinearLayout.LayoutParams) tile.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 10));
         row.addView(tile);
 
         LinearLayout info = new LinearLayout(ctx);
@@ -322,7 +329,9 @@ public final class HomeTabView {
         }
         info.addView(nameLine);
 
-        TextView ipTv = FlxUiKit.muted(ctx, p, ipSub, 11);
+        String subLine = (circlePrefix != null && !circlePrefix.isEmpty())
+            ? (circlePrefix + " \u00B7 " + ipAddr) : ipAddr;
+        TextView ipTv = FlxUiKit.muted(ctx, p, subLine, 11);
         ipTv.setTypeface(Typeface.MONOSPACE);
         ipTv.setSingleLine(true);
         ipTv.setEllipsize(TextUtils.TruncateAt.END);

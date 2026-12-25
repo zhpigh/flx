@@ -16,17 +16,18 @@ import org.json.JSONObject;
 
 /**
  * Persists custom routing rules (CRUD), default built-in rule library toggle,
- * and local audit trail entries for the Android Proxy/Rules and Settings/Logs screens.
+ * fallback action, and local audit trail entries for Android Proxy/Rules and Settings/Logs.
  */
 public final class FlxRulesAuditStore {
     private static final String PREFS_NAME = "flx_android_rules_audit_v1";
     private static final String KEY_RULES = "custom_rules_json";
     private static final String KEY_BUILTIN_CN = "builtin_cn_direct";
+    private static final String KEY_FALLBACK = "fallback_action";
     private static final String KEY_LOGS = "audit_logs_json";
 
     public static final class AuditEntry {
         public final String time;
-        public final String actor; // "me" | "system"
+        public final String actor; // "me" | "ai" | "system" | "high" | "fail"
         public final String action;
         public final String detail;
 
@@ -48,20 +49,19 @@ public final class FlxRulesAuditStore {
     private void seedDefaultsIfNeeded() {
         if (!prefs.contains(KEY_RULES)) {
             List<UserRule> seed = new ArrayList<>();
+            seed.add(new UserRule("r-cn", "domain_suffix", "baidu.com", FlxRoutingEngine.OUTBOUND_DIRECT, true));
+            seed.add(new UserRule("r-lan", "ip_cidr", "192.168.0.0/16", FlxRoutingEngine.OUTBOUND_DIRECT, true));
             seed.add(new UserRule("r-ai", "domain_suffix", "openai.com", "proxy", true));
             seed.add(new UserRule("r-gh", "domain_suffix", "github.com", "proxy", true));
-            seed.add(new UserRule("r-lan", "ip_cidr", "192.168.0.0/16", FlxRoutingEngine.OUTBOUND_DIRECT, true));
             saveRules(seed);
         }
     }
 
-    public boolean isBuiltinCnDirectEnabled() {
-        return prefs.getBoolean(KEY_BUILTIN_CN, true);
-    }
+    public boolean isBuiltinCnDirectEnabled() { return prefs.getBoolean(KEY_BUILTIN_CN, true); }
+    public void setBuiltinCnDirectEnabled(boolean enabled) { prefs.edit().putBoolean(KEY_BUILTIN_CN, enabled).apply(); }
 
-    public void setBuiltinCnDirectEnabled(boolean enabled) {
-        prefs.edit().putBoolean(KEY_BUILTIN_CN, enabled).apply();
-    }
+    public String getFallbackAction() { return prefs.getString(KEY_FALLBACK, "proxy"); }
+    public void setFallbackAction(String action) { prefs.edit().putString(KEY_FALLBACK, action == null ? "proxy" : action).apply(); }
 
     public List<UserRule> getRules() {
         List<UserRule> out = new ArrayList<>();
@@ -104,7 +104,7 @@ public final class FlxRulesAuditStore {
         String id = "r-" + System.currentTimeMillis();
         list.add(0, new UserRule(id, matchType, clean, outbound, true));
         saveRules(list);
-        appendLog("me", "rule.add", clean + " -> " + outbound);
+        appendLog("me", "rule.add", clean + " \u2192 " + outbound);
     }
 
     public void toggleRule(String id) {
@@ -113,7 +113,7 @@ public final class FlxRulesAuditStore {
         for (UserRule r : list) {
             if (r.id.equals(id)) {
                 updated.add(new UserRule(r.id, r.matchType, r.value, r.outbound, !r.enabled));
-                appendLog("me", "rule.toggle", r.value + " (" + (!r.enabled ? "on" : "off") + ")");
+                appendLog("me", "rule.toggle", r.value);
             } else {
                 updated.add(r);
             }
@@ -124,9 +124,7 @@ public final class FlxRulesAuditStore {
     public void deleteRule(String id) {
         List<UserRule> list = getRules();
         String removed = "";
-        for (UserRule r : list) {
-            if (r.id.equals(id)) removed = r.value;
-        }
+        for (UserRule r : list) if (r.id.equals(id)) removed = r.value;
         list.removeIf(r -> r.id.equals(id));
         saveRules(list);
         if (!removed.isEmpty()) appendLog("me", "rule.delete", removed);
@@ -180,7 +178,5 @@ public final class FlxRulesAuditStore {
         prefs.edit().putString(KEY_LOGS, arr.toString()).apply();
     }
 
-    public void clearLogs() {
-        prefs.edit().putString(KEY_LOGS, "[]").apply();
-    }
+    public void clearLogs() { prefs.edit().putString(KEY_LOGS, "[]").apply(); }
 }

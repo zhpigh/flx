@@ -4,14 +4,15 @@ package dev.flx.android.ui;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import dev.flx.android.model.FlxFeedbackSanitizer;
 import dev.flx.android.model.FlxFeedbackSanitizer.FeedbackPreview;
 import dev.flx.android.model.FlxV1Models.HomeSummaryCell;
@@ -20,10 +21,10 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Pixel-faithful `flx-design.html` navigation chrome & zero-tab Feedback modal view:
- * - Phone bottom bar (`首页 / 代理 / 组网 / 反馈 / 设置`, localized, 0.5dp top hairline)
+ * Exact `flx-design.html` navigation chrome & themed Feedback Sheet:
+ * - Phone bottom bar (`首页 / 代理 / 组网 / 反馈 / 设置`, crisp top hairline, `#F8F8F8` / `#131313`)
  * - Tablet sidebar (`首页 / 代理 / 组网` + footer `反馈 / 设置`)
- * - Zero-Tab Feedback modal with mandatory local redaction preview & explicit consent
+ * - Feedback sheet following active Light/Dark theme with clean dismiss and local redaction
  */
 public final class FlxV1Panels {
     public interface V1Callbacks {
@@ -71,7 +72,7 @@ public final class FlxV1Panels {
     public static View buildPhoneBottomNav(Context ctx, FlxPalette p, FlxStrings s, int currentTab, NavCallbacks cb) {
         LinearLayout nav = new LinearLayout(ctx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(p.bgCanvas);
+        nav.setBackgroundColor(p.barChrome());
         nav.setPadding(FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 10));
 
         FlxIcons.Kind[] icons = {
@@ -161,11 +162,12 @@ public final class FlxV1Panels {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
 
-        box.addView(FlxUiKit.muted(ctx, p, s.t("fb.desc"), 11));
+        box.addView(FlxUiKit.muted(ctx, p, s.t("fb.desc"), 12));
 
         EditText text = FlxUiKit.inputField(ctx, p, s.t("fb.hint"), st.feedbackText);
         text.setSingleLine(false);
-        text.setMinLines(3);
+        text.setMinLines(4);
+        text.setGravity(Gravity.TOP | Gravity.START);
         LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -182,54 +184,87 @@ public final class FlxV1Panels {
         contact.setLayoutParams(cLp);
         box.addView(contact);
 
+        LinearLayout diagCard = new LinearLayout(ctx);
+        diagCard.setOrientation(LinearLayout.VERTICAL);
+        diagCard.setBackground(FlxUiKit.roundedRect(ctx, p.bgExpand, p.borderHairline, 9));
+        diagCard.setPadding(FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 10));
+
+        LinearLayout diagTop = new LinearLayout(ctx);
+        diagTop.setOrientation(LinearLayout.HORIZONTAL);
+        diagTop.setGravity(Gravity.CENTER_VERTICAL);
+        TextView diagTitle = FlxUiKit.label(ctx, p, s.t("fb.diag_title"), 12, false);
+        diagTitle.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        diagTop.addView(diagTitle);
+
         LinearLayout previewBox = new LinearLayout(ctx);
         previewBox.setOrientation(LinearLayout.VERTICAL);
-        TextView previewTv = FlxUiKit.muted(ctx, p, "", 10);
-        previewTv.setTypeface(Typeface.MONOSPACE);
-        previewBox.addView(previewTv);
-
-        CheckBox consent = new CheckBox(ctx);
-        consent.setText(s.t("fb.consent"));
-        consent.setTextColor(p.textPrimary);
-        consent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        consent.setVisibility(View.GONE);
-        previewBox.addView(consent);
-        box.addView(previewBox);
-
-        final FeedbackPreview[] holder = new FeedbackPreview[1];
-        TextView sendBtn = FlxUiKit.primaryButton(ctx, p, s.t("fb.preview_btn"), null);
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+        previewBox.setVisibility(View.GONE);
+        previewBox.setBackground(FlxUiKit.roundedRect(ctx, p.bgCard, p.borderHairline, 7));
+        previewBox.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8));
+        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        sLp.topMargin = FlxUiKit.dp(ctx, 10);
-        sendBtn.setLayoutParams(sLp);
-        sendBtn.setOnClickListener(v -> {
-            String raw = text.getText().toString().trim();
-            st.feedbackText = raw;
-            st.feedbackContact = contact.getText().toString().trim();
-            if (holder[0] == null) {
-                if (raw.isEmpty()) return;
-                FeedbackPreview pv = FlxFeedbackSanitizer.buildPreview("bug", raw, s.getLang(), p.themeId, Collections.emptyList());
-                holder[0] = pv;
-                previewTv.setText("[" + pv.redaction.totalRedactions + "] " + pv.sanitizedSummary);
-                consent.setVisibility(View.VISIBLE);
-                sendBtn.setText(s.t("fb.submit_btn"));
-            } else if (consent.isChecked()) {
-                st.lastBackupStatus = "Feedback staged (" + holder[0].id + ")";
-                cb.onStateChanged();
-                if (dismiss != null) dismiss.run();
-            }
+        pvLp.topMargin = FlxUiKit.dp(ctx, 8);
+        previewBox.setLayoutParams(pvLp);
+        previewBox.addView(FlxUiKit.muted(ctx, p, "v1.0.1 \u00B7 Android " + Build.VERSION.RELEASE + " \u00B7 " + s.t("set.about_privacy_val"), 11));
+
+        TextView toggleView = FlxUiKit.ghostAction(ctx, p, s.t("fb.diag_view"), null);
+        toggleView.setOnClickListener(v -> {
+            boolean show = previewBox.getVisibility() != View.VISIBLE;
+            previewBox.setVisibility(show ? View.VISIBLE : View.GONE);
+            toggleView.setText(show ? s.t("fb.diag_hide") : s.t("fb.diag_view"));
         });
-        box.addView(sendBtn);
+        diagTop.addView(toggleView);
 
-        TextView foot = FlxUiKit.muted(ctx, p, "GitHub: zhpigh/flx \u00B7 feedback@flx.dev", 10);
-        foot.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+        final boolean[] inc = {st.feedbackIncludeDiag};
+        LinearLayout swWrap = new LinearLayout(ctx);
+        swWrap.setPadding(FlxUiKit.dp(ctx, 6), 0, 0, 0);
+        Runnable renderSw = new Runnable() {
+            @Override public void run() {
+                swWrap.removeAllViews();
+                swWrap.addView(FlxUiKit.pillSwitch(ctx, p, inc[0], true, 0, v -> {
+                    inc[0] = !inc[0];
+                    st.feedbackIncludeDiag = inc[0];
+                    run();
+                }));
+            }
+        };
+        renderSw.run();
+        diagTop.addView(swWrap);
+        diagCard.addView(diagTop);
+        diagCard.addView(previewBox);
+        box.addView(diagCard);
+
+        LinearLayout btnRow = new LinearLayout(ctx);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams brLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        fLp.topMargin = FlxUiKit.dp(ctx, 10);
-        foot.setLayoutParams(fLp);
-        box.addView(foot);
+        brLp.topMargin = FlxUiKit.dp(ctx, 12);
+        btnRow.setLayoutParams(brLp);
+
+        TextView cancelBtn = FlxUiKit.secondaryButton(ctx, p, s.t("common.cancel"), v -> {
+            if (dismiss != null) dismiss.run();
+        });
+        LinearLayout.LayoutParams c1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        c1.setMarginEnd(FlxUiKit.dp(ctx, 8));
+        cancelBtn.setLayoutParams(c1);
+        btnRow.addView(cancelBtn);
+
+        TextView submitBtn = FlxUiKit.primaryButton(ctx, p, s.t("fb.submit_btn"), v -> {
+            String raw = text.getText().toString().trim();
+            if (raw.isEmpty()) return;
+            st.feedbackText = "";
+            st.feedbackContact = contact.getText().toString().trim();
+            FeedbackPreview pv = FlxFeedbackSanitizer.buildPreview("bug", raw, s.getLang(), p.themeId, Collections.emptyList());
+            st.lastBackupStatus = pv.id;
+            Toast.makeText(ctx, s.t("fb.sent_toast"), Toast.LENGTH_SHORT).show();
+            if (dismiss != null) dismiss.run();
+            cb.onStateChanged();
+        });
+        submitBtn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
+        btnRow.addView(submitBtn);
+        box.addView(btnRow);
         return box;
     }
 }

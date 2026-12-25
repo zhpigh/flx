@@ -13,8 +13,7 @@ import android.view.WindowInsetsController;
 
 /**
  * Unified V1 pure-neutral R===G===B mirrored dual-theme palette (`system | light | dark`)
- * aligned byte-for-byte with `design/tokens/tokens.json` and `FlxTokens.kt` (zero dual-source drift).
- * Zero shadows; 0.5dp Retina hairline borders.
+ * aligned byte-for-byte with `design/tokens/tokens.json` and `flx-design.html`.
  */
 public final class FlxPalette {
     public static final String[] THEME_IDS = {"system", "light", "dark"};
@@ -42,8 +41,12 @@ public final class FlxPalette {
     public final int accentContrast;
     public final int statusSuccess;
     public final int statusSuccessSoft;
+    public final int statusBlue;
+    public final int statusBlueSoft;
     public final int statusDanger;
+    public final int statusDangerSoft;
     public final int statusAmber;
+    public final int statusAmberSoft;
 
     private FlxPalette(
         String themeId,
@@ -69,8 +72,12 @@ public final class FlxPalette {
         int accentContrast,
         int statusSuccess,
         int statusSuccessSoft,
+        int statusBlue,
+        int statusBlueSoft,
         int statusDanger,
-        int statusAmber
+        int statusDangerSoft,
+        int statusAmber,
+        int statusAmberSoft
     ) {
         this.themeId = themeId;
         this.isLightSurface = isLightSurface;
@@ -95,8 +102,12 @@ public final class FlxPalette {
         this.accentContrast = accentContrast;
         this.statusSuccess = statusSuccess;
         this.statusSuccessSoft = statusSuccessSoft;
+        this.statusBlue = statusBlue;
+        this.statusBlueSoft = statusBlueSoft;
         this.statusDanger = statusDanger;
+        this.statusDangerSoft = statusDangerSoft;
         this.statusAmber = statusAmber;
+        this.statusAmberSoft = statusAmberSoft;
     }
 
     public static final FlxPalette LIGHT = new FlxPalette(
@@ -108,7 +119,9 @@ public final class FlxPalette {
         0xFF111111, 0xFF474747, 0xFF666666,
         0xFF111111, 0x14000000, 0xFFFFFFFF,
         0xFF157A4B, 0x1F157A4B,
-        0xFFC92A2A, 0xFFA85400
+        0xFF0066D6, 0x1C0066D6,
+        0xFFC92A2A, 0x1CC92A2A,
+        0xFFA85400, 0x1CA85400
     );
 
     public static final FlxPalette DARK = new FlxPalette(
@@ -120,7 +133,9 @@ public final class FlxPalette {
         0xFFF5F5F5, 0xFFB2B2B2, 0xFF8C8C8C,
         0xFFF5F5F5, 0x16FFFFFF, 0xFF0B0B0B,
         0xFF3DD68C, 0x243DD68C,
-        0xFFF56565, 0xFFF5B82E
+        0xFF52A9FF, 0x2452A9FF,
+        0xFFF56565, 0x24F56565,
+        0xFFF5B82E, 0x24F5B82E
     );
 
     public static FlxPalette resolve(String themeId, boolean systemDark) {
@@ -134,21 +149,23 @@ public final class FlxPalette {
         return mask == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    public int barChrome() {
+        return isLightSurface ? bgCard : bgSidebar;
+    }
+
     public static void syncSystemBars(Activity activity, FlxPalette palette) {
-        if (activity == null || palette == null) {
-            return;
-        }
+        if (activity == null || palette == null) return;
         Window window = activity.getWindow();
-        if (window == null) {
-            return;
-        }
+        if (window == null) return;
+        int chrome = palette.barChrome();
         window.setBackgroundDrawable(new ColorDrawable(palette.bgCanvas));
-        window.setStatusBarColor(palette.bgCanvas);
-        window.setNavigationBarColor(palette.bgCanvas);
-        View decor = window.getDecorView();
-        if (decor == null) {
-            return;
+        window.setStatusBarColor(chrome);
+        window.setNavigationBarColor(chrome);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setNavigationBarContrastEnforced(false);
         }
+        View decor = window.getDecorView();
+        if (decor == null) return;
         if (Build.VERSION.SDK_INT >= 30) {
             final boolean light = palette.isLightSurface;
             Runnable apply = () -> {
@@ -159,29 +176,16 @@ public final class FlxPalette {
                             | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
                         ctrl.setSystemBarsAppearance(light ? mask : 0, mask);
                     }
-                } catch (Throwable ignored) {
-                    // Guard OEM ROM WindowInsetsController quirks on API 30-31.
-                }
+                } catch (Throwable ignored) { }
             };
             WindowInsetsController immediate = null;
-            try {
-                immediate = decor.getWindowInsetsController();
-            } catch (Throwable ignored) {
-                // Defer until decor is attached.
-            }
-            if (immediate != null) {
-                apply.run();
-            } else {
-                decor.post(apply);
-            }
+            try { immediate = decor.getWindowInsetsController(); } catch (Throwable ignored) { }
+            if (immediate != null) apply.run(); else decor.post(apply);
         } else {
             @SuppressWarnings("deprecation")
             int flags = decor.getSystemUiVisibility();
-            if (palette.isLightSurface) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            } else {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            }
+            if (palette.isLightSurface) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             @SuppressWarnings("deprecation")
             final int updated = flags;
             decor.setSystemUiVisibility(updated);

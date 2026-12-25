@@ -120,11 +120,12 @@ object FlxTokens {
     fun syncSystemBars(activity: Activity, palette: FlxColorPalette) {
         val window = activity.window ?: return
         val canvasArgb = palette.bgCanvas.toArgb()
+        val chromeArgb = (if (palette.isLightSurface) palette.bgElevated else palette.bgSidebar).toArgb()
         window.setBackgroundDrawable(ColorDrawable(canvasArgb))
         @Suppress("DEPRECATION")
-        window.statusBarColor = canvasArgb
+        window.statusBarColor = chromeArgb
         @Suppress("DEPRECATION")
-        window.navigationBarColor = canvasArgb
+        window.navigationBarColor = chromeArgb
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.isAppearanceLightStatusBars = palette.isLightSurface
         controller.isAppearanceLightNavigationBars = palette.isLightSurface
