@@ -50,12 +50,20 @@ enum StartupBenchmark {
         let menuBarReady = statusItem.button != nil
         let tSymbol = DispatchTime.now().uptimeNanoseconds
 
+        #if FLX_LEAN_RELEASE
+        _ = HomeOverviewView(
+            viewModel: vm,
+            themeController: theme,
+            localeStore: locales
+        )
+        #else
         _ = ConnectView(
             viewModel: vm,
             themeController: theme,
             localeStore: locales,
             middleColumnWidth: .constant(246)
         )
+        #endif
         _ = MenuBarPopoverView(
             viewModel: vm,
             themeController: theme,

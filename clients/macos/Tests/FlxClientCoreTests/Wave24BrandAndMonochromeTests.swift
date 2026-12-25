@@ -144,13 +144,13 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
         XCTAssertTrue(darkBlock.contains("neutralMeta: Color(hex: 0x8C8C8C)"))
         XCTAssertTrue(darkBlock.contains("chartStroke: Color(hex: 0x8C8C8C)"))
 
-        // V1 light monochrome primary accent: #111111 bg + #FFFFFF ink, neutral meta #666666
-        XCTAssertTrue(lightBlock.contains("accent: Color(hex: 0x111111)"))
+        // V1 light Swiss-Minimalist monochrome primary accent: #141416 bg + #FFFFFF ink, muted #7E7E88, secondary #52525B
+        XCTAssertTrue(lightBlock.contains("accent: Color(hex: 0x141416)"))
         XCTAssertTrue(lightBlock.contains("textOnAccent: Color(hex: 0xFFFFFF)"))
-        XCTAssertTrue(lightBlock.contains("chipActiveFill: Color(hex: 0x111111)"))
+        XCTAssertTrue(lightBlock.contains("chipActiveFill: Color(hex: 0x141416)"))
         XCTAssertTrue(lightBlock.contains("chipActiveText: Color(hex: 0xFFFFFF)"))
-        XCTAssertTrue(lightBlock.contains("neutralMeta: Color(hex: 0x666666)"))
-        XCTAssertTrue(lightBlock.contains("chartStroke: Color(hex: 0x474747)"))
+        XCTAssertTrue(lightBlock.contains("neutralMeta: Color(hex: 0x7E7E88)"))
+        XCTAssertTrue(lightBlock.contains("chartStroke: Color(hex: 0x52525B)"))
 
         // MainControlWindow passes live theme to 24pt FlxBrandMark in both expanded & collapsed rail
         let mainWindowSrc = try String(
@@ -182,12 +182,12 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
             XCTAssertNil(nativeToggleRe.firstMatch(in: content, range: range), "Forbidden native Toggle( found in \(file.lastPathComponent)")
         }
 
-        // SettingsView language selector uses monochrome Strategy B SilentPopUpButton (zero Aqua chrome) + chevron.up.chevron.down
+        // SettingsView language selector uses monochrome Strategy B SilentPopUpButton (zero Aqua chrome) + single chevron.down
         let settingsSrc = try String(
             contentsOf: appSrcDir.appendingPathComponent("SettingsView.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(settingsSrc.contains("chevron.up.chevron.down"))
+        XCTAssertTrue(settingsSrc.contains("chevron.down"))
         XCTAssertTrue(settingsSrc.contains("SilentPopUpButton") || settingsSrc.contains(".menuIndicator(.hidden)"))
 
         // R2 Strategy B & polish ratchets: neutral charcoal sparkline, desensitized pair link, linear chevron

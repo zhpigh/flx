@@ -86,6 +86,7 @@ struct AddRuleSheetView: View {
         let header = flxV2(4, palette.u(localeStore, isEditing ? "rules.sheet_edit_title" : "rules.sheet_title", _fs(30, 2, 21)).flxTrack(-0.2), palette.u(localeStore, _Uk.rules_sheet_subtitle, _fs(24, 0, 22)))
         var bodyRows: [AnyView] = [
             flxV3(8, palette.u(localeStore, _Uk.rules_step1_label, _fs(23, 2, 22)), kindSelectorStrip, step1KindPanel),
+            targetGroupToolbar,
             flxV2(8, palette.u(localeStore, _Uk.rules_step2_label, _fs(23, 2, 22)), outboundPickerButton)
         ]
         if let err = viewModel.lastRuleMutationError, !err.isEmpty {
@@ -134,6 +135,48 @@ struct AddRuleSheetView: View {
                 palette: palette, localeStore: localeStore
             ))
         }
+    }
+
+    private var targetGroupToolbar: AnyView {
+        let L: (String) -> String = { V1Copy.t(localeStore, $0) }
+        let p = palette
+        let w = viewModel.v1State.wave2b
+        let isApp = (selectedKind == .app || selectedKind == .processTarget)
+        let groups = isApp ? w.appGroups : w.addressGroups
+        var importEntries: [V1PopEntry] = groups.map { g in
+            .item(title: g.name, count: "\(g.items.count)") {
+                if isApp {
+                    if let first = g.items.first {
+                        comboProcessInput = first
+                        selectedApp = installedApps.first(where: { $0.name.lowercased().contains(first.lowercased()) })
+                            ?? InstalledAppInfo(name: first, executableName: first, bundleId: nil, appPath: "/Applications/\(first).app")
+                    }
+                } else {
+                    websiteInput = g.items.first ?? ""
+                    apiEndpointInput = g.items.first ?? ""
+                }
+            }
+        }
+        if importEntries.isEmpty { importEntries.append(.section(L("暂无可用分组"))) }
+        let canConvert = isApp
+            ? !(selectedApp?.name ?? comboProcessInput).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            : !(websiteInput.isEmpty && apiEndpointInput.isEmpty)
+        return flxH3(8,
+            v1PopMenuButton(entries: importEntries, palette: p, minWidth: 180, accessibilityLabel: L(isApp ? "从应用组导入" : "从地址组导入")) { _ in
+                flxH2(4, p.t(L(isApp ? "从应用组导入" : "从地址组导入"), _fs(22, 1, 22)), p.ic("chevron.down", _fs(16, 1, 23)))
+                    .flxPadH(9).flxFrame(height: 26).craftBoxSurface(fill: p.btnBg, border: p.btnBorder, radius: 6)
+            },
+            p.b(L(isApp ? "转为应用组" : "转为地址组"), nil, _bf(26, 9, 22, false, !canConvert)) {
+                let rawVal = isApp ? (selectedApp?.name ?? comboProcessInput) : (websiteInput.isEmpty ? apiEndpointInput : websiteInput)
+                let clean = rawVal.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { return }
+                let grp = V1TargetGroup(name: clean, isApp: isApp, items: [clean])
+                if isApp { w.appGroups.append(grp) } else { w.addressGroups.append(grp) }
+                viewModel.v1State.notifyChange()
+                viewModel.showToast(V1Copy.f(localeStore, isApp ? "已保存为应用组：{0}" : "已保存为地址组：{0}", clean), tone: .success, logToRuntime: false)
+            },
+            flxSpacer(4)
+        )
     }
 
     private var kindSelectorStrip: AnyView {

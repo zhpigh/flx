@@ -110,6 +110,14 @@ public final class FlxV1Models {
         public final List<String> remoteRuleSetUrls = new ArrayList<>();
         public final List<RemoteRuleSet> remoteRuleSets = new ArrayList<>();
         public final List<String> customRuleGroups = new ArrayList<>();
+        public final java.util.Map<String, String> subUsageByGroup = new java.util.HashMap<>();
+        public final java.util.Map<String, Integer> subUsagePctByGroup = new java.util.HashMap<>();
+        public final java.util.Map<String, String> subSyncErrorByGroup = new java.util.HashMap<>();
+        public final java.util.Map<String, List<String>> addressGroups = new java.util.LinkedHashMap<>();
+        public final java.util.Map<String, List<String>> appGroups = new java.util.LinkedHashMap<>();
+        public String fallbackExit = "auto";
+        public String fallbackStrategy = "fastest";
+        public String selfDeviceName = "";
         public boolean shieldsUp = false;
         public boolean allowExitNode = false;
         public boolean subnetSharingEnabled = false;

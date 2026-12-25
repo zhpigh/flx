@@ -193,7 +193,7 @@ final class Wave77MinimalHomeTests: XCTestCase {
 
         let heroSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/HomeHeroControlCard.swift"), encoding: .utf8)
         XCTAssertFalse(heroSrc.contains(".monospaced"), "HomeHeroControlCard must use sans-serif + monospacedDigit")
-        XCTAssertTrue(heroSrc.contains("当前不经过代理，全部流量走系统原生直连"), "Disconnected Home must show calm direct hint instead of dead 0 B/s")
+        XCTAssertTrue(heroSrc.contains("当前不经过 flx 代理，全部流量直接连接"), "Disconnected Home must show calm direct hint instead of dead 0 B/s")
         XCTAssertTrue(heroSrc.contains("if isConnected"))
 
         // Nodes: zero duplicate Home master switch / mode switch / live connections / bottom footer / floating top-right button

@@ -115,83 +115,110 @@ func HomeOverviewView(
                 onShare: { viewModel.openPairModal(shareTab: true) })
         ).flxPad(16, 13).craftElevatedCard(palette: p, cornerRadius: 10)
     } else {
-        let lanHeader = flxH4(8,
-            flxH2(7,
-                p.t(L("默认局域网"), _fs(25, 2, 21, 1)),
-                p.n("100.64.1.0/24", _fs(21, 0, 23, 5))
-            ).flxOpacity(lanOn ? 1.0 : 0.58),
-            flxSpacer(4),
-            p.n(lanOn ? V1Copy.f(localeStore, "{0}/{1} 在线", "\(onlineCount)", "\(totalCount)") : L("已停用"), _fs(22, 0, lanOn ? 22 : 23)),
-            CraftToggleSwitch(isOn: lanOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("默认局域网")) { next in
-                if next { viewModel.v1State.lanDisabledIds.remove(lanId) }
-                else { viewModel.v1State.lanDisabledIds.insert(lanId) }
-                viewModel.v1State.notifyChange()
+        let circles = viewModel.wave3031.circles
+        let lanList: [(id: String, name: String, cidr: String)] = circles.isEmpty
+            ? [("personal", L("默认局域网"), "100.64.1.0/24")]
+            : circles.enumerated().map { idx, c in
+                (c.circleId, c.isPersonal ? L("默认局域网") : c.displayName, "100.64.\(idx + 1).0/24")
             }
-        ).flxPad(14, 10)
 
-        let selfName = viewModel.v1State.selfDeviceName
-        let selfIp = viewModel.v1State.selfVirtualIp
-        var devRows: [AnyView] = [
-            lanHeader,
-            p.div(),
-            V1SharedUI.unifiedDeviceRow(
-                icon: "laptopcomputer",
-                name: selfName,
-                osVersion: V1SharedUI.inferredOsVersion(name: selfName, isSelf: true),
-                isSelf: true,
-                badges: [],
-                lanName: nil,
-                ip: selfIp,
-                linkLabel: lanOn ? nil : L("已停用"),
-                isOnline: lanOn,
-                isRelay: false,
-                throughput: nil,
-                palette: p,
-                localeStore: localeStore,
-                onCopyIp: {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(selfIp, forType: .string)
-                    viewModel.showToast(V1Copy.f(localeStore, "已复制 IP：{0}", selfIp), tone: .info, logToRuntime: false)
-                },
-                onTogglePeer: nil
-            )
-        ]
-        for (idx, dev) in peers.enumerated() {
-            devRows.append(p.div())
-            let ipStr = dev.virtualIp.isEmpty ? "100.64.1.\(idx + 2)" : dev.virtualIp
-            let isOn = dev.isConnected && lanOn
-            let isRelay = isOn && dev.linkTruth == .relayedVerified
-            let rttText = dev.lastRttMs.map { "\($0)ms" } ?? (isRelay ? "28ms" : "12ms")
-            let linkText = isOn ? V1Copy.f(localeStore, isRelay ? "中继转发 {0}" : "P2P直连 {0}", rttText) : L("已停用")
-            let tp: String? = isOn ? (isRelay ? "↓0.4M ↑0.1M" : "↓1.8M ↑0.4M") : nil
-            devRows.append(V1SharedUI.unifiedDeviceRow(
-                icon: DevicesDisplayHelper.symbol(for: dev.name),
-                name: dev.name,
-                osVersion: V1SharedUI.inferredOsVersion(name: dev.name, isSelf: false),
-                isSelf: false,
-                badges: [],
-                lanName: nil,
-                ip: ipStr,
-                linkLabel: linkText,
-                isOnline: isOn,
-                isRelay: isRelay,
-                throughput: tp,
-                palette: p,
-                localeStore: localeStore,
-                onCopyIp: {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(ipStr, forType: .string)
-                    viewModel.showToast(V1Copy.f(localeStore, "已复制 IP：{0}", ipStr), tone: .info, logToRuntime: false)
-                },
-                onTogglePeer: { next in
-                    flxTask {
-                        if next { _ = await viewModel.reconnectTrustedPeer(peerId: dev.id) }
-                        else { _ = await viewModel.disconnectTrustedPeer(peerId: dev.id) }
-                    }
+        func makeLanCard(_ lan: (id: String, name: String, cidr: String)) -> AnyView {
+            let isOn = !viewModel.v1State.lanDisabledIds.contains(lan.id)
+            let onCnt = isOn ? (peers.filter(\.isConnected).count + 1) : 0
+            let lanHeader = flxH4(8,
+                flxH2(7,
+                    p.t(lan.name, _fs(25, 2, 21, 1)),
+                    p.n(lan.cidr, _fs(21, 0, 23, 5))
+                ).flxOpacity(isOn ? 1.0 : 0.58),
+                flxSpacer(4),
+                p.n(isOn ? V1Copy.f(localeStore, "{0}/{1} 在线", "\(onCnt)", "\(totalCount)") : L("已停用"), _fs(22, 0, isOn ? 22 : 23)),
+                CraftToggleSwitch(isOn: isOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: lan.name) { next in
+                    if next { viewModel.v1State.lanDisabledIds.remove(lan.id) }
+                    else { viewModel.v1State.lanDisabledIds.insert(lan.id) }
+                    viewModel.v1State.notifyChange()
                 }
-            ))
+            ).flxPad(14, 10)
+
+            let selfName = viewModel.v1State.selfDeviceName
+            let selfIp = viewModel.v1State.selfVirtualIp
+            var devRows: [AnyView] = [
+                lanHeader,
+                p.div(),
+                V1SharedUI.unifiedDeviceRow(
+                    icon: "laptopcomputer",
+                    name: selfName,
+                    osVersion: V1SharedUI.inferredOsVersion(name: selfName, isSelf: true),
+                    isSelf: true,
+                    badges: [],
+                    lanName: nil,
+                    ip: selfIp,
+                    linkLabel: isOn ? nil : L("已停用"),
+                    isOnline: isOn,
+                    isRelay: false,
+                    throughput: nil,
+                    palette: p,
+                    localeStore: localeStore,
+                    onCopyIp: {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(selfIp, forType: .string)
+                        viewModel.showToast(V1Copy.f(localeStore, "已复制 IP：{0}", selfIp), tone: .info, logToRuntime: false)
+                    },
+                    onTogglePeer: nil
+                )
+            ]
+            for (idx, dev) in peers.enumerated() {
+                devRows.append(p.div())
+                let ipStr = dev.virtualIp.isEmpty ? "100.64.1.\(idx + 2)" : dev.virtualIp
+                let peerOn = dev.isConnected && isOn
+                let isRelay = peerOn && dev.linkTruth == .relayedVerified
+                let rttText = dev.lastRttMs.map { "\($0)ms" } ?? (isRelay ? "28ms" : "12ms")
+                let linkText = peerOn ? V1Copy.f(localeStore, isRelay ? "中继转发 {0}" : "P2P直连 {0}", rttText) : L("已停用")
+                let tp: String? = peerOn ? (isRelay ? "↓0.4M ↑0.1M" : "↓1.8M ↑0.4M") : nil
+                devRows.append(V1SharedUI.unifiedDeviceRow(
+                    icon: DevicesDisplayHelper.symbol(for: dev.name),
+                    name: dev.name,
+                    osVersion: V1SharedUI.inferredOsVersion(name: dev.name, isSelf: false),
+                    isSelf: false,
+                    badges: [],
+                    lanName: nil,
+                    ip: ipStr,
+                    linkLabel: linkText,
+                    isOnline: peerOn,
+                    isRelay: isRelay,
+                    throughput: tp,
+                    palette: p,
+                    localeStore: localeStore,
+                    onCopyIp: {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(ipStr, forType: .string)
+                        viewModel.showToast(V1Copy.f(localeStore, "已复制 IP：{0}", ipStr), tone: .info, logToRuntime: false)
+                    },
+                    onTogglePeer: { next in
+                        flxTask {
+                            if next { _ = await viewModel.reconnectTrustedPeer(peerId: dev.id) }
+                            else { _ = await viewModel.disconnectTrustedPeer(peerId: dev.id) }
+                        }
+                    }
+                ))
+            }
+            return flxVL(0, devRows).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
         }
-        meshCard = flxVL(0, devRows).flxClip().craftElevatedCard(palette: p, cornerRadius: 10)
+
+        if lanList.count > 1 {
+            var gridRows: [AnyView] = []
+            var i = 0
+            while i < lanList.count {
+                if i + 1 < lanList.count {
+                    gridRows.append(flxH2(10, makeLanCard(lanList[i]).flxFillWLead(), makeLanCard(lanList[i + 1]).flxFillWLead()))
+                } else {
+                    gridRows.append(makeLanCard(lanList[i]))
+                }
+                i += 2
+            }
+            meshCard = flxVL(10, gridRows)
+        } else {
+            meshCard = makeLanCard(lanList[0])
+        }
     }
 
     var sections: [AnyView] = [pageHeader]
@@ -239,8 +266,8 @@ func HomeOverviewView(
 
     return flxScroll(.vertical, indicators: false,
         flxVL(16, sections)
-            .flxFlexFrame(maxWidth: 720, alignment: .leading)
-            .flxPad(.top, 36).flxPadH(22).flxPad(.bottom, 24)
+            .flxFlexFrame(maxWidth: 820, alignment: .leading)
+            .flxPad(.top, 36).flxPadH(24).flxPad(.bottom, 24)
             .flxFlexFrame(maxWidth: .infinity, alignment: .center)
     )
     .flxClip().flxFill().flxFillBg(p.stage)

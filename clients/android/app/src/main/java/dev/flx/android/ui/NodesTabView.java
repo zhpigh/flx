@@ -54,6 +54,7 @@ public final class NodesTabView {
         FlxPalette p,
         FlxStrings s,
         FlxStateStore store,
+        dev.flx.android.model.FlxV1Models.V1RuntimeState v1State,
         String searchQuery,
         String groupFilter,
         String sortMode,
@@ -83,7 +84,7 @@ public final class NodesTabView {
             sLp.bottomMargin = FlxUiKit.dp(ctx, 14);
             sub.setLayoutParams(sLp);
             emptyCard.addView(sub);
-            emptyCard.addView(FlxUiKit.primaryButton(ctx, p, "+ " + s.t("nodes.title"), v -> cb.onOpenAddSheet()));
+            emptyCard.addView(FlxUiBars.iconTextButton(ctx, p, FlxIcons.Kind.PLUS, s.t("nodes.title"), true, v -> cb.onOpenAddSheet()));
             root.addView(emptyCard);
             return root;
         }
@@ -102,9 +103,9 @@ public final class NodesTabView {
             : (curFilter.startsWith("country:") || curFilter.startsWith("proto:")
                 ? curFilter.substring(curFilter.indexOf(':') + 1) : displayGroupName(s, curFilter));
         String curSort = (sortMode == null || sortMode.isEmpty()) ? "default" : sortMode;
-        String sortLabel = "rtt".equals(curSort) ? (s.isZh() ? "\u5EF6\u8FDF\u4F18\u5148" : "Lowest Latency")
+        String sortLabel = "rtt".equals(curSort) ? s.t("nodes.sort_latency")
             : ("name".equals(curSort) ? s.t("nodes.sort_name")
-                : ("proto".equals(curSort) ? (s.isZh() ? "\u6309\u534F\u8BAE" : "By Protocol") : s.t("nodes.sort_default")));
+                : ("proto".equals(curSort) ? s.t("nodes.sort_proto") : s.t("nodes.sort_default")));
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
@@ -136,7 +137,7 @@ public final class NodesTabView {
             sortNodes(visible, curSort);
 
             boolean expanded = collapsedGroups == null || !collapsedGroups.contains(grpKey);
-            root.addView(buildSubscriptionCard(ctx, p, s, grpKey, dispName, visible, selectedId, expanded, cb));
+            root.addView(buildSubscriptionCard(ctx, p, s, v1State, grpKey, dispName, visible, selectedId, expanded, cb));
         }
         return root;
     }
@@ -145,6 +146,7 @@ public final class NodesTabView {
         Context ctx,
         FlxPalette p,
         FlxStrings s,
+        dev.flx.android.model.FlxV1Models.V1RuntimeState v1State,
         String grpKey,
         String dispName,
         List<FlxNode> grpNodes,
@@ -154,15 +156,16 @@ public final class NodesTabView {
     ) {
         LinearLayout card = FlxUiKit.mobCard(ctx, p);
 
-        // Header container
+        // Header container with ripple feedback
         LinearLayout hdrWrap = new LinearLayout(ctx);
         hdrWrap.setOrientation(LinearLayout.VERTICAL);
+        hdrWrap.setBackground(FlxUiKit.pressableRect(ctx, android.graphics.Color.TRANSPARENT, 0, 0, !p.isLightSurface, false));
         hdrWrap.setOnClickListener(v -> cb.onToggleGroupExpand(grpKey));
 
         LinearLayout topRow = new LinearLayout(ctx);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
-        topRow.setPadding(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 4));
+        topRow.setPaddingRelative(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 4));
 
         ImageView chev = new ImageView(ctx);
         chev.setImageDrawable(FlxIcons.create(
@@ -210,35 +213,65 @@ public final class NodesTabView {
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenSubMenu(v, grpKey)));
         hdrWrap.addView(topRow);
 
-        // Sub-row: host + usage/expiry
+        // Sub-row: real host + parsed usage metadata (zero hardcoded mock 12.4/100 GB)
         String host = grpNodes.get(0).server;
+        String realUsage = v1State != null ? v1State.subUsageByGroup.get(grpKey) : null;
+        String metaText = (realUsage != null && !realUsage.isEmpty()) ? (host + "  \u00B7  " + realUsage) : host;
         LinearLayout metaRow = new LinearLayout(ctx);
         metaRow.setOrientation(LinearLayout.HORIZONTAL);
         metaRow.setGravity(Gravity.CENTER_VERTICAL);
-        metaRow.setPadding(FlxUiKit.dp(ctx, 30), 0, FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 9));
-        TextView hostTv = FlxUiKit.muted(ctx, p, host + "  \u00B7  " + s.t("nodes.usage_meta"), 10);
+        metaRow.setPaddingRelative(FlxUiKit.dp(ctx, 30), 0, FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 9));
+        TextView hostTv = FlxUiKit.muted(ctx, p, metaText, 10);
         hostTv.setTypeface(Typeface.MONOSPACE);
         hostTv.setSingleLine(true);
         hostTv.setEllipsize(TextUtils.TruncateAt.END);
         metaRow.addView(hostTv);
         hdrWrap.addView(metaRow);
 
-        // Flush 2dp usage bar at bottom of header
-        FrameLayout barTrack = new FrameLayout(ctx);
-        barTrack.setBackgroundColor(p.bgTrack);
-        barTrack.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, FlxUiKit.dp(ctx, 2)));
-        View barFill = new View(ctx);
-        barFill.setBackgroundColor(p.statusSuccess);
-        LinearLayout barRow = new LinearLayout(ctx);
-        barRow.setOrientation(LinearLayout.HORIZONTAL);
-        barRow.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        barFill.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 18f));
-        View barRest = new View(ctx);
-        barRest.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 82f));
-        barRow.addView(barFill);
-        barRow.addView(barRest);
-        barTrack.addView(barRow);
-        hdrWrap.addView(barTrack);
+        // Optional inline syncError warning + one-click Retry button (AND-07 & AND-14)
+        String syncErr = v1State != null ? v1State.subSyncErrorByGroup.get(grpKey) : null;
+        if (syncErr != null && !syncErr.isEmpty()) {
+            LinearLayout errRow = new LinearLayout(ctx);
+            errRow.setOrientation(LinearLayout.HORIZONTAL);
+            errRow.setGravity(Gravity.CENTER_VERTICAL);
+            errRow.setBackgroundColor(p.statusDangerSoft);
+            errRow.setPaddingRelative(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 6));
+            TextView errTv = new TextView(ctx);
+            errTv.setText(s.t("nodes.sync_err_prefix") + syncErr);
+            errTv.setTextColor(p.statusDanger);
+            errTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            errTv.setSingleLine(true);
+            errTv.setEllipsize(TextUtils.TruncateAt.END);
+            errTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            errRow.addView(errTv);
+            TextView retryBtn = FlxUiKit.ghostAction(ctx, p, s.t("nodes.retry"), v -> cb.onRefreshSub(grpKey));
+            retryBtn.setTextColor(p.statusDanger);
+            errRow.addView(retryBtn);
+            hdrWrap.addView(errRow);
+        }
+
+        // Usage progress hairline ONLY when real parsed usage percentage is available (> 0)
+        Integer usagePct = v1State != null ? v1State.subUsagePctByGroup.get(grpKey) : null;
+        if (usagePct != null && usagePct > 0) {
+            int clamped = Math.max(1, Math.min(100, usagePct));
+            FrameLayout barTrack = new FrameLayout(ctx);
+            barTrack.setBackgroundColor(p.bgTrack);
+            barTrack.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, FlxUiKit.dp(ctx, 2)));
+            View barFill = new View(ctx);
+            barFill.setBackgroundColor(clamped >= 90 ? p.statusDanger : (clamped >= 70 ? p.statusAmber : p.statusSuccess));
+            LinearLayout barRow = new LinearLayout(ctx);
+            barRow.setOrientation(LinearLayout.HORIZONTAL);
+            barRow.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            barFill.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, clamped));
+            View barRest = new View(ctx);
+            barRest.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, Math.max(0, 100 - clamped)));
+            barRow.addView(barFill);
+            barRow.addView(barRest);
+            barTrack.addView(barRow);
+            hdrWrap.addView(barTrack);
+        } else {
+            hdrWrap.addView(FlxUiKit.hairline(ctx, p, 0));
+        }
         card.addView(hdrWrap);
 
         if (expanded) {
@@ -258,7 +291,7 @@ public final class NodesTabView {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(FlxUiKit.pressableRect(ctx, selected ? p.bgExpand : p.bgCard, 0, 0, !p.isLightSurface, false));
-        row.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
+        row.setPaddingRelative(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
         row.setOnClickListener(v -> cb.onSelectNode(node.id));
 
         int dotCol = selected ? p.statusSuccess : (node.rttMs > 0 ? p.borderStrong : p.textMuted);
@@ -315,7 +348,7 @@ public final class NodesTabView {
         int rttColor = node.rttMs == -2 ? p.statusDanger
             : (node.rttMs <= 0 ? p.textMuted : (node.rttMs < 80 ? p.statusSuccess : (node.rttMs < 200 ? p.statusAmber : p.statusDanger)));
         rtt.setTextColor(rttColor);
-        rtt.setPadding(FlxUiKit.dp(ctx, 6), 0, FlxUiKit.dp(ctx, 4), 0);
+        rtt.setPaddingRelative(FlxUiKit.dp(ctx, 6), 0, FlxUiKit.dp(ctx, 4), 0);
         row.addView(rtt);
 
         row.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenNodeMenu(v, node)));

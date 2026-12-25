@@ -54,9 +54,10 @@ enum V1AdvancedAndAboutViews {
             p.div(),
             langRow
         ]).craftElevatedCard(palette: p, cornerRadius: 10)
+        let w2b = viewModel.v1State.wave2b
         var startupRows: [AnyView] = [
-            row(L("开机自动启动"), L("登录 macOS 时自动在后台启动 flx"),
-                CraftToggleSwitch(isOn: viewModel.launchAtLoginEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("开机自动启动")) { next in
+            row(L("开机自启动"), L("登录 macOS 时自动在后台启动 flx"),
+                CraftToggleSwitch(isOn: viewModel.launchAtLoginEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("开机自启动")) { next in
                     viewModel.requestLaunchAtLoginFromUI(next)
                     if viewModel.launchAtLoginStatusMessage == nil && viewModel.permissionCenter.activePrePrompt == nil { onSaved() }
                 }
@@ -67,18 +68,44 @@ enum V1AdvancedAndAboutViews {
         }
         startupRows.append(p.div())
         startupRows.append(
-            row(L("自动检查更新"), L("有新版本可用时在应用内提示更新"),
-                CraftToggleSwitch(isOn: viewModel.v1State.autoCheckUpdates, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("自动检查更新")) { next in
-                    viewModel.v1State.autoCheckUpdates = next
-                    viewModel.v1State.notifyChange()
+            row(L("静默启动到菜单栏"), L("开机或启动时不弹出主窗口，仅在菜单栏运行"),
+                CraftToggleSwitch(isOn: w2b.silentStartToMenuBar, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("静默启动到菜单栏")) { next in
+                    w2b.silentStartToMenuBar = next; viewModel.v1State.notifyChange(); onSaved()
+                }
+            )
+        )
+        startupRows.append(p.div())
+        startupRows.append(
+            row(L("关闭主窗口时"), L("选择点击红点关闭窗口后的驻留行为"),
+                flxSegmented(labels: [L("驻留菜单栏"), L("直接退出")], selected: w2b.closeMainWindowAction == "quit" ? 1 : 0, palette: p, compact: true) { idx in
+                    w2b.closeMainWindowAction = idx == 1 ? "quit" : "tray"
+                    FlxAppDelegate.shouldQuitOnLastWindowClose = (idx == 1)
+                    viewModel.v1State.notifyChange(); onSaved()
+                }
+            )
+        )
+        startupRows.append(p.div())
+        startupRows.append(
+            row(L("在程序坞（Dock）中显示"), L("关闭后仅保留顶部菜单栏图标，主窗口仍可随时打开"),
+                CraftToggleSwitch(isOn: w2b.showInDock, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("在程序坞（Dock）中显示")) { next in
+                    w2b.showInDock = next; viewModel.v1State.notifyChange()
+                    NSApp?.setActivationPolicy(next ? .regular : .accessory)
                     onSaved()
+                }
+            )
+        )
+        startupRows.append(p.div())
+        startupRows.append(
+            row(L("菜单栏显示实时网速"), L("代理开启时在菜单栏图标旁显示实时下行与上行速度"),
+                CraftToggleSwitch(isOn: w2b.showMenuBarLiveSpeed, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: L("菜单栏显示实时网速")) { next in
+                    w2b.showMenuBarLiveSpeed = next; viewModel.v1State.notifyChange(); onSaved()
                 }
             )
         )
         let startupCard = flxVL(0, startupRows).craftElevatedCard(palette: p, cornerRadius: 10)
         return flxV2(14,
             flxV2(6, p.t(L("外观与语言"), _fs(23, 1, 22)).flxPad(.leading, 2), appearanceCard),
-            flxV2(6, p.t(L("启动与更新"), _fs(23, 1, 22)).flxPad(.leading, 2), startupCard)
+            flxV2(6, p.t(L("启动与驻留"), _fs(23, 1, 22)).flxPad(.leading, 2), startupCard)
         )
     }
 
@@ -96,7 +123,7 @@ enum V1AdvancedAndAboutViews {
             ?? (viewModel.icebergEffectiveValue(for: "inbound.mixed_port").uint64Value.map(String.init) ?? "7890")
         let dnsOpts = [("auto", L("自动（推荐）")), ("doh", L("强制加密（DoH）")), ("system", L("系统"))]
 
-        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF4F4F4)
+        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF5F5F7)
         return _flxBagState(_FlxBag(s0: livePortStr, s1: viewModel.v1State.customRelayServer)) { bag in
             let portBind = Binding<String>(get: { bag.wrappedValue.s0 }, set: { bag.wrappedValue.s0 = $0.filter(\.isNumber) })
             let relayBind = Binding<String>(get: { bag.wrappedValue.s1 }, set: { bag.wrappedValue.s1 = $0 })

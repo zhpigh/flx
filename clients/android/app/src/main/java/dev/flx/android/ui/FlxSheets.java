@@ -114,21 +114,16 @@ public final class FlxSheets {
 
                 if ("rule".equals(cur)) {
                     TextView rgLbl = FlxUiKit.muted(act, p, s.t("home.rule_group"), 11);
-                    rgLbl.setPadding(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 2), 0, FlxUiKit.dp(act, 6));
+                    rgLbl.setPaddingRelative(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 2), 0, FlxUiKit.dp(act, 6));
                     host.addView(rgLbl);
                     LinearLayout rgCard = FlxUiKit.mobCard(act, p);
                     String curRg = store.getRuleGroupId();
-                    String[][] rgs = {
-                        {"default", s.t("rules.group_default")},
-                        {"cn_lite", s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split"}
-                    };
+                    String[][] rgs = {{"default", s.t("rules.group_default")}, {"cn_lite", s.t("rules.group_lite")}};
                     for (int i = 0; i < rgs.length; i++) {
                         final String rgId = rgs[i][0];
                         if (i > 0) rgCard.addView(FlxUiKit.hairline(act, p, 0));
                         rgCard.addView(pickRow(act, p, rgs[i][1], null, rgId.equals(curRg), v -> {
-                            store.setRuleGroupId(rgId);
-                            if (dlg[0] != null) dlg[0].dismiss();
-                            refresh.run();
+                            store.setRuleGroupId(rgId); if (dlg[0] != null) dlg[0].dismiss(); refresh.run();
                         }));
                     }
                     host.addView(rgCard);
@@ -176,24 +171,27 @@ public final class FlxSheets {
     }
 
     public static void showAddRuleSheet(
-        Activity act, FlxPalette p, FlxStrings s, String prefillDomain, ProxyRulesView.Callbacks cb
+        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, V1RuntimeState v1,
+        String prefillDomain, ProxyRulesView.Callbacks cb
     ) {
         dismissActive();
-        track(FlxRuleSheets.showEditRuleSheet(act, p, s, null, prefillDomain, cb));
+        track(FlxRuleSheets.showEditRuleSheet(act, p, s, store, v1, null, prefillDomain, cb));
     }
 
     public static void showEditRuleSheet(
-        Activity act, FlxPalette p, FlxStrings s, UserRule rule, ProxyRulesView.Callbacks cb
+        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, V1RuntimeState v1,
+        UserRule rule, ProxyRulesView.Callbacks cb
     ) {
         dismissActive();
-        track(FlxRuleSheets.showEditRuleSheet(act, p, s, rule, "", cb));
+        track(FlxRuleSheets.showEditRuleSheet(act, p, s, store, v1, rule, "", cb));
     }
 
     public static void showRuleGroupSheet(
-        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, V1RuntimeState v1, Runnable refresh
+        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rulesStore,
+        V1RuntimeState v1, Runnable refresh
     ) {
         dismissActive();
-        track(FlxRuleSheets.showRuleGroupSheet(act, p, s, store, v1, refresh));
+        track(FlxRuleSheets.showRuleGroupSheet(act, p, s, store, rulesStore, v1, refresh));
     }
 
     public static void showRuleActionFilterSheet(
@@ -252,7 +250,7 @@ public final class FlxSheets {
             loadRow.addView(FlxUiKit.muted(act, p, s.t("settings.lang_loading_short"), 11));
             rightSlot = loadRow;
         } else {
-            rightSlot = FlxUiKit.muted(act, p, FlxStrings.LOCALE_OPTIONS.length + (s.isZh() ? " \u79CD" : ""), 11);
+            rightSlot = FlxUiKit.muted(act, p, FlxStrings.LOCALE_OPTIONS.length + s.t("set.lang_count_suffix"), 11);
         }
 
         for (int i = 0; i < FlxStrings.LOCALE_OPTIONS.length; i++) {
@@ -272,8 +270,8 @@ public final class FlxSheets {
         LinearLayout row = new LinearLayout(act);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor((selected || loading) ? p.bgSidebarActive : p.bgCard);
-        row.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11));
+        row.setBackground(FlxUiKit.pressableRect(act, (selected || loading) ? p.bgSidebarActive : p.bgCard, 0, 0, !p.isLightSurface, false));
+        row.setPaddingRelative(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11));
         row.setOnClickListener(onClick);
         TextView tv = FlxUiKit.label(act, p, title, 14, false);
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -327,45 +325,57 @@ public final class FlxSheets {
     }
 
     public static void showFallbackActionSheet(
-        Activity act, FlxPalette p, FlxStrings s, FlxRulesAuditStore rulesStore, Runnable refresh
+        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rulesStore,
+        V1RuntimeState v1, Runnable refresh
     ) {
         dismissActive();
-        LinearLayout card = FlxUiKit.mobCard(act, p);
         final Dialog[] dlg = new Dialog[1];
-        String cur = rulesStore.getFallbackAction();
-        String[][] opts = {
-            {"proxy", s.t("rules.out_proxy")},
-            {"direct", s.t("rules.out_direct")},
-            {"reject", s.t("rules.out_reject")}
-        };
-        for (int i = 0; i < opts.length; i++) {
-            final String k = opts[i][0];
-            if (i > 0) card.addView(FlxUiKit.hairline(act, p, 0));
-            card.addView(pickRow(act, p, opts[i][1], null, k.equals(cur), v -> {
-                rulesStore.setFallbackAction(k);
-                if (dlg[0] != null) dlg[0].dismiss();
-                refresh.run();
-            }));
-        }
-        dlg[0] = track(FlxUiBars.showBottomSheet(act, p,
-            s.isZh() ? "\u7F16\u8F91\u515C\u5E95\u89C4\u5219" : "Edit Fallback Rule", card, false));
+        final String[] curAct = {rulesStore.getFallbackAction()};
+        final String[] curExit = {v1 != null && v1.fallbackExit != null ? v1.fallbackExit : "proxy"};
+        final String[] curStrat = {v1 != null && v1.fallbackStrategy != null ? v1.fallbackStrategy : "fastest"};
+
+        LinearLayout body = new LinearLayout(act);
+        body.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout proxyExtra = new LinearLayout(act);
+        proxyExtra.setOrientation(LinearLayout.VERTICAL);
+        proxyExtra.setVisibility("proxy".equals(curAct[0]) ? View.VISIBLE : View.GONE);
+
+        LinearLayout seg = FlxUiKit.segmentedControl(act, p, new String[]{"proxy", "direct", "reject"},
+            new String[]{s.t("rules.out_proxy"), s.t("rules.out_direct"), s.t("rules.out_reject")}, curAct[0], m -> {
+                curAct[0] = m;
+                proxyExtra.setVisibility("proxy".equals(m) ? View.VISIBLE : View.GONE);
+            });
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sLp.bottomMargin = FlxUiKit.dp(act, 10); seg.setLayoutParams(sLp);
+        body.addView(seg);
+
+        FlxRuleSheets.buildProxyExitAndStrategy(act, p, s, store, curExit, curStrat, proxyExtra);
+        body.addView(proxyExtra);
+
+        LinearLayout footer = new LinearLayout(act);
+        footer.setOrientation(LinearLayout.HORIZONTAL); footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        TextView cancel = FlxProxySheets.footerActionBtn(act, p, s.t("common.cancel"), false, v -> { if (dlg[0] != null) dlg[0].dismiss(); });
+        LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, FlxUiKit.dp(act, 34));
+        f1.setMarginEnd(FlxUiKit.dp(act, 8)); cancel.setLayoutParams(f1); footer.addView(cancel);
+        TextView save = FlxProxySheets.footerActionBtn(act, p, s.t("common.save"), true, v -> {
+            rulesStore.setFallbackAction(curAct[0]);
+            if (v1 != null) { v1.fallbackExit = curExit[0]; v1.fallbackStrategy = curStrat[0]; }
+            if (dlg[0] != null) dlg[0].dismiss(); refresh.run();
+        });
+        save.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, FlxUiKit.dp(act, 34)));
+        footer.addView(save);
+        dlg[0] = track(FlxUiBars.showBottomSheet(act, p, s.t("rules.edit_fallback"), null, body, footer, false));
     }
 
-    public static void showRuleMenu(
-        View anchor, FlxPalette p, FlxStrings s, UserRule r, int idx, int total, ProxyRulesView.Callbacks cb
-    ) {
-        dismissActive();
-        FlxRuleSheets.showRuleRowMenu(anchor, p, s, r, idx, total, cb);
+    public static void showRuleMenu(View a, FlxPalette p, FlxStrings s, UserRule r, int i, int t, ProxyRulesView.Callbacks cb) {
+        dismissActive(); FlxRuleSheets.showRuleRowMenu(a, p, s, r, i, t, cb);
     }
 
-    static View pickRow(
-        Activity act, FlxPalette p, String title, String sub, boolean selected, View.OnClickListener onClick
-    ) {
+    static View pickRow(Activity act, FlxPalette p, String title, String sub, boolean selected, View.OnClickListener onClick) {
         LinearLayout row = new LinearLayout(act);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackgroundColor(selected ? p.bgSidebarActive : p.bgCard);
-        row.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11));
+        row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(FlxUiKit.pressableRect(act, selected ? p.bgSidebarActive : p.bgCard, 0, 0, !p.isLightSurface, false));
+        row.setPaddingRelative(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 11));
         row.setOnClickListener(onClick);
         LinearLayout col = new LinearLayout(act);
         col.setOrientation(LinearLayout.VERTICAL);

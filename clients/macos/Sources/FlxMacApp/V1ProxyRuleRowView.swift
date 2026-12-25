@@ -41,10 +41,32 @@ func v1RuleRowView(
                 .craftBg(hitCol.opacity(p.isDark ? 0.14 : 0.10), radius: 4)
         )
     }
+    let quickPillEntries: [V1PopEntry] = [
+        .item(title: L("代理"), selected: action == "proxy", showCheck: true) {
+            let target = action == "proxy" ? rule.outbound : "auto:fastest"
+            flxTask { _ = await viewModel.upsertRule(id: rule.id, condition: .servicePack(id: rule.conditionValue), outbound: target, enabled: rule.enabled, note: rule.note) }
+        },
+        .item(title: L("直连"), selected: action == "direct", showCheck: true) {
+            flxTask { _ = await viewModel.upsertRule(id: rule.id, condition: .servicePack(id: rule.conditionValue), outbound: "direct", enabled: rule.enabled, note: rule.note) }
+        },
+        .item(title: L("拦截"), selected: action == "block", showCheck: true) {
+            flxTask { _ = await viewModel.upsertRule(id: rule.id, condition: .servicePack(id: rule.conditionValue), outbound: "reject", enabled: rule.enabled, note: rule.note) }
+        },
+        .divider,
+        .item(title: L("编辑详情…")) { viewModel.openEditRuleSheet(rule) }
+    ]
+    let pillDot: Color = action == "direct" ? p.statusGreen : (action == "block" ? p.statusRed : p.statusBlue)
+    let pillActTxt: String = L(action == "direct" ? "直连" : (action == "block" ? "拦截" : "代理"))
+    var pillParts: [AnyView] = [CraftStatusDot(color: pillDot, size: 5.5), p.t(pillActTxt, _fs(23, 0, 22, 1))]
+    if let ex = exitTxt, !ex.isEmpty {
+        pillParts.append(p.t("·", _fs(22, 0, 23)).flxOpacity(0.5))
+        pillParts.append(p.t(ex, _fs(23, 0, 23, 1)))
+    }
     leftParts.append(
-        V1SharedUI.rulePill(action: action, exitLabel: exitTxt, palette: p, localeStore: localeStore, disabled: testing) {
-            viewModel.openEditRuleSheet(rule)
-        }
+        v1PopMenuButton(entries: quickPillEntries, palette: p, minWidth: 142, accessibilityLabel: pillActTxt, help: L("点击修改连接方式与使用节点")) { isOpen in
+            flxHL(5, pillParts).flxPadH(7).flxFrame(height: 22)
+                .craftBg(isOpen ? p.rowHoverFill : .clear, radius: 6).flxShapeRR(6)
+        }.flxDisabled(testing)
     )
 
     var moreEntries: [V1PopEntry] = [.item(title: L("编辑")) { viewModel.openEditRuleSheet(rule) }]
@@ -117,6 +139,11 @@ func v1FallbackRuleRowView(
     let fbHit = testing && (testMatch?.isFallback ?? false)
     let fbDimmed = testing && testMatch != nil && !fbHit
     let fbHitCol = v1RuleActionColor(fbAction, palette: p)
+    let w2b = viewModel.v1State.wave2b
+    let openFallbackModal: () -> Void = {
+        w2b.isFallbackSheetPresented = true
+        viewModel.v1State.notifyChange()
+    }
     let fbEntries: [V1PopEntry] = [
         .item(title: L("代理（默认出口）"), selected: fbAction == "proxy", showCheck: true) {
             viewModel.v1State.fallbackRuleAction = "proxy"; viewModel.v1State.notifyChange()
@@ -126,7 +153,9 @@ func v1FallbackRuleRowView(
         },
         .item(title: L("拦截"), selected: fbAction == "block", showCheck: true) {
             viewModel.v1State.fallbackRuleAction = "block"; viewModel.v1State.notifyChange()
-        }
+        },
+        .divider,
+        .item(title: L("配置出口与策略…"), action: openFallbackModal)
     ]
     var fbLeft: [AnyView] = [
         flxActionIcon(.fallbackPin, size: 12.5, color: p.textTertiary).flxFrame(width: 26, height: 26),
@@ -140,14 +169,18 @@ func v1FallbackRuleRowView(
         )
     }
     let fbDotColor: Color = fbAction == "direct" ? p.statusGreen : (fbAction == "block" ? p.statusRed : p.statusBlue)
-    let fbActionText: String = L(fbAction == "direct" ? "直连" : (fbAction == "block" ? "拦截" : "代理"))
+    let fbExitSuffix: String = {
+        guard fbAction == "proxy" else { return "" }
+        let ex = w2b.fallbackExit == "all" ? L("默认出口") : w2b.fallbackExit
+        return " · \(ex)"
+    }()
+    let fbActionText: String = L(fbAction == "direct" ? "直连" : (fbAction == "block" ? "拦截" : "代理")) + fbExitSuffix
     fbLeft.append(
-        v1PopMenuButton(entries: fbEntries, palette: p, minWidth: 152, accessibilityLabel: L("兜底规则"), help: L("点击编辑兜底规则")) { isOpen in
+        _flxPlainBtn(
             flxHL(5, [CraftStatusDot(color: fbDotColor, size: 5.5), p.t(fbActionText, _fs(23, 0, 22, 1))])
-                .flxPadH(7).flxFrame(height: 22)
-                .craftBg(isOpen ? p.rowHoverFill : .clear, radius: 6)
-                .flxShapeRR(6)
-        }
+                .flxPadH(7).flxFrame(height: 22).flxShapeRR(6),
+            action: openFallbackModal
+        ).flxHelp(L("点击编辑兜底规则"))
     )
     return flxH4(8,
         flxHL(6, fbLeft).flxFillWLead(),

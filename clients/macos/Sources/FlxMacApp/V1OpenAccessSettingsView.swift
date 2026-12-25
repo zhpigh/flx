@@ -62,7 +62,7 @@ enum V1OpenAccessSettingsView {
         let cliProbe = detectedCliPath()
         let cliBin = cliProbe.displayPath
         let cliOn = st.cliInstalled || cliProbe.installed
-        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF4F4F4)
+        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF5F5F7)
         let portBind = Binding<String>(
             get: { vm.v1State.httpPort },
             set: { vm.v1State.httpPort = $0.filter(\.isNumber); vm.v1State.notifyChange() }

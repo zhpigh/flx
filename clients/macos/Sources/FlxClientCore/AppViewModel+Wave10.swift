@@ -275,10 +275,15 @@ public extension AppViewModel {
         case .rawPayload(let payload, _):
             isSub = false; env = await transport.importNodes(payload: payload, locale: locale)
         }
+        let wasZeroNodes = routableUserNodes.isEmpty
         guard let counts = applyAddResult(env, isSub: isSub) else { return }
         await refreshIfChanged(force: true)
         if isSub { await refreshSubscriptionsList() }
         await selectFirstUserNodeIfDirect()
+        if wasZeroNodes && !routableUserNodes.isEmpty && !isSysProxyEnabled && connectionPhase == .connected {
+            _ = await transport.applySysProxy(enable: true, reason: "scene0_auto_enable_after_import", locale: locale)
+            await refreshIfChanged(force: true)
+        }
         showImportSummaryToast(imported: counts.imported, skipped: counts.skipped, warnings: counts.warnings)
     }
 

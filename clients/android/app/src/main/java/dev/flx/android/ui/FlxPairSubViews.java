@@ -39,7 +39,6 @@ final class FlxPairSubViews {
         Activity act, FlxPalette p, FlxStrings s,
         boolean scanning, List<NearbyDevice> devices, NearbyActions actions
     ) {
-        boolean zh = s.isZh();
         LinearLayout sec = new LinearLayout(act);
         sec.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
@@ -52,10 +51,8 @@ final class FlxPairSubViews {
         LinearLayout hdr = new LinearLayout(act);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
         hdr.setGravity(Gravity.CENTER_VERTICAL);
-        hdr.setPadding(0, FlxUiKit.dp(act, 10), 0, FlxUiKit.dp(act, 6));
-        String title = scanning
-            ? (zh ? "\u6B63\u5728\u626B\u63CF\u9644\u8FD1\u7684\u8BBE\u5907\u2026" : "Scanning nearby devices...")
-            : (zh ? "\u9644\u8FD1\u7684\u8BBE\u5907" : "Nearby Devices");
+        hdr.setPaddingRelative(0, FlxUiKit.dp(act, 10), 0, FlxUiKit.dp(act, 6));
+        String title = scanning ? s.t("mesh.nearby_scanning") : s.t("mesh.nearby_title");
         TextView tv = FlxUiKit.heading(act, p, title, 12);
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         hdr.addView(tv);
@@ -64,8 +61,8 @@ final class FlxPairSubViews {
             ((LinearLayout.LayoutParams) sp.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 6));
             hdr.addView(sp);
         }
-        hdr.addView(FlxUiKit.ghostAction(act, p, zh ? "\u8FDE\u63A5\u5E2E\u52A9" : "Connection Help", v -> actions.onOpenHelp()));
-        hdr.addView(FlxUiKit.ghostAction(act, p, zh ? "\u5237\u65B0" : "Refresh", v -> actions.onRefreshNearby()));
+        hdr.addView(FlxUiKit.ghostAction(act, p, s.t("mesh.conn_help"), v -> actions.onOpenHelp()));
+        hdr.addView(FlxUiKit.ghostAction(act, p, s.t("mesh.refresh"), v -> actions.onRefreshNearby()));
         sec.addView(hdr);
 
         // Strictly 116dp max height (2.5 rows) on mobile phones, 152dp on tablet
@@ -79,8 +76,7 @@ final class FlxPairSubViews {
         LinearLayout list = new LinearLayout(act);
         list.setOrientation(LinearLayout.VERTICAL);
         if (devices == null || devices.isEmpty()) {
-            TextView empty = FlxUiKit.muted(act, p,
-                zh ? "\u6682\u672A\u53D1\u73B0\u540C\u5C40\u57DF\u7F51 flx \u8BBE\u5907" : "No nearby flx devices detected yet", 11);
+            TextView empty = FlxUiKit.muted(act, p, s.t("mesh.nearby_empty"), 11);
             empty.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10));
             empty.setBackground(FlxUiKit.roundedRect(act, p.bgExpand, p.borderHairline, 8));
             list.addView(empty);
@@ -91,7 +87,7 @@ final class FlxPairSubViews {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setBackground(FlxUiKit.pressableRect(act, p.bgExpand, p.borderHairline, 8, !p.isLightSurface, false));
-                row.setPadding(FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 7));
+                row.setPaddingRelative(FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 7), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 7));
                 LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 );
@@ -113,13 +109,13 @@ final class FlxPairSubViews {
                 TextView nm = FlxUiKit.label(act, p, d.displayName, 12, true);
                 nm.setSingleLine(true); nm.setEllipsize(TextUtils.TruncateAt.END);
                 meta.addView(nm);
-                String trustTxt = d.trusted ? (zh ? "\u5DF2\u4FE1\u4EFB" : "Trusted") : (zh ? "\u5C40\u57DF\u7F51\u53D1\u73B0" : "LAN Discovered");
+                String trustTxt = d.trusted ? s.t("mesh.trusted") : s.t("mesh.lan_discovered");
                 TextView sub = FlxUiKit.muted(act, p, d.osKind + " \u00B7 " + d.lanIp + " \u00B7 " + trustTxt, 10);
                 sub.setSingleLine(true); sub.setEllipsize(TextUtils.TruncateAt.END);
                 meta.addView(sub);
                 row.addView(meta);
 
-                String actLbl = d.trusted ? (zh ? "\u76F4\u8FDE" : "Direct") : (zh ? "\u8FDE\u63A5" : "Connect");
+                String actLbl = d.trusted ? s.t("mesh.direct_btn") : s.t("mesh.connect_btn");
                 TextView btn = d.trusted
                     ? FlxUiKit.secondaryButton(act, p, actLbl, v -> actions.onSelectNearby(d))
                     : FlxUiKit.primaryButton(act, p, actLbl, v -> actions.onSelectNearby(d));
@@ -134,10 +130,8 @@ final class FlxPairSubViews {
         sv.addView(list);
         sec.addView(sv);
 
-        TextView foot = FlxUiKit.muted(act, p,
-            zh ? "\u540C\u4E00 Wi-Fi \u6216\u5C40\u57DF\u7F51\u4E2D\u7684 flx \u8BBE\u5907\u4F1A\u81EA\u52A8\u663E\u793A\u5728\u6B64"
-               : "flx devices on the same Wi-Fi or LAN appear here automatically", 10);
-        foot.setPadding(0, FlxUiKit.dp(act, 6), 0, 0);
+        TextView foot = FlxUiKit.muted(act, p, s.t("mesh.nearby_foot"), 10);
+        foot.setPaddingRelative(0, FlxUiKit.dp(act, 6), 0, 0);
         sec.addView(foot);
         return sec;
     }
@@ -145,11 +139,10 @@ final class FlxPairSubViews {
     static void buildHelpView(
         Activity act, FlxPalette p, FlxStrings s, Dialog dlg,
         String pairUri, String shortCode, String[] selectedId, int[] serverTab,
-        LinearLayout body, LinearLayout footer, Runnable onBackToMain, Runnable rebuild
+        LinearLayout body, LinearLayout footer, Runnable onBackToMain, Runnable onOpenSelfSubnet, Runnable rebuild
     ) {
-        boolean zh = s.isZh();
         List<HelpCategory> cats = FlxNearbyDiscoveryBridge.buildHelpCategories(pairUri, shortCode);
-        body.addView(subNavBar(act, p, zh ? "\u8FDE\u63A5\u5E2E\u52A9" : "Connection Help", v -> {
+        body.addView(subNavBar(act, p, s, s.t("mesh.conn_help"), v -> {
             if (!selectedId[0].isEmpty()) { selectedId[0] = ""; rebuild.run(); }
             else onBackToMain.run();
         }));
@@ -161,7 +154,7 @@ final class FlxPairSubViews {
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setBackground(FlxUiKit.pressableRect(act, p.bgExpand, p.borderHairline, 9, !p.isLightSurface, false));
-                row.setPadding(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10));
+                row.setPaddingRelative(FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 10));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 );
@@ -170,8 +163,8 @@ final class FlxPairSubViews {
                 LinearLayout meta = new LinearLayout(act);
                 meta.setOrientation(LinearLayout.VERTICAL);
                 meta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                meta.addView(FlxUiKit.heading(act, p, zh ? c.titleZh : c.titleEn, 13));
-                meta.addView(FlxUiKit.muted(act, p, zh ? c.descZh : c.descEn, 11));
+                meta.addView(FlxUiKit.heading(act, p, s.localized(c.titleZh, c.titleEn), 13));
+                meta.addView(FlxUiKit.muted(act, p, s.localized(c.descZh, c.descEn), 11));
                 row.addView(meta);
                 ImageView ch = new ImageView(act);
                 ch.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, FlxUiKit.dp(act, 14)));
@@ -183,10 +176,10 @@ final class FlxPairSubViews {
             HelpCategory cur = null;
             for (HelpCategory c : cats) { if (c.id.equals(selectedId[0])) { cur = c; break; } }
             if (cur == null) return;
-            TextView tt = FlxUiKit.heading(act, p, zh ? cur.titleZh : cur.titleEn, 14);
+            TextView tt = FlxUiKit.heading(act, p, s.localized(cur.titleZh, cur.titleEn), 14);
             tt.setPadding(0, 0, 0, FlxUiKit.dp(act, 8));
             body.addView(tt);
-            String[] steps = zh ? cur.stepsZh : cur.stepsEn;
+            String[] steps = s.getLang() != null && s.getLang().startsWith("zh") ? cur.stepsZh : cur.stepsEn;
             for (int i = 0; i < steps.length; i++) {
                 TextView st = FlxUiKit.muted(act, p, (i + 1) + ". " + steps[i], 12);
                 st.setPadding(0, 0, 0, FlxUiKit.dp(act, 6));
@@ -196,7 +189,7 @@ final class FlxPairSubViews {
                 if (cur.dockerCommand != null && !cur.dockerCommand.isEmpty()) {
                     LinearLayout seg = FlxUiKit.segmentedControl(act, p,
                         new String[]{"cli", "docker"},
-                        zh ? new String[]{"Linux \u547D\u4EE4\u884C", "Docker \u5BB9\u5668"} : new String[]{"Linux CLI", "Docker"},
+                        new String[]{s.t("mesh.cli_linux"), s.t("mesh.cli_docker")},
                         serverTab[0] == 1 ? "docker" : "cli",
                         k -> { serverTab[0] = "docker".equals(k) ? 1 : 0; rebuild.run(); });
                     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
@@ -216,13 +209,17 @@ final class FlxPairSubViews {
                 code.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9));
                 body.addView(code);
 
-                TextView copyCmd = FlxUiKit.primaryButton(act, p, zh ? "\u4E00\u952E\u590D\u5236\u547D\u4EE4" : "Copy Command", v -> {
+                TextView copyCmd = FlxUiKit.primaryButton(act, p, s.t("mesh.copy_cmd"), v -> {
                     ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("flx-cmd", cmd));
-                    FlxToast.show(dlg, act, zh ? "\u5DF2\u590D\u5236\u547D\u4EE4" : "Command copied");
+                    FlxToast.show(dlg, act, s.t("mesh.cmd_copied"));
                 });
                 copyCmd.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                 footer.addView(copyCmd);
+            } else if ("subnet".equals(cur.id) && onOpenSelfSubnet != null) {
+                TextView shareBtn = FlxUiKit.primaryButton(act, p, s.t("mesh.open_self_subnet"), v -> onOpenSelfSubnet.run());
+                shareBtn.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                footer.addView(shareBtn);
             }
         }
     }
@@ -232,10 +229,8 @@ final class FlxPairSubViews {
         NearbyDevice dev, boolean incoming, boolean[] allowSubnet, boolean[] allowExit,
         LinearLayout body, LinearLayout footer, Runnable onBack, Runnable onConfirmed
     ) {
-        boolean zh = s.isZh();
-        body.addView(subNavBar(act, p, incoming
-            ? (zh ? "\u5165\u7F51\u8BF7\u6C42\u786E\u8BA4" : "Join Request")
-            : (zh ? "\u5B89\u5168\u6838\u5BF9\u7801\u786E\u8BA4" : "Security Verification"), v -> onBack.run()));
+        body.addView(subNavBar(act, p, s, incoming
+            ? s.t("mesh.sas_join_title") : s.t("mesh.sas_verify_title"), v -> onBack.run()));
 
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -253,9 +248,7 @@ final class FlxPairSubViews {
         sasTv.setPadding(0, FlxUiKit.dp(act, 10), 0, FlxUiKit.dp(act, 8));
         card.addView(sasTv);
 
-        TextView note = FlxUiKit.muted(act, p,
-            zh ? "\u8BF7\u786E\u8BA4\u53CC\u65B9\u5C4F\u5E55\u4E0A\u663E\u793A\u7684 6 \u4F4D\u5B89\u5168\u6838\u5BF9\u7801\u5B8C\u5168\u4E00\u81F4"
-               : "Verify that both screens display the exact same 6-digit security code", 11);
+        TextView note = FlxUiKit.muted(act, p, s.t("mesh.sas_note"), 11);
         note.setGravity(Gravity.CENTER);
         card.addView(note);
         body.addView(card);
@@ -263,17 +256,17 @@ final class FlxPairSubViews {
         if (incoming) {
             LinearLayout permBox = FlxUiKit.mobCard(act, p);
             ((LinearLayout.LayoutParams) permBox.getLayoutParams()).topMargin = FlxUiKit.dp(act, 10);
-            permBox.addView(toggleRow(act, p, zh ? "\u5141\u8BB8\u8BBF\u95EE\u5B50\u7F51" : "Allow subnet access", allowSubnet));
+            permBox.addView(toggleRow(act, p, s.t("mesh.sas_allow_subnet"), allowSubnet));
             permBox.addView(FlxUiKit.hairline(act, p, 0));
-            permBox.addView(toggleRow(act, p, zh ? "\u5141\u8BB8\u4F5C\u4E3A\u51FA\u53E3\u8282\u70B9" : "Allow as exit node", allowExit));
+            permBox.addView(toggleRow(act, p, s.t("mesh.sas_allow_exit"), allowExit));
             body.addView(permBox);
 
-            TextView rej = FlxUiKit.secondaryButton(act, p, zh ? "\u62D2\u7EDD" : "Reject", v -> onBack.run());
-            TextView once = FlxUiKit.secondaryButton(act, p, zh ? "\u5141\u8BB8\u672C\u6B21" : "Allow Once", v -> {
-                FlxToast.show(dlg, act, zh ? "\u5DF2\u5141\u8BB8\u672C\u6B21\u8FDE\u63A5" : "Allowed once"); onConfirmed.run();
+            TextView rej = FlxUiKit.secondaryButton(act, p, s.t("mesh.sas_reject"), v -> onBack.run());
+            TextView once = FlxUiKit.secondaryButton(act, p, s.t("mesh.sas_once"), v -> {
+                FlxToast.show(dlg, act, s.t("mesh.sas_once_toast")); onConfirmed.run();
             });
-            TextView trust = FlxUiKit.primaryButton(act, p, zh ? "\u59CB\u7EC8\u4FE1\u4EFB" : "Always Trust", v -> {
-                FlxToast.show(dlg, act, zh ? "\u5DF2\u6DFB\u52A0\u4E3A\u4FE1\u4EFB\u8BBE\u5907" : "Device trusted"); onConfirmed.run();
+            TextView trust = FlxUiKit.primaryButton(act, p, s.t("mesh.sas_trust"), v -> {
+                FlxToast.show(dlg, act, s.t("mesh.sas_trust_toast")); onConfirmed.run();
             });
             LinearLayout.LayoutParams f1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             f1.setMarginEnd(FlxUiKit.dp(act, 6)); rej.setLayoutParams(f1);
@@ -282,11 +275,11 @@ final class FlxPairSubViews {
             trust.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f));
             footer.addView(rej); footer.addView(once); footer.addView(trust);
         } else {
-            TextView cancel = FlxUiKit.secondaryButton(act, p, zh ? "\u53D6\u6D88" : "Cancel", v -> onBack.run());
+            TextView cancel = FlxUiKit.secondaryButton(act, p, s.t("common.cancel"), v -> onBack.run());
             LinearLayout.LayoutParams c1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
             c1.setMarginEnd(FlxUiKit.dp(act, 8)); cancel.setLayoutParams(c1);
-            TextView ok = FlxUiKit.primaryButton(act, p, zh ? "\u786E\u8BA4\u4E00\u81F4\u5E76\u8FDE\u63A5" : "Confirm & Connect", v -> {
-                FlxToast.show(dlg, act, zh ? "\u5DF2\u786E\u8BA4\u5B89\u5168\u7801\uFF0C\u6B63\u5728\u8FDE\u63A5\u2026" : "Verified, connecting...");
+            TextView ok = FlxUiKit.primaryButton(act, p, s.t("mesh.sas_confirm"), v -> {
+                FlxToast.show(dlg, act, s.t("mesh.sas_connecting"));
                 onConfirmed.run();
             });
             ok.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f));
@@ -306,7 +299,7 @@ final class FlxPairSubViews {
         return r;
     }
 
-    private static View subNavBar(Activity act, FlxPalette p, String title, View.OnClickListener onBack) {
+    private static View subNavBar(Activity act, FlxPalette p, FlxStrings s, String title, View.OnClickListener onBack) {
         LinearLayout bar = new LinearLayout(act);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -315,13 +308,13 @@ final class FlxPairSubViews {
         );
         lp.bottomMargin = FlxUiKit.dp(act, 10);
         bar.setLayoutParams(lp);
-        TextView back = FlxUiKit.secondaryButton(act, p, "< " + (title != null ? "\u8FD4\u56DE" : "Back"), onBack);
+        TextView back = FlxUiKit.secondaryButton(act, p, "< " + s.t("common.back"), onBack);
         back.setMinHeight(FlxUiKit.dp(act, 30));
         back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         back.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 4), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 4));
         bar.addView(back);
         TextView tv = FlxUiKit.heading(act, p, title, 13);
-        tv.setPadding(FlxUiKit.dp(act, 10), 0, 0, 0);
+        tv.setPaddingRelative(FlxUiKit.dp(act, 10), 0, 0, 0);
         bar.addView(tv);
         return bar;
     }

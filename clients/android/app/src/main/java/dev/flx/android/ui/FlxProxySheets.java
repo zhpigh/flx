@@ -130,12 +130,8 @@ final class FlxProxySheets {
 
     private static String detectAddKind(FlxStrings s, String raw) {
         if (raw.isEmpty()) return "";
-        if (raw.startsWith("http://") || raw.startsWith("https://")) {
-            return s.isZh() ? "\u5DF2\u8BC6\u522B\u4E3A\u8BA2\u9605\u94FE\u63A5" : "Detected subscription URL";
-        }
-        if (raw.contains("://")) {
-            return s.isZh() ? "\u5DF2\u8BC6\u522B\u4E3A\u8282\u70B9\u94FE\u63A5" : "Detected node link";
-        }
-        return s.isZh() ? "\u5DF2\u8BC6\u522B\u4E3A\u914D\u7F6E\u5185\u5BB9" : "Detected config payload";
+        if (raw.startsWith("http://") || raw.startsWith("https://")) return s.t("add.detect_sub");
+        if (raw.contains("://")) return s.t("add.detect_node");
+        return s.t("add.detect_cfg");
     }
 }

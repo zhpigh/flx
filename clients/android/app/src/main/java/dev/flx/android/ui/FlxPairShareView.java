@@ -39,13 +39,12 @@ final class FlxPairShareView {
         Dialog[] dlg, Runnable rebuild
     ) {
         PairingCodec.PairingSession sess = sessionRef[0];
-        boolean zh = s.isZh();
 
         LinearLayout lanBar = new LinearLayout(act);
         lanBar.setOrientation(LinearLayout.HORIZONTAL);
         lanBar.setGravity(Gravity.CENTER_VERTICAL);
         lanBar.setBackground(FlxUiKit.roundedRect(act, p.bgExpand, p.borderHairline, 9));
-        lanBar.setPadding(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 8));
+        lanBar.setPaddingRelative(FlxUiKit.dp(act, 11), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 8));
         LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
@@ -55,7 +54,7 @@ final class FlxPairShareView {
         LinearLayout lanLeft = new LinearLayout(act);
         lanLeft.setOrientation(LinearLayout.VERTICAL);
         lanLeft.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        lanLeft.addView(FlxUiKit.label(act, p, zh ? "\u76EE\u6807\u5C40\u57DF\u7F51" : "Target LAN", 12, true));
+        lanLeft.addView(FlxUiKit.label(act, p, s.t("mesh.target_lan"), 12, true));
         TextView cidr = FlxUiKit.muted(act, p, "100.64.1.0/24", 11);
         cidr.setTypeface(Typeface.MONOSPACE);
         lanLeft.addView(cidr);
@@ -83,20 +82,16 @@ final class FlxPairShareView {
         qrCard.addView(qrIv);
         body.addView(qrCard);
 
-        // 1st: 配对链接
+        // 1st: Pair Link
         body.addView(embeddedCopyField(act, p, dlg[0],
-            zh ? "\u914D\u5BF9\u94FE\u63A5" : "Pair Link",
-            zh ? "\u53D1\u9001\u7ED9\u53E6\u4E00\u53F0\u8BBE\u5907\u7C98\u8D34\u5373\u53EF\u52A0\u5165\u5F53\u524D\u5C40\u57DF\u7F51" : "Paste this link on another device to join this LAN",
-            sess.uri, false,
-            v -> FlxPairSheets.copyAndToast(dlg[0], act, sess.uri, zh ? "\u5DF2\u590D\u5236\u914D\u5BF9\u94FE\u63A5" : "Pair link copied")));
+            s.t("mesh.pair_link"), s.t("mesh.pair_link_tip"), sess.uri, false,
+            v -> FlxPairSheets.copyAndToast(dlg[0], act, sess.uri, s.t("mesh.pair_link_copied"))));
 
-        // 2nd: 配对短码
+        // 2nd: Pair Short Code
         String shortCode = FlxPairSheets.formatPairDisplayCode(sess);
         body.addView(embeddedCopyField(act, p, dlg[0],
-            zh ? "\u914D\u5BF9\u77ED\u7801" : "Pair Short Code",
-            zh ? "\u4E0D\u4FBF\u626B\u7801\u65F6\u53EF\u624B\u52A8\u8F93\u5165\u8BE5\u914D\u5BF9\u77ED\u7801" : "Type this short code manually when QR scanning is unavailable",
-            shortCode, true,
-            v -> FlxPairSheets.copyAndToast(dlg[0], act, shortCode, zh ? "\u5DF2\u590D\u5236\u914D\u5BF9\u77ED\u7801" : "Pair short code copied")));
+            s.t("mesh.pair_short_code"), s.t("mesh.pair_short_code_tip"), shortCode, true,
+            v -> FlxPairSheets.copyAndToast(dlg[0], act, shortCode, s.t("mesh.pair_short_copied"))));
 
         // Collapsible Advanced: Custom Relay
         LinearLayout relayToggle = new LinearLayout(act);
@@ -112,13 +107,11 @@ final class FlxPairShareView {
         rcLp.setMarginEnd(FlxUiKit.dp(act, 4));
         rc.setLayoutParams(rcLp);
         relayToggle.addView(rc);
-        relayToggle.addView(FlxUiKit.muted(act, p, zh ? "\u9AD8\u7EA7\uFF1A\u81EA\u5B9A\u4E49\u4E2D\u7EE7" : "Advanced: Custom Relay", 12));
+        relayToggle.addView(FlxUiKit.muted(act, p, s.t("mesh.adv_relay"), 12));
         body.addView(relayToggle);
 
         if (showRelay[0]) {
-            TextView rHint = FlxUiKit.muted(act, p,
-                zh ? "\u9ED8\u8BA4\u542F\u7528\u96F6 VPS \u81EA\u52A8\u4E2D\u7EE7\uFF0C\u65E5\u5E38\u4F7F\u7528\u65E0\u9700\u586B\u5199\u3002"
-                   : "Zero-VPS automatic relay is enabled by default; leave blank for daily use.", 11);
+            TextView rHint = FlxUiKit.muted(act, p, s.t("mesh.adv_relay_hint"), 11);
             rHint.setPadding(0, FlxUiKit.dp(act, 2), 0, FlxUiKit.dp(act, 4));
             body.addView(rHint);
             EditText relayEt = FlxUiKit.inputField(act, p, "relay.flx.example:443", customRelay[0]);
@@ -127,13 +120,13 @@ final class FlxPairShareView {
         }
 
         View regenBtn = FlxUiBars.iconTextButton(act, p, FlxIcons.Kind.REFRESH,
-            zh ? "\u91CD\u65B0\u751F\u6210" : "Regenerate", false, v -> {
+            s.t("mesh.regen"), false, v -> {
                 if (cb != null) cb.onGenerateLocalPair();
                 PairingCodec.PairingSession fresh = (localServer != null && localServer.getActiveSession() != null)
                     ? localServer.getActiveSession()
                     : PairingCodec.createLocalSession(PairingCodec.detectLocalIpv4(), 18443, 600);
                 sessionRef[0] = fresh;
-                FlxToast.show(dlg[0], act, zh ? "\u5DF2\u91CD\u65B0\u751F\u6210\u914D\u5BF9\u94FE\u63A5" : "Pair link regenerated");
+                FlxToast.show(dlg[0], act, s.t("mesh.regen_toast"));
                 rebuild.run();
             });
         LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -142,8 +135,8 @@ final class FlxPairShareView {
         footer.addView(regenBtn);
 
         View copyBtn = FlxUiBars.iconTextButton(act, p, FlxIcons.Kind.COPY,
-            zh ? "\u590D\u5236\u94FE\u63A5" : "Copy Link", true, v ->
-                FlxPairSheets.copyAndToast(dlg[0], act, sess.uri, zh ? "\u5DF2\u590D\u5236\u914D\u5BF9\u94FE\u63A5" : "Pair link copied"));
+            s.t("mesh.copy_link"), true, v ->
+                FlxPairSheets.copyAndToast(dlg[0], act, sess.uri, s.t("mesh.pair_link_copied")));
         copyBtn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         footer.addView(copyBtn);
     }
@@ -184,7 +177,7 @@ final class FlxPairShareView {
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setBackground(FlxUiKit.roundedRect(act, p.bgExpand, p.borderHairline, 8));
-        box.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 6));
+        box.setPaddingRelative(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 6));
         box.setOnClickListener(onCopy);
 
         TextView tv = new TextView(act);

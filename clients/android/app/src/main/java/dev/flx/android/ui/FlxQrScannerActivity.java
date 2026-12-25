@@ -154,7 +154,7 @@ public final class FlxQrScannerActivity extends Activity {
         backBtn.setOrientation(LinearLayout.HORIZONTAL);
         backBtn.setGravity(Gravity.CENTER_VERTICAL);
         backBtn.setBackground(FlxUiKit.roundedRect(this, 0x66000000, 0x33FFFFFF, 16));
-        backBtn.setPadding(FlxUiKit.dp(this, 10), FlxUiKit.dp(this, 6), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 6));
+        backBtn.setPaddingRelative(FlxUiKit.dp(this, 10), FlxUiKit.dp(this, 6), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 6));
         backBtn.setOnClickListener(v -> dismissAnimated());
         ImageView bIc = new ImageView(this);
         bIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.BACK, Color.WHITE, FlxUiKit.dp(this, 16)));
@@ -168,7 +168,7 @@ public final class FlxQrScannerActivity extends Activity {
         topBar.addView(backBtn);
 
         TextView title = new TextView(this);
-        title.setText(isZh() ? "\u626B\u63CF\u4E8C\u7EF4\u7801" : "Scan QR Code");
+        title.setText(strings.t("qr.title"));
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         title.setGravity(Gravity.CENTER);
@@ -176,7 +176,7 @@ public final class FlxQrScannerActivity extends Activity {
         topBar.addView(title);
 
         TextView albumBtn = new TextView(this);
-        albumBtn.setText(isZh() ? "\u76F8\u518C" : "Album");
+        albumBtn.setText(strings.t("qr.album"));
         albumBtn.setTextColor(Color.WHITE);
         albumBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         albumBtn.setBackground(FlxUiKit.roundedRect(this, 0x66000000, 0x33FFFFFF, 16));
@@ -207,12 +207,12 @@ public final class FlxQrScannerActivity extends Activity {
         hint.setLayoutParams(hLp);
         botBar.addView(hint);
 
-        int btnSz = FlxUiKit.dp(this, 52);
+        int btnSz = FlxUiKit.dp(this, 42);
         torchBtn = new FrameLayout(this);
         torchBtn.setLayoutParams(new LinearLayout.LayoutParams(btnSz, btnSz));
-        torchBtn.setContentDescription(isZh() ? "\u624B\u7535\u7B52" : "Flashlight");
+        torchBtn.setContentDescription(strings.t("qr.torch"));
         torchIcon = new ImageView(this);
-        int icSz = FlxUiKit.dp(this, 22);
+        int icSz = FlxUiKit.dp(this, 19);
         torchIcon.setLayoutParams(new FrameLayout.LayoutParams(icSz, icSz, Gravity.CENTER));
         torchBtn.addView(torchIcon);
         applyTorchStyle(false);
@@ -225,15 +225,11 @@ public final class FlxQrScannerActivity extends Activity {
     }
 
     private void applyTorchStyle(boolean on) {
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(on ? Color.WHITE : 0x55000000);
-        circle.setStroke(FlxUiKit.hairlinePx(this), on ? Color.WHITE : 0x44FFFFFF);
-        torchBtn.setBackground(circle);
+        torchBtn.setBackground(FlxUiKit.pressableOval(this, on ? Color.WHITE : 0x55000000, on ? Color.WHITE : 0x44FFFFFF, !on, on));
         torchIcon.setImageDrawable(FlxIcons.create(
             on ? FlxIcons.Kind.FLASHLIGHT_ON : FlxIcons.Kind.FLASHLIGHT,
-            on ? 0xFF111111 : Color.WHITE,
-            FlxUiKit.dp(this, 22)
+            on ? 0xFF141416 : Color.WHITE,
+            FlxUiKit.dp(this, 19)
         ));
     }
 
@@ -247,14 +243,11 @@ public final class FlxQrScannerActivity extends Activity {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        TextView title = FlxUiKit.heading(this, dark, isZh() ? "\u9700\u8981\u76F8\u673A\u6743\u9650" : "Camera Permission Needed", 16);
+        TextView title = FlxUiKit.heading(this, dark, strings.t("qr.perm_title"), 16);
         title.setGravity(Gravity.CENTER);
         box.addView(title);
 
-        TextView desc = FlxUiKit.muted(this, dark,
-            isZh() ? "\u6388\u6743\u76F8\u673A\u540E\u5373\u53EF\u76F4\u63A5\u626B\u63CF\u8BA2\u9605\u6216\u914D\u5BF9\u4E8C\u7EF4\u7801\uFF0C\u4E5F\u53EF\u76F4\u63A5\u4ECE\u76F8\u518C\u9009\u62E9\u4E8C\u7EF4\u7801\u56FE\u7247\u3002"
-                : "Grant camera access to scan subscription or pairing QR codes, or choose a QR image from your album.",
-            12);
+        TextView desc = FlxUiKit.muted(this, dark, strings.t("qr.perm_desc"), 12);
         desc.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -264,7 +257,7 @@ public final class FlxQrScannerActivity extends Activity {
         desc.setLayoutParams(dLp);
         box.addView(desc);
 
-        TextView grant = FlxUiKit.primaryButton(this, dark, isZh() ? "\u53BB\u7CFB\u7EDF\u8BBE\u7F6E\u6388\u6743" : "Open Settings", v -> {
+        TextView grant = FlxUiKit.primaryButton(this, dark, strings.t("qr.open_settings"), v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.fromParts("package", getPackageName(), null)));
@@ -277,7 +270,7 @@ public final class FlxQrScannerActivity extends Activity {
         grant.setLayoutParams(gLp);
         box.addView(grant);
 
-        TextView pick = FlxUiKit.secondaryButton(this, dark, isZh() ? "\u4ECE\u76F8\u518C\u9009\u62E9\u4E8C\u7EF4\u7801\u56FE\u7247" : "Choose QR Image from Album",
+        TextView pick = FlxUiKit.secondaryButton(this, dark, strings.t("qr.pick_album"),
             v -> openGalleryPicker());
         pick.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -287,15 +280,8 @@ public final class FlxQrScannerActivity extends Activity {
     }
 
     private String resolveScanHint() {
-        if ("pair".equals(scanMode)) {
-            return isZh() ? "\u5C06\u53E6\u4E00\u53F0\u8BBE\u5907\u7684\u914D\u5BF9\u4E8C\u7EF4\u7801\u7F6E\u4E8E\u6846\u5185\u81EA\u52A8\u8BC6\u522B"
-                : "Align another device's pairing QR code inside the frame";
-        }
-        return isZh() ? "\u5C06\u8BA2\u9605\u6216\u914D\u5BF9\u4E8C\u7EF4\u7801\u7F6E\u4E8E\u6846\u5185\u81EA\u52A8\u8BC6\u522B"
-            : "Align a subscription or pairing QR code inside the frame";
+        return "pair".equals(scanMode) ? strings.t("qr.hint_pair") : strings.t("qr.hint_any");
     }
-
-    private boolean isZh() { return strings != null && strings.getLang().startsWith("zh"); }
 
     private boolean hasCameraPermission() {
         return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
@@ -368,7 +354,7 @@ public final class FlxQrScannerActivity extends Activity {
                 if (hit != null && !hit.trim().isEmpty()) {
                     deliverScanResult(hit.trim());
                 } else {
-                    FlxToast.show(this, isZh() ? "\u672A\u5728\u56FE\u7247\u4E2D\u8BC6\u522B\u5230\u6709\u6548\u4E8C\u7EF4\u7801" : "No valid QR code found in image");
+                    FlxToast.show(this, strings.t("qr.not_found"));
                 }
             });
         }).start();

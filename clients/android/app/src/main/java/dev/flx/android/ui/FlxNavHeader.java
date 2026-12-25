@@ -83,7 +83,7 @@ public final class FlxNavHeader {
             back.setOrientation(LinearLayout.HORIZONTAL);
             back.setGravity(Gravity.CENTER_VERTICAL);
             back.setBackground(FlxUiKit.pressableRect(act, android.graphics.Color.TRANSPARENT, 0, 8, !p.isLightSurface, false));
-            back.setPadding(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 4), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 4));
+            back.setPaddingRelative(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 4), FlxUiKit.dp(act, 6), FlxUiKit.dp(act, 4));
             back.setOnClickListener(v -> ha.onSettingsBack());
             ImageView bIc = new ImageView(act);
             bIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.BACK, p.textPrimary, FlxUiKit.dp(act, 16)));
@@ -131,9 +131,7 @@ public final class FlxNavHeader {
         } else if (currentTab == 4 && "open_access".equals(settingsSubPage)) {
             LinearLayout subNav = subNavWrap(act);
             String[] oaKeys = {"connect", "caps", "perms"};
-            String[] oaLabels = s.isZh()
-                ? new String[]{"\u63A5\u5165", "\u80FD\u529B", "\u6743\u9650"}
-                : new String[]{"Connect", "Capabilities", "Permissions"};
+            String[] oaLabels = {s.t("set.oa_tab_connect"), s.t("set.oa_tab_caps"), s.t("set.oa_tab_perms")};
             subNav.addView(FlxUiKit.segmentedControl(act, p, oaKeys, oaLabels, openAccessTab, ha::onSelectOpenAccessTab),
                 new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             header.addView(subNav);

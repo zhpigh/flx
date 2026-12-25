@@ -109,6 +109,12 @@ func V1DeviceEditModalView(
     var footerItems: [AnyView] = []
     if !draft.isSelf {
         footerItems.append(p.bt(V1Copy.t(localeStore, "删除"), nil, _bf(30, 12, 24, true, false)) {
+            guard CraftConfirmDialog.confirmDestructive(
+                title: V1Copy.t(localeStore, "确认删除设备"),
+                message: localeStore.ui(_Uk.devices_forget_confirm_body, "device", draft.name),
+                confirmTitle: localeStore.ui(_Uk.devices_forget_confirm_btn),
+                cancelTitle: localeStore.ui(_Uk.add_cancel)
+            ) else { return }
             _ = await viewModel.forgetTrustedPeer(peerId: draft.deviceId)
             viewModel.v1State.isDeviceEditSheetPresented = false; viewModel.v1State.notifyChange()
         })

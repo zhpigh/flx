@@ -119,26 +119,35 @@ func V1ProxyNodesView(
                     dimRow.flxPadH(4).flxPad(.bottom, 4)
                 ]
 
-                if !customGroups.isEmpty {
+                popRows.append(
+                    flxH3(6,
+                        p.t(L("我的分组"), _fs(21, 2, 23)),
+                        flxSpacer(4),
+                        _flxPlainBtn(flxActionIcon(.plus, size: 12, color: p.textSecondary).flxFrame(width: 18, height: 18)) {
+                            dismiss()
+                            viewModel.wave3031.editingGroup = nil
+                            viewModel.wave3031.isGroupSheetPresented = true
+                        }.flxHelp(L("新增节点组"))
+                    ).flxPad(8, 3)
+                )
+                for grp in customGroups {
+                    let key = "grp:\(grp.groupId)"
+                    let sel = filterKey == key
                     popRows.append(
-                        flxH3(6,
-                            p.t(L("我的分组"), _fs(21, 2, 23)),
-                            flxSpacer(4),
-                            _flxPlainBtn(flxActionIcon(.plus, size: 12, color: p.textSecondary).flxFrame(width: 18, height: 18)) {
+                        flxH4(6,
+                            _flxPlainBtn(
+                                flxH3(8, p.t(grp.name, _fs(24, sel ? 2 : 0, 21, 1)), flxSpacer(4), p.n("\(grp.nodeIds.count)", _fs(22, 0, 23)))
+                                    .flxFillWLead()
+                            ) { bag.wrappedValue.s0 = key; dismiss() },
+                            _flxPlainBtn(p.ic("pencil", _fs(19, 0, 23)).flxFrame(width: 20, height: 20)) {
                                 dismiss()
-                                viewModel.wave3031.editingGroup = nil
+                                viewModel.wave3031.editingGroup = grp
                                 viewModel.wave3031.isGroupSheetPresented = true
-                            }
-                        ).flxPad(8, 3)
+                            }.flxHelp(L("编辑分组")),
+                            AnyView(EmptyView()),
+                            AnyView(EmptyView())
+                        ).flxPad(8, 4).craftBg(sel ? p.rowSelectedFill : .clear, radius: 6)
                     )
-                    for grp in customGroups {
-                        let key = "grp:\(grp.groupId)"
-                        let sel = filterKey == key
-                        popRows.append(_flxPlainBtn(
-                            flxH3(8, p.t(grp.name, _fs(24, sel ? 2 : 0, 21, 1)), flxSpacer(4), p.n("\(grp.nodeIds.count)", _fs(22, 0, 23)))
-                                .flxPad(8, 5).craftBg(sel ? p.rowSelectedFill : .clear, radius: 6)
-                        ) { bag.wrappedValue.s0 = key; dismiss() })
-                    }
                 }
 
                 if allDim != 3 {

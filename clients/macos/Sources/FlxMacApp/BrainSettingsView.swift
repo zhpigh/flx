@@ -16,7 +16,7 @@ func brainBrandBadge(_ brandId: String?, fallbackSymbol: String = "globe", boxSi
         glyph = flxIcon(fallbackSymbol, iconSize * 0.72, .regular, palette.textSecondary)
     }
     return glyph.flxFrame(width: boxSize, height: boxSize).craftBoxSurface(
-        fill: palette.isDark ? Color(hex: 0x212121) : Color(hex: 0xF4F4F4),
+        fill: palette.isDark ? Color(hex: 0x212121) : Color(hex: 0xF5F5F7),
         border: palette.isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.06),
         radius: 8, lineWidth: 0.5
     )

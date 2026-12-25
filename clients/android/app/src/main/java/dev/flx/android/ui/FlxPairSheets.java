@@ -95,8 +95,7 @@ final class FlxPairSheets {
                     LinearLayout tabBar = FlxUiKit.segmentedControl(
                         act, p,
                         new String[]{"join", "share"},
-                        s.isZh() ? new String[]{"\u6DFB\u52A0\u8BBE\u5907", "\u5206\u4EAB\u94FE\u63A5"}
-                                 : new String[]{"Add Device", "Share Link"},
+                        new String[]{s.t("mesh.add_device"), s.t("mesh.share_link")},
                         tab[0],
                         k -> { tab[0] = k; run(); }
                     );
@@ -118,7 +117,7 @@ final class FlxPairSheets {
                             @Override public void onRefreshNearby() { refreshNearby.run(); }
                             @Override public void onSelectNearby(NearbyDevice dev) {
                                 if (dev.trusted) {
-                                    FlxToast.show(dlg[0], act, (s.isZh() ? "\u5DF2\u76F4\u8FDE " : "Connected ") + dev.displayName);
+                                    FlxToast.show(dlg[0], act, s.t("mesh.connected_prefix") + dev.displayName);
                                     if (cb != null) cb.onProbeAndPair(dev.lanIp + ":" + dev.port, "");
                                     if (dlg[0] != null) dlg[0].dismiss();
                                 } else {
@@ -132,7 +131,11 @@ final class FlxPairSheets {
                     PairingCodec.PairingSession sess = sessionRef[0];
                     FlxPairSubViews.buildHelpView(act, p, s, dlg[0], sess.uri, formatPairDisplayCode(sess),
                         helpSelected, helpServerTab, bodyHost, footerHost,
-                        () -> { subView[0] = "main"; run(); }, this);
+                        () -> { subView[0] = "main"; run(); },
+                        () -> {
+                            if (dlg[0] != null) dlg[0].dismiss();
+                            if (cb != null) cb.onEditDevice(true, true);
+                        }, this);
                 } else if ("sas".equals(subView[0])) {
                     FlxPairSubViews.buildSasView(act, p, s, dlg[0], activeSasDev[0], false, allowSubnet, allowExit,
                         bodyHost, footerHost,
@@ -148,8 +151,7 @@ final class FlxPairSheets {
         };
         rebuildRef[0].run();
 
-        String sheetTitle = s.isZh() ? "\u6DFB\u52A0\u8BBE\u5907" : "Add Device";
-        dlg[0] = FlxUiBars.showBottomSheet(act, p, sheetTitle, null, subHeadHost, bodyHost, footerHost, false);
+        dlg[0] = FlxUiBars.showBottomSheet(act, p, s.t("mesh.add_device"), null, subHeadHost, bodyHost, footerHost, false);
         refreshNearby.run();
         return dlg[0];
     }
@@ -166,10 +168,7 @@ final class FlxPairSheets {
         String[] inputDraft, LinearLayout body, LinearLayout footer,
         MeshTabView.Callbacks cb, Dialog[] dlg
     ) {
-        boolean zh = s.isZh();
-        String hint = zh
-            ? "\u8F93\u5165\u914D\u5BF9\u94FE\u63A5\u3001\u914D\u5BF9\u77ED\u7801\uFF0C\u6216\u5C40\u57DF\u7F51 IP\u2026"
-            : "Enter pair link, pair short code, or LAN IP...";
+        String hint = s.t("mesh.join_hint");
 
         FrameLayout inputWrap = new FrameLayout(act);
         LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(
@@ -183,7 +182,7 @@ final class FlxPairSheets {
         input.setMinHeight(FlxUiKit.dp(act, 82));
         input.setGravity(Gravity.TOP | Gravity.START);
         input.setTypeface(Typeface.MONOSPACE);
-        input.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 34), FlxUiKit.dp(act, 9));
+        input.setPaddingRelative(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 34), FlxUiKit.dp(act, 9));
         inputWrap.addView(input);
 
         // Top-right inline `x` clear button
@@ -211,7 +210,7 @@ final class FlxPairSheets {
                 input.setText(clip);
                 input.setSelection(clip.length());
             } else {
-                FlxToast.show(dlg[0], act, zh ? "\u526A\u8D34\u677F\u4E3A\u7A7A" : "Clipboard is empty");
+                FlxToast.show(dlg[0], act, s.t("mesh.clipboard_empty"));
             }
         }));
         actRow.addView(compactActionChip(act, p, FlxIcons.Kind.IMAGE, s.t("common.image"), v -> {
@@ -245,7 +244,7 @@ final class FlxPairSheets {
             if ("none".equals(m.kind)) {
                 badge.setVisibility(View.GONE);
             } else {
-                badge.setText(zh ? m.badgeZh : m.badgeEn);
+                badge.setText(s.localized(m.badgeZh, m.badgeEn));
                 badge.setVisibility(View.VISIBLE);
             }
         };
@@ -265,13 +264,13 @@ final class FlxPairSheets {
         cancel.setLayoutParams(c1);
         footer.addView(cancel);
 
-        TextView connectBtn = FlxUiKit.primaryButton(act, p, zh ? "\u8FDE\u63A5\u8BBE\u5907" : "Connect Device", v -> {
+        TextView connectBtn = FlxUiKit.primaryButton(act, p, s.t("mesh.connect_device"), v -> {
             String raw = input.getText().toString().trim();
             if (!raw.isEmpty()) {
                 if (cb != null) cb.onProbeAndPair(raw, "");
                 if (dlg[0] != null) dlg[0].dismiss();
             } else {
-                FlxToast.show(dlg[0], act, zh ? "\u8BF7\u8F93\u5165\u914D\u5BF9\u94FE\u63A5\u6216\u914D\u5BF9\u77ED\u7801" : "Enter pair link or pair short code");
+                FlxToast.show(dlg[0], act, s.t("mesh.enter_link_or_code"));
             }
         });
         connectBtn.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f));
@@ -283,7 +282,7 @@ final class FlxPairSheets {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setBackground(FlxUiKit.pressableRect(act, p.bgExpand, p.borderHairline, 7, !p.isLightSurface, false));
-        chip.setPadding(FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 5), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 5));
+        chip.setPaddingRelative(FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 5), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 5));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.setMarginEnd(FlxUiKit.dp(act, 6)); chip.setLayoutParams(lp);
         ImageView iv = new ImageView(act);

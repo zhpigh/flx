@@ -4,7 +4,7 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// V1 full-bleed macOS workbench (`920 × 620`, min `780 × 520`):
+/// V1 full-bleed macOS workbench (`900 × 600`, min `780 × 548`):
 /// - Full-bleed left sidebar (`156 pt` expanded / `72 pt` collapsed) with 3 V1 primary nav items
 ///   (`首页`, `代理` [节点 | 规则], `组网`), plus bottom `反馈` (zero-tab modal) and `设置` (pushed full-window Settings)
 /// - `0.5pt` Retina hairlines, zero card shadows, V1 scope cleanly hiding AI Assistant & Live Connections
@@ -55,8 +55,8 @@ struct MainControlWindow: View {
         let layoutDir: LayoutDirection = localeStore.direction == .rtl ? .rightToLeft : .leftToRight
         let toastBanner: AnyView = viewModel.visibleToastForCurrentPage.map { toast in
             PageToastBannerView(toast: toast, palette: palette) { viewModel.dismissToast() }
-                .flxPad(.top, 12).flxPadH(20)
-                .transition(.move(edge: .top).combined(with: .opacity)).flxAny()
+                .flxPad(.bottom, 16).flxPadH(20)
+                .transition(.move(edge: .bottom).combined(with: .opacity)).flxAny()
         } ?? AnyView(EmptyView())
         #if !FLX_LEAN_RELEASE
         let aiBannerView: AnyView = viewModel.releaseScope.showsBuiltinAi ? onDemandAiBanner : AnyView(EmptyView())
@@ -66,8 +66,8 @@ struct MainControlWindow: View {
         var stageZ: [AnyView] = [
             flxVC3(0, Wave30CrashBanner.view(viewModel: viewModel, palette: palette, localeStore: localeStore), aiBannerView, detailContent.flxFill())
             .flxFill().flxFillBg(palette.stage)
-            .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette), toastBanner))
-            .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+            .flxOverlay(alignment: .top, IcebergSettingsUI.deadManBannerOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette))
+            .flxOverlay(alignment: .bottomTrailing, flxVC2(8, toastBanner, IcebergSettingsUI.undoToastOverlay(viewModel: viewModel, localeStore: localeStore, palette: palette)))
             .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
         ]
         #if !FLX_LEAN_RELEASE
@@ -100,8 +100,8 @@ struct MainControlWindow: View {
                     localeStore: loc,
                     onBack: { vm.closePushedSettings() }
                 ))
-                .flxOverlay(alignment: .top, flxVC2(8, IcebergSettingsUI.deadManBannerOverlay(viewModel: vm, localeStore: loc, palette: palette), toastBanner))
-                .flxOverlay(alignment: .bottomTrailing, IcebergSettingsUI.undoToastOverlay(viewModel: vm, localeStore: loc, palette: palette))
+                .flxOverlay(alignment: .top, IcebergSettingsUI.deadManBannerOverlay(viewModel: vm, localeStore: loc, palette: palette))
+                .flxOverlay(alignment: .bottomTrailing, flxVC2(8, toastBanner, IcebergSettingsUI.undoToastOverlay(viewModel: vm, localeStore: loc, palette: palette)))
                 .animation(.easeInOut(duration: 0.18), value: viewModel.visibleToastForCurrentPage?.id).flxAny()
             )
             if viewModel.icebergState.isCommandPalettePresented {
@@ -126,7 +126,7 @@ struct MainControlWindow: View {
 
         return mainSplit
         .ignoresSafeArea(.container, edges: .top).flxAny()
-        .flxFlexFrame(minWidth: 780, minHeight: 520)
+        .flxFlexFrame(minWidth: 780, minHeight: 548)
         .flxSheet($viewModel.isAddSheetPresented) { AnyView(AddNodeSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
         .flxSheet($viewModel.isSubManagerSheetPresented) { AnyView(SubscriptionManagerSheetView(viewModel: vm, themeController: tc, localeStore: loc)) }
         .flxSheet($viewModel.isAddRuleSheetPresented, onDismiss: { vm.pendingDroppedApp = nil; vm.editingRule = nil }) {
@@ -142,6 +142,8 @@ struct MainControlWindow: View {
         .flxSheet(Binding(get: { vm.v1State.isNodeModalPresented }, set: { vm.v1State.isNodeModalPresented = $0 })) { V1NodeEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
         .flxSheet(Binding(get: { vm.v1State.isSubModalPresented }, set: { vm.v1State.isSubModalPresented = $0 })) { V1SubEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
         .flxSheet(Binding(get: { vm.v1State.isDeviceEditSheetPresented }, set: { vm.v1State.isDeviceEditSheetPresented = $0 })) { V1DeviceEditModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.wave2b.isRuleGroupSheetPresented }, set: { vm.v1State.wave2b.isRuleGroupSheetPresented = $0 })) { V1RuleGroupModalView(viewModel: vm, themeController: tc, localeStore: loc) }
+        .flxSheet(Binding(get: { vm.v1State.wave2b.isFallbackSheetPresented }, set: { vm.v1State.wave2b.isFallbackSheetPresented = $0 })) { V1FallbackRuleModalView(viewModel: vm, themeController: tc, localeStore: loc) }
         .background { if attachWindowZeroFouc { WindowZeroFoucHelper(themeController: tc) } }
         .environment(\.layoutDirection, layoutDir)
         .preferredColorScheme(themeController.preference.preferredColorScheme)

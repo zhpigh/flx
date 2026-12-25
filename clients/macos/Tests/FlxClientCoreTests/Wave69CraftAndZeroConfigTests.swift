@@ -141,7 +141,8 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
             XCTAssertLessThanOrEqual(red, 0x3A, "Dark \(token) luminance must be soft charcoal, never blinding white")
         }
 
-        for token in ["sidebarSelectedFill:", "sidebarSelectedText:", "tileSelectedFill:"] {
+        XCTAssertTrue(lightBlock.contains("sidebarSelectedFill: Color.black.opacity(0.068)"))
+        for token in ["sidebarSelectedText:", "tileSelectedFill:"] {
             guard let line = lightBlock.split(separator: "\n").first(where: { $0.contains(token) }),
                   let m = hexRe.firstMatch(in: String(line), range: NSRange(String(line).startIndex..., in: String(line))),
                   let r = Range(m.range(at: 1), in: String(line)),
@@ -149,10 +150,10 @@ final class Wave69CraftAndZeroConfigTests: XCTestCase {
                 XCTFail("Missing light hex token \(token)"); continue
             }
             let red = Int((val >> 16) & 0xFF), green = Int((val >> 8) & 0xFF), blue = Int(val & 0xFF)
-            XCTAssertEqual(red, green, "Light \(token) must be pure neutral R==G==B")
-            XCTAssertEqual(green, blue, "Light \(token) must have zero cool-blue tint")
+            XCTAssertEqual(red, green, "Light \(token) must stay crisp neutral-zinc R==G")
+            XCTAssertLessThanOrEqual(abs(blue - red), 10, "Light \(token) must keep subtle Swiss-zinc chroma |B-R| <= 10")
         }
-        XCTAssertTrue(lightBlock.contains("tileSelectedBorder: Color.black.opacity(0.24)"))
+        XCTAssertTrue(lightBlock.contains("tileSelectedBorder: Color.black.opacity(0.185)"))
 
         let settingsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
         XCTAssertTrue(settingsSrc.contains("p.sidebarSelectedFill"))

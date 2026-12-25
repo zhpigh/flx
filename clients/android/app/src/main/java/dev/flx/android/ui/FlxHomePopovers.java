@@ -109,8 +109,8 @@ final class FlxHomePopovers {
             String curRg = store.getRuleGroupId();
             List<String[]> rgs = new ArrayList<>();
             rgs.add(new String[]{"default", s.t("rules.group_default")});
-            if ("cn_lite".equals(curRg)) rgs.add(new String[]{"cn_lite", s.isZh() ? "\u7CBE\u7B80\u5206\u6D41" : "Lite Split"});
-            rgs.add(new String[]{"work_dev", s.isZh() ? "\u529E\u516C\u5F00\u53D1" : "Work & Dev"});
+            if ("cn_lite".equals(curRg)) rgs.add(new String[]{"cn_lite", s.t("rules.group_lite")});
+            rgs.add(new String[]{"work_dev", s.t("rules.group_work_dev")});
             if (v1 != null) for (String cg : v1.customRuleGroups) rgs.add(new String[]{cg, cg});
             for (String[] rg : rgs) {
                 final String rgId = rg[0];
@@ -165,7 +165,7 @@ final class FlxHomePopovers {
                 allTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
                 topRow.addView(allTv);
                 if (isAll) addCheckIcon(act, p, topRow);
-                TextView ping = FlxUiKit.ghostAction(act, p, s.isZh() ? "\u6D4B\u901F" : "Test", v -> {
+                TextView ping = FlxUiKit.ghostAction(act, p, s.t("nodes.test_short"), v -> {
                     if (onPingAll != null) onPingAll.run();
                 });
                 ping.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
@@ -177,9 +177,7 @@ final class FlxHomePopovers {
                 LinearLayout segWrap = new LinearLayout(act);
                 segWrap.setPadding(FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 5));
                 String[] dKeys = {"node", "sub", "country", "proto"};
-                String[] dLbls = s.isZh()
-                    ? new String[]{"\u8282\u70B9", "\u8BA2\u9605", "\u5730\u533A", "\u534F\u8BAE"}
-                    : new String[]{"Node", "Sub", "Region", "Proto"};
+                String[] dLbls = {s.t("nodes.dim_node"), s.t("nodes.dim_sub"), s.t("nodes.dim_region"), s.t("nodes.dim_proto")};
                 segWrap.addView(FlxUiKit.segmentedControl(act, p, dKeys, dLbls, dim[0], k -> { dim[0] = k; run(); }),
                     new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
                 host.addView(segWrap);
@@ -189,7 +187,7 @@ final class FlxHomePopovers {
                 if ("node".equals(dim[0])) {
                     LinearLayout sw = new LinearLayout(act);
                     sw.setPadding(FlxUiKit.dp(act, 2), 0, FlxUiKit.dp(act, 2), FlxUiKit.dp(act, 4));
-                    EditText et = FlxUiKit.inputField(act, p, s.isZh() ? "\u641C\u7D22\u8282\u70B9..." : "Search nodes...", query[0]);
+                    EditText et = FlxUiKit.inputField(act, p, s.t("nodes.search_nodes"), query[0]);
                     et.setMinHeight(FlxUiKit.dp(act, 30));
                     et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
                     et.setPadding(FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 4), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 4));
@@ -272,7 +270,7 @@ final class FlxHomePopovers {
             String rttStr = n.rttMs == -2 ? s.t("nodes.timeout") : FlxFfiBridge.formatLatencyMs(n.rttMs);
             TextView rtt = new TextView(act); rtt.setText(rttStr); rtt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10); rtt.setTypeface(Typeface.MONOSPACE);
             rtt.setTextColor(n.rttMs == -2 ? p.statusDanger : (n.rttMs <= 0 ? p.textMuted : (n.rttMs < 80 ? p.statusSuccess : (n.rttMs < 200 ? p.statusAmber : p.statusDanger))));
-            rtt.setPadding(FlxUiKit.dp(act, 6), 0, active ? FlxUiKit.dp(act, 4) : 0, 0); row.addView(rtt);
+            rtt.setPaddingRelative(FlxUiKit.dp(act, 6), 0, active ? FlxUiKit.dp(act, 4) : 0, 0); row.addView(rtt);
             if (active) addCheckIcon(act, p, row);
             listBox.addView(row);
         }
