@@ -58,7 +58,7 @@ public final class SettingsDetailView {
         themeCard.addView(FlxUiKit.segmentedControl(
             ctx, p,
             new String[]{"system", "light", "dark"},
-            new String[]{s.t("settings.follow_system"), s.t("settings.theme_light"), s.t("settings.theme_dark")},
+            new String[]{s.t("settings.theme_system"), s.t("settings.theme_light"), s.t("settings.theme_dark")},
             store.getThemeId(),
             cb::onSelectTheme
         ));

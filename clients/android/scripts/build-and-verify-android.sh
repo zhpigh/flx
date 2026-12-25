@@ -98,7 +98,7 @@ echo "==> [2/7] aapt2 link manifest & generate R.java"
   --java "${BUILD_DIR}/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 4 \
+  --version-code 5 \
   --version-name "1.0.1" \
   -o "${BUILD_DIR}/unaligned.apk" \
   "${BUILD_DIR}/res.zip"

@@ -299,12 +299,7 @@ public final class FlxMainActivity extends Activity {
     }
 
     private void toggleVpn() {
-        if (FlxVpnService.isTunnelActive()) {
-            Intent stop = new Intent(this, FlxVpnService.class);
-            stop.setAction(FlxVpnService.ACTION_STOP);
-            startService(stop);
-            return;
-        }
+        if (FlxVpnService.isTunnelActive()) { startService(new Intent(this, FlxVpnService.class).setAction(FlxVpnService.ACTION_STOP)); return; }
         Intent prep = VpnService.prepare(this);
         if (prep != null) startActivityForResult(prep, REQ_VPN_PREPARE);
         else startVpnService();
@@ -312,10 +307,9 @@ public final class FlxMainActivity extends Activity {
 
     private void startVpnService() {
         FlxNode active = store.getSelectedNode();
-        Intent start = new Intent(this, FlxVpnService.class);
-        start.setAction(FlxVpnService.ACTION_START);
-        start.putExtra(FlxVpnService.EXTRA_MODE, store.getRoutingMode());
-        start.putExtra(FlxVpnService.EXTRA_NODE_NAME, active != null ? active.name : "flx");
+        Intent start = new Intent(this, FlxVpnService.class).setAction(FlxVpnService.ACTION_START)
+            .putExtra(FlxVpnService.EXTRA_MODE, store.getRoutingMode())
+            .putExtra(FlxVpnService.EXTRA_NODE_NAME, active != null ? active.name : "flx");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
         else startService(start);
     }

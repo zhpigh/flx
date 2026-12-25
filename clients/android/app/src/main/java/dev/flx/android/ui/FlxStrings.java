@@ -189,6 +189,7 @@ public final class FlxStrings {
         put(EN, "settings.language", "Language");
         put(EN, "settings.theme", "Appearance");
         put(EN, "settings.follow_system", "System");
+        put(EN, "settings.theme_system", "System");
         put(EN, "settings.theme_light", "Light");
         put(EN, "settings.theme_dark", "Dark");
         put(EN, "settings.sovereignty", "Zero-relay direct pairing, minimal VPN permissions, Apache-2.0.");
@@ -338,6 +339,7 @@ public final class FlxStrings {
         put(ZH, "settings.language", "语言");
         put(ZH, "settings.theme", "外观");
         put(ZH, "settings.follow_system", "跟随系统");
+        put(ZH, "settings.theme_system", "系统");
         put(ZH, "settings.theme_light", "浅色");
         put(ZH, "settings.theme_dark", "深色");
         put(ZH, "settings.sovereignty", "零中继直连配对、最小权限 VPN 架构，Apache-2.0 开源协议。");
