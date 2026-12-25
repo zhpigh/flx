@@ -82,10 +82,10 @@ func ProxyWorkspaceView(
             }
         ]
         let iconGroup = V1SharedUI.compactIconGroup([
-            V1SharedUI.iconAction("bolt", help: L("全部测速"), palette: p, disabled: viewModel.isTestingLatency) {
+            V1SharedUI.actionIcon(.speed, help: L("全部测速"), palette: p, disabled: viewModel.isTestingLatency) {
                 flxTask { await viewModel.testLatency() }
             },
-            V1SharedUI.iconAction("arrow.clockwise", help: L("全部刷新"), palette: p, disabled: viewModel.isRefreshingSubscriptions) {
+            V1SharedUI.actionIcon(.refresh, help: L("全部刷新"), palette: p, disabled: viewModel.isRefreshingSubscriptions) {
                 flxTask { await viewModel.refreshAllSubscriptions() }
             },
             V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28, help: L("更多操作"))
@@ -119,10 +119,11 @@ func ProxyWorkspaceView(
             }
         ]
         let iconGroup = V1SharedUI.compactIconGroup([
-            V1SharedUI.iconAction(
-                "scope",
+            V1SharedUI.actionIcon(
+                .probe,
                 help: L(isTest ? "退出命中测试" : "命中测试"),
                 palette: p,
+                size: 14.5,
                 activeTint: isTest ? p.statusBlue : nil
             ) {
                 viewModel.v1State.rulesTestMode.toggle()

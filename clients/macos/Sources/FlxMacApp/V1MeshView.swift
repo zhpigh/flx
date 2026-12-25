@@ -59,7 +59,7 @@ func V1MeshView(
             .item(V1Copy.t(localeStore, "刷新设备状态"), icon: "arrow.clockwise") { flxTask { await viewModel.fetchDevicesCollections() } }
         ]
         let iconGroup = V1SharedUI.compactIconGroup([
-            V1SharedUI.iconAction("qrcode.viewfinder", help: V1Copy.t(localeStore, "扫码配对"), palette: p) {
+            V1SharedUI.actionIcon(.qrScan, help: V1Copy.t(localeStore, "扫码配对"), palette: p) {
                 openPair(joinMode: true)
             },
             V1SharedUI.moreMenuButton(items: moreMenu, palette: p, boxW: 32, boxH: 28)

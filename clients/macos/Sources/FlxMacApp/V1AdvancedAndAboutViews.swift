@@ -232,10 +232,13 @@ enum V1AdvancedAndAboutViews {
             flxH3(8,
                 p.t(L("项目主页"), _fs(24, 0, 22)),
                 flxSpacer(4),
-                _flxPlainBtn(
-                    flxH2(6, _githubMonochromeMark(size: 14, color: p.textPrimary), p.t("GitHub ↗", _fs(23, 1, 21)))
-                ) {
-                    if let url = URL(string: "https://github.com/zhpigh/flx") { NSWorkspace.shared.open(url) }
+                _flxHoverState { hov in
+                    _flxPlainBtn(
+                        flxH2(6, _githubMonochromeMark(size: 14, color: p.textPrimary), p.t("GitHub ↗", _fs(23, 1, 21)))
+                            .flxPadH(6).flxFrame(height: 24).craftBg(hov ? p.rowHoverFill : .clear, radius: 6)
+                    ) {
+                        if let url = URL(string: "https://github.com/zhpigh/flx") { NSWorkspace.shared.open(url) }
+                    }
                 }
             ).flxPad(14, 11),
             p.div(),

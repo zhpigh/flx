@@ -52,11 +52,15 @@ func HomeOverviewView(
     let proxyHeader = flxH4(8,
         p.t(L("代理"), _fs(24, 2, 22)),
         flxSpacer(8),
-        hasNodes ? _flxPlainTask(p.t(L(viewModel.isTestingLatency ? "测速中…" : "全部测速"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
-            await viewModel.testLatency()
-        }.flxDisabled(viewModel.isTestingLatency) : AnyView(EmptyView()),
-        _flxPlainBtn(p.t(L("节点与规则 ›"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
-            viewModel.openProxySubTab(.subs)
+        hasNodes ? _flxHoverState { hov in
+            _flxPlainTask(p.t(L(viewModel.isTestingLatency ? "测速中…" : "全部测速"), _fs(22, 0, hov ? 21 : 23)).flxPadH(6).flxFrame(height: 22).craftBg(hov ? p.rowHoverFill : .clear, radius: 5)) {
+                await viewModel.testLatency()
+            }.flxDisabled(viewModel.isTestingLatency)
+        } : AnyView(EmptyView()),
+        _flxHoverState { hov in
+            _flxPlainBtn(p.t(L("节点与规则 ›"), _fs(22, 0, hov ? 21 : 23)).flxPadH(6).flxFrame(height: 22).craftBg(hov ? p.rowHoverFill : .clear, radius: 5)) {
+                viewModel.openProxySubTab(.subs)
+            }
         }
     ).flxPadH(2)
 
@@ -86,11 +90,15 @@ func HomeOverviewView(
             p.n(V1Copy.f(localeStore, "{0} 个局域网 · {1}/{2} 台设备在线", "\(circleCount)", "\(onlineCount)", "\(totalCount)"), _fs(22, 0, 23))
         ),
         flxSpacer(8),
-        _flxPlainBtn(p.t(L("+ 配对设备"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
-            viewModel.openQuickPairSheet(joinMode: false)
+        _flxHoverState { hov in
+            _flxPlainBtn(p.t(L("+ 配对设备"), _fs(22, 0, hov ? 21 : 23)).flxPadH(6).flxFrame(height: 22).craftBg(hov ? p.rowHoverFill : .clear, radius: 5)) {
+                viewModel.openQuickPairSheet(joinMode: false)
+            }
         },
-        _flxPlainBtn(p.t(L("管理组网 ›"), _fs(22, 0, 23)).flxPadH(6).flxFrame(height: 22)) {
-            viewModel.selectPage(.devices)
+        _flxHoverState { hov in
+            _flxPlainBtn(p.t(L("管理组网 ›"), _fs(22, 0, hov ? 21 : 23)).flxPadH(6).flxFrame(height: 22).craftBg(hov ? p.rowHoverFill : .clear, radius: 5)) {
+                viewModel.selectPage(.devices)
+            }
         }
     ).flxPadH(2)
 

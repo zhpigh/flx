@@ -13,6 +13,7 @@ public enum UiCopyCatalog {
         let keyToIndex: [String: Int]
         let indexedTables: [String: [String]]
         let staticTables: [String]
+        let v1TableText: String
         #if !FLX_LEAN_RELEASE
         let allEnglishKeys: Set<String>
         let waveKeys: [String: Set<String>]
@@ -23,6 +24,8 @@ public enum UiCopyCatalog {
         let t = loaded.staticTables
         return index >= 0 && index < t.count ? t[index] : ""
     }
+
+    internal static var v1PackedTable: String { loaded.v1TableText }
 
     private static let loaded: DecodedCatalog = decodeCatalog()
 
@@ -94,12 +97,15 @@ public enum UiCopyCatalog {
         guard let raw = BoundedLzma.decompress(compressed, maxOutputBytes: 1024 * 1024),
               let text = String(data: raw, encoding: .utf8) else {
             #if FLX_LEAN_RELEASE
-            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [])
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [], v1TableText: "")
             #else
-            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [], allEnglishKeys: [], waveKeys: [:])
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: [], v1TableText: "", allEnglishKeys: [], waveKeys: [:])
             #endif
         }
-        let mainAndTables = text.split(separator: "\u{1D}", maxSplits: 1, omittingEmptySubsequences: false)
+        let uiAndV1 = text.split(separator: "\u{1C}", maxSplits: 1, omittingEmptySubsequences: false)
+        let uiText = uiAndV1.first ?? Substring()
+        let v1TableText = uiAndV1.count > 1 ? String(uiAndV1[1]) : ""
+        let mainAndTables = uiText.split(separator: "\u{1D}", maxSplits: 1, omittingEmptySubsequences: false)
         let mainText = mainAndTables.first ?? Substring()
         let staticTables: [String] = mainAndTables.count > 1
             ? mainAndTables[1].split(separator: "\u{1F}", omittingEmptySubsequences: false).map(String.init)
@@ -107,9 +113,9 @@ public enum UiCopyCatalog {
         let sections = mainText.split(separator: "\u{1E}", omittingEmptySubsequences: false)
         guard let keySec = sections.first else {
             #if FLX_LEAN_RELEASE
-            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables)
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables, v1TableText: v1TableText)
             #else
-            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables, allEnglishKeys: [], waveKeys: [:])
+            return DecodedCatalog(keys: [], keyToIndex: [:], indexedTables: [:], staticTables: staticTables, v1TableText: v1TableText, allEnglishKeys: [], waveKeys: [:])
             #endif
         }
         var keys: [String] = []
@@ -158,11 +164,12 @@ public enum UiCopyCatalog {
             keyToIndex: keyToIndex,
             indexedTables: indexedTables,
             staticTables: staticTables,
+            v1TableText: v1TableText,
             allEnglishKeys: Set(keys),
             waveKeys: waveMap
         )
         #else
-        return DecodedCatalog(keys: keys, keyToIndex: keyToIndex, indexedTables: indexedTables, staticTables: staticTables)
+        return DecodedCatalog(keys: keys, keyToIndex: keyToIndex, indexedTables: indexedTables, staticTables: staticTables, v1TableText: v1TableText)
         #endif
     }
 }

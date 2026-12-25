@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "scripts" / "ui-copy-6locales.json"
+V1_SRC = ROOT / "scripts" / "v1-copy-12locales.json"
 TABLES_SRC = ROOT / "scripts" / "static-tables.json"
 BRAND_BLOB = ROOT / "scripts" / "brand-icons-mono.lzma"
 OUT = ROOT / "Sources" / "FlxCopyBlob" / "FlxCopyBlob.c"
@@ -70,6 +71,22 @@ def main() -> int:
     payload_str = "\x1e".join(parts)
     if static_tables:
         payload_str += "\x1d" + "\x1f".join(static_tables)
+    v1_key_count = 0
+    if V1_SRC.is_file():
+        v1_data = json.loads(V1_SRC.read_text(encoding="utf-8"))
+        v1_entries = v1_data["entries"]
+        v1_keys = sorted(v1_entries.keys())
+        v1_key_count = len(v1_keys)
+        v1_locs = [loc for loc in ["en", "de", "fr", "es", "pt", "zh-TW", "ja", "ko", "ru", "ar", "hi"] if loc in v1_data["locales"]]
+        v1_parts = ["\x1f".join(v1_keys)]
+        for loc in v1_locs:
+            vals = [v1_entries[k][loc] for k in v1_keys]
+            for v in vals:
+                if "\x1c" in v or "\x1d" in v or "\x1e" in v or "\x1f" in v:
+                    print(f"FAIL: control separator in V1 {loc} copy", file=sys.stderr)
+                    return 1
+            v1_parts.append(loc + "\x1f" + "\x1f".join(vals))
+        payload_str += "\x1c" + "\x1e".join(v1_parts)
     raw = payload_str.encode("utf-8")
     lzma_filters = [{
         "id": lzma.FILTER_LZMA2,
@@ -94,9 +111,10 @@ def main() -> int:
     wave_rows = _format_c_bytes(waves_compressed)
     brand_bytes = BRAND_BLOB.read_bytes() if BRAND_BLOB.is_file() else b""
     brand_rows = _format_c_bytes(brand_bytes) if brand_bytes else ["    0,"]
+
     lines = [
         "// SPDX-License-Identifier: Apache-2.0",
-        "// Auto-generated from ui-copy-6locales.json & brand-icons-mono.lzma via scripts/pack-ui-copy.py",
+        "// Auto-generated from ui-copy-6locales.json, v1-copy-12locales.json & brand-icons-mono.lzma via scripts/pack-ui-copy.py",
         "// Brand vectors: verbatim upstream @lobehub/icons-static-svg@1.107.0 (MIT).",
         '#include "FlxCopyBlob.h"',
         "",
@@ -136,7 +154,7 @@ def main() -> int:
     id_lines.append("")
     ids_out.write_text("\n".join(id_lines), encoding="utf-8")
 
-    print(f"Packed {len(keys)} keys x {len(tables)} locales: {len(raw):,} B -> {len(compressed):,} B (+ {len(waves_compressed):,} B waves + {len(brand_bytes):,} B brands, {len(id_lines)}L UiCopyIds.swift)")
+    print(f"Packed {len(keys)} UI keys + {v1_key_count} V1 keys x 12 locales: {len(raw):,} B -> {len(compressed):,} B (+ {len(waves_compressed):,} B waves + {len(brand_bytes):,} B brands, {len(id_lines)}L UiCopyIds.swift)")
     return 0
 
 

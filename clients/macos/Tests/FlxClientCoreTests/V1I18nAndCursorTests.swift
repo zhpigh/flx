@@ -93,18 +93,40 @@ final class V1I18nAndCursorTests: XCTestCase {
         XCTAssertEqual(V1Copy.t(store, "首页"), "首页")
     }
 
-    func testV1CopyZeroChineseLeakageInEnglishAndKoreanAcrossAllKeys() {
+    func testV1CopyZeroChineseLeakageAndNativeCoverageAcrossAll12Languages() {
         let keys = V1Copy.allKeys
-        XCTAssertGreaterThan(keys.count, 180, "V1Copy should cover all V1 UI copy keys")
+        XCTAssertGreaterThan(keys.count, 400, "V1Copy should cover all V1 UI copy keys")
 
-        for key in keys {
-            let en = V1Copy.resolve(code: "en", zh: key)
-            let ko = V1Copy.resolve(code: "ko", zh: key)
-            let ja = V1Copy.resolve(code: "ja", zh: key)
-            XCTAssertFalse(en.isEmpty, "Empty en translation for \(key)")
-            XCTAssertFalse(ja.isEmpty, "Empty ja translation for \(key)")
-            XCTAssertFalse(V1Copy.containsHan(en), "English leaked CJK for \(key): \(en)")
-            XCTAssertFalse(V1Copy.containsHan(ko), "Korean fallback leaked CJK for \(key): \(ko)")
+        let nonHanCodes = ["en", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
+        for code in V1Copy.supportedConcreteCodes {
+            for key in keys {
+                let resolved = V1Copy.resolve(code: code, zh: key)
+                XCTAssertFalse(resolved.isEmpty, "Empty \(code) translation for \(key)")
+                if nonHanCodes.contains(code) {
+                    XCTAssertFalse(V1Copy.containsHan(resolved), "\(code) leaked CJK for \(key): \(resolved)")
+                }
+            }
+        }
+
+        // Verify non-English native translations exist for every offered dropdown language
+        let navChecks: [(code: String, home: String, settings: String, general: String)] = [
+            ("zh-CN", "首页", "设置", "通用"),
+            ("zh-TW", "首頁", "設定", "一般"),
+            ("en", "Home", "Settings", "General"),
+            ("ja", "ホーム", "設定", "一般"),
+            ("ko", "홈", "설정", "일반"),
+            ("fr", "Accueil", "Réglages", "Général"),
+            ("de", "Start", "Einstellungen", "Allgemein"),
+            ("es", "Inicio", "Ajustes", "General"),
+            ("pt", "Início", "Ajustes", "Geral"),
+            ("ru", "Главная", "Настройки", "Общие"),
+            ("ar", "الرئيسية", "الإعدادات", "عام"),
+            ("hi", "होम", "सेटिंग्स", "सामान्य"),
+        ]
+        for check in navChecks {
+            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "首页"), check.home, "home mismatch for \(check.code)")
+            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "设置"), check.settings, "settings mismatch for \(check.code)")
+            XCTAssertEqual(V1Copy.resolve(code: check.code, zh: "通用"), check.general, "general mismatch for \(check.code)")
         }
     }
 
@@ -145,16 +167,41 @@ final class V1I18nAndCursorTests: XCTestCase {
         XCTAssertFalse(vm.v1State.isSettingsPushed)
     }
 
-    func testAppKitCursorModifierExistsAndUsesResetCursorRectsWithNilHitTest() throws {
-        let fileUrl = URL(fileURLWithPath: #filePath)
+    func testAppKitCursorModifierUsesTrackingAreaAndResetCursorRectsWithNilHitTest() throws {
+        let macosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Sources/FlxMacApp/FlxCursorModifier.swift")
-        let src = try String(contentsOf: fileUrl, encoding: .utf8)
-        XCTAssertTrue(src.contains("override func resetCursorRects()"), "Must use native AppKit resetCursorRects()")
+        let src = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxCursorModifier.swift"), encoding: .utf8)
+        XCTAssertTrue(src.contains("NSTrackingArea("), "Must install NSTrackingArea for reliable hover cursor inside NSHostingView")
+        XCTAssertTrue(src.contains(".mouseEnteredAndExited"), "Tracking area must track mouseEnteredAndExited")
+        XCTAssertTrue(src.contains(".mouseMoved"), "Tracking area must track mouseMoved")
+        XCTAssertTrue(src.contains(".cursorUpdate"), "Tracking area must track cursorUpdate")
+        XCTAssertTrue(src.contains(".activeAlways"), "Tracking area must be activeAlways")
+        XCTAssertTrue(src.contains(".inVisibleRect"), "Tracking area must use inVisibleRect")
+        XCTAssertTrue(src.contains("override func mouseEntered(with event: NSEvent)"), "Must override mouseEntered")
+        XCTAssertTrue(src.contains("override func mouseMoved(with event: NSEvent)"), "Must override mouseMoved")
+        XCTAssertTrue(src.contains("override func cursorUpdate(with event: NSEvent)"), "Must override cursorUpdate")
+        XCTAssertTrue(src.contains("override func mouseExited(with event: NSEvent)"), "Must override mouseExited")
+        XCTAssertTrue(src.contains("override func resetCursorRects()"), "Must keep native AppKit resetCursorRects()")
         XCTAssertTrue(src.contains("addCursorRect(bounds, cursor: cursor)"), "Must register cursor rect on bounds")
         XCTAssertTrue(src.contains("override func hitTest(_ point: NSPoint) -> NSView? { nil }"), "Must return nil from hitTest so clicks are never intercepted")
         XCTAssertFalse(src.contains("NSCursor.push") || src.contains(".push()"), "Must never corrupt NSCursor push/pop stack")
+
+        // Verify exact flx-design.html vector icons are defined and wired into both sidebars
+        let iconsSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxDesignIcons.swift"), encoding: .utf8)
+        for token in ["drawNavHome", "drawNavProxy", "drawNavMesh", "drawNavFeedback", "drawNavSettings", "drawSettingsGeneral", "drawSettingsCliMcp", "drawSettingsPermissions", "drawSettingsLogs", "drawSettingsAdvanced", "drawSettingsAbout"] {
+            XCTAssertTrue(iconsSrc.contains(token), "Missing exact design icon renderer \(token)")
+        }
+        let mainSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/MainControlWindow.swift"), encoding: .utf8)
+        XCTAssertTrue(mainSrc.contains("flxDesignIcon("), "Main sidebar must render exact design icons")
+        let settingsSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/SettingsView.swift"), encoding: .utf8)
+        XCTAssertTrue(settingsSrc.contains("flxDesignIcon("), "Settings sidebar must render exact design icons")
+        let popupSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/SilentLanguagePopUpButton.swift"), encoding: .utf8)
+        XCTAssertTrue(popupSrc.contains("NSMenuDelegate") && popupSrc.contains("guard !coordinator.isMenuOpen else { return }"), "Language popup must never replace NSMenu while open")
+        let actionIconsSrc = try String(contentsOf: macosRoot.appendingPathComponent("Sources/FlxMacApp/FlxActionIcons.swift"), encoding: .utf8)
+        for token in ["drawSpeed", "drawSetExit", "drawRefresh", "drawProbe", "drawFallbackPin", "drawQrScan", "drawDevLaptop"] {
+            XCTAssertTrue(actionIconsSrc.contains(token), "Missing exact action/device icon renderer \(token)")
+        }
     }
 }

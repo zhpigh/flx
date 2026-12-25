@@ -79,7 +79,9 @@ struct SettingsView: View {
     private func selectLocale(_ next: String) {
         let nextCanon = SovereignLanguages.normalizeStandardCode(next)
         guard localeStore.canonicalLanguageCode != nextCanon else { return }
-        flxTask { await viewModel.setLocalePreference(nextCanon); flashSavedBadge() }
+        viewModel.applyLocalePreferenceImmediately(nextCanon)
+        flashSavedBadge()
+        flxTask { await viewModel.syncLocalePreferenceToDaemon() }
     }
 
     var body: AnyView {
@@ -119,11 +121,15 @@ struct SettingsView: View {
                 flxUi(localeStore, "iceberg.status.applied", 11.5, .medium, p.textSecondary)
             ]).flxPadH(10).flxFrame(height: 24).craftCapsuleSurface(fill: p.cardSurface, border: p.cardBorder, lineWidth: 0.5))
         }
-        return flxScroll(.vertical, indicators: false,
+        let scrollBody = flxScroll(.vertical, indicators: false,
             flxV2(18, flxHL(8, hdr), activeSectionContent(p))
                 .flxFlexFrame(maxWidth: 720, alignment: .leading)
                 .flxPad(EdgeInsets(top: 36, leading: 22, bottom: 28, trailing: 22))
                 .flxFlexFrame(maxWidth: .infinity, alignment: .center)
+        ).flxFill()
+        return flxV2(0,
+            scrollBody,
+            settingsFootHint(p)
         ).flxFill().flxFillBg(p.stage)
     }
 
@@ -183,9 +189,14 @@ struct SettingsView: View {
             headerView = flxUi(localeStore, "settings.title", 14, .semibold, p.textPrimary).flxTrack(-0.2)
                 .flxPad(EdgeInsets(top: 44, leading: 16, bottom: 10, trailing: 16))
         }
-        return flxV4(0, headerView, flxScroll(.vertical, indicators: false, flxVL(2, navRows).flxPadH(8))
-                .flxFill(), flxDivider(p.hairline).flxPadH(14), IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
-                .flxPad(EdgeInsets(top: 6, leading: 8, bottom: 10, trailing: 8))).flxFrame(width: effectiveWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(p.rail)
+        return flxV2(0,
+            headerView,
+            flxScroll(.vertical, indicators: false, flxVL(2, navRows).flxPadH(8)).flxFill()
+        ).flxFrame(width: effectiveWidth).flxFlexFrame(maxHeight: .infinity).flxFillBg(p.rail)
+    }
+
+    private func settingsFootHint(_ p: FlxCraftPalette) -> AnyView {
+        IcebergSettingsUI.cmdKFooter(viewModel: viewModel, localeStore: localeStore, palette: p)
     }
 
     private func sidebarItemButton(_ section: SettingsSection, palette p: FlxCraftPalette) -> AnyView {
@@ -194,7 +205,7 @@ struct SettingsView: View {
         let title = sectionTitle(section)
         let fg: Color = isSelected ? p.sidebarSelectedText : (isHovered ? p.textPrimary : p.textSecondary)
         let row: [AnyView] = [
-            flxIcon(section.symbolName, 13, isSelected ? .semibold : .regular, fg).flxFrame(width: 17, alignment: .center),
+            flxDesignIcon(FlxDesignIconKind.forSettingsSection(section), size: 16, color: fg).flxFrame(width: 17, alignment: .center),
             flxText(title, 12.5, isSelected ? .semibold : .medium, fg).flxLineLimit(1),
             flxSpacer(0)
         ]
@@ -275,12 +286,12 @@ struct SettingsView: View {
                 options: options,
                 selectedCode: selectedCode,
                 accessibilityTitle: a11yTitle,
+                onHover: { isLanguageMenuHovered = $0 },
                 onSelect: selectLocale
             )
             .flxFill()
         }
         .flxShapeRR(8)
-        .flxHover { isLanguageMenuHovered = $0 }
     }
 
     private var languageRow: AnyView {
@@ -332,55 +343,41 @@ struct SettingsView: View {
 /// and real `NSMenu` selection while drawing zero AppKit Aqua chrome (100% Strategy B monochrome).
 final class SilentPopUpButton: NSPopUpButton {
     var customAccessibilityLabel: String = ""
+    var onHoverChange: ((Bool) -> Void)?
+    var onAccessibilitySelect: ((String) -> Void)?
+    private var trackingAreaRef: NSTrackingArea?
+
     override var focusRingType: NSFocusRingType { get { .none } set {} }
     override func draw(_ dirtyRect: NSRect) {}
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef { removeTrackingArea(existing); trackingAreaRef = nil }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area); trackingAreaRef = area
+    }
+
     override func resetCursorRects() { discardCursorRects(); addCursorRect(bounds, cursor: .pointingHand) }
+    override func mouseEntered(with event: NSEvent) { MainActor.assumeIsolated { _FlxCursorRegistry.claim(self, cursor: .pointingHand) }; onHoverChange?(true) }
+    override func mouseMoved(with event: NSEvent) { MainActor.assumeIsolated { _FlxCursorRegistry.claim(self, cursor: .pointingHand) } }
+    override func cursorUpdate(with event: NSEvent) { MainActor.assumeIsolated { _FlxCursorRegistry.claim(self, cursor: .pointingHand) } }
+    override func mouseExited(with event: NSEvent) { MainActor.assumeIsolated { _FlxCursorRegistry.release(self) }; onHoverChange?(false) }
+    override func viewWillMove(toWindow newWindow: NSWindow?) { if newWindow == nil { MainActor.assumeIsolated { _FlxCursorRegistry.release(self) } }; super.viewWillMove(toWindow: newWindow) }
     override func accessibilityLabel() -> String? { customAccessibilityLabel }
     override func accessibilityValue() -> Any? { selectedItem?.title }
-}
-
-private struct SilentLanguagePopUpButton: NSViewRepresentable {
-    let options: [SovereignLanguageOption]
-    let selectedCode: String
-    let accessibilityTitle: String
-    let onSelect: (String) -> Void
-
-    final class Coordinator: NSObject {
-        var onSelect: (String) -> Void
-        init(onSelect: @escaping (String) -> Void) { self.onSelect = onSelect }
-        @objc func selectionChanged(_ sender: NSPopUpButton) {
-            if let code = sender.selectedItem?.representedObject as? String { onSelect(code) }
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        if selector == #selector(NSAccessibilityProtocol.setAccessibilityValue(_:)) { return true }
+        return super.isAccessibilitySelectorAllowed(selector)
+    }
+    override func setAccessibilityValue(_ value: Any?) {
+        if let raw = value as? String,
+           let match = menu?.items.first(where: { $0.title == raw || ($0.representedObject as? String) == raw }),
+           let code = match.representedObject as? String {
+            select(match)
+            super.setAccessibilityValue(match.title)
+            onAccessibilitySelect?(code)
+            return
         }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
-
-    func makeNSView(context: Context) -> SilentPopUpButton {
-        let btn = SilentPopUpButton(frame: .zero, pullsDown: false)
-        btn.isBordered = false
-        btn.target = context.coordinator
-        btn.action = #selector(Coordinator.selectionChanged(_:))
-        makeNSViewMenu(btn)
-        return btn
-    }
-
-    func updateNSView(_ btn: SilentPopUpButton, context: Context) {
-        context.coordinator.onSelect = onSelect
-        makeNSViewMenu(btn)
-    }
-
-    private func makeNSViewMenu(_ btn: SilentPopUpButton) {
-        btn.customAccessibilityLabel = accessibilityTitle
-        btn.setAccessibilityTitle(accessibilityTitle)
-        let menu = NSMenu()
-        for (idx, opt) in options.enumerated() {
-            let item = NSMenuItem(title: opt.label, action: nil, keyEquivalent: "")
-            item.representedObject = opt.code
-            menu.addItem(item)
-            if idx == 0 && options.count > 1 { menu.addItem(.separator()) }
-        }
-        btn.menu = menu
-        if let match = menu.items.first(where: { ($0.representedObject as? String) == selectedCode }) { btn.select(match) }
-        btn.setAccessibilityValue(btn.selectedItem?.title)
+        super.setAccessibilityValue(value)
     }
 }

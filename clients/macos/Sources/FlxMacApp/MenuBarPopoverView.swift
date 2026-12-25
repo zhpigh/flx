@@ -29,15 +29,21 @@ struct MenuBarPopoverView: View {
             p.t("flx", _fs(26, 2, 21)).flxTrack(-0.2),
             flxSpacer(4),
             flxH3(3,
-                _flxPlainBtn(p.ic("arrow.up.right.square", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
-                    viewModel.closePushedSettings(); openMainWindow()
-                }.flxHelp(V1Copy.t(localeStore, "打开主窗口")),
-                _flxPlainBtn(p.ic("gearshape", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
-                    viewModel.openSettings(section: .general); openMainWindow()
-                }.flxHelp(V1Copy.t(localeStore, "设置")),
-                _flxPlainBtn(p.ic("power", _fs(25, 1, 22)).flxFrame(width: 26, height: 26)) {
-                    NSApp.terminate(nil)
-                }.flxHelp(V1Copy.t(localeStore, "退出"))
+                _flxHoverState { hov in
+                    _flxPlainBtn(p.ic("arrow.up.right.square", _fs(25, 1, hov ? 21 : 22)).flxFrame(width: 26, height: 26).craftBg(hov ? p.rowHoverFill : .clear, radius: 6)) {
+                        viewModel.closePushedSettings(); openMainWindow()
+                    }.flxHelp(V1Copy.t(localeStore, "打开主窗口"))
+                },
+                _flxHoverState { hov in
+                    _flxPlainBtn(flxDesignIcon(.navSettings, size: 16, color: hov ? p.textPrimary : p.textSecondary).flxFrame(width: 26, height: 26).craftBg(hov ? p.rowHoverFill : .clear, radius: 6)) {
+                        viewModel.openSettings(section: .general); openMainWindow()
+                    }.flxHelp(V1Copy.t(localeStore, "设置"))
+                },
+                _flxHoverState { hov in
+                    _flxPlainBtn(p.ic("power", _fs(25, 1, hov ? 21 : 22)).flxFrame(width: 26, height: 26).craftBg(hov ? p.rowHoverFill : .clear, radius: 6)) {
+                        NSApp.terminate(nil)
+                    }.flxHelp(V1Copy.t(localeStore, "退出"))
+                }
             ),
             AnyView(EmptyView())
         ).flxPad(12, 8).flxFillBg(p.cardSurface)
@@ -79,7 +85,7 @@ struct MenuBarPopoverView: View {
 
         var rows: [AnyView] = [
             flxH4(8,
-                p.ic("globe", _fs(24, 1, isConnected ? 28 : 22)).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
+                flxDesignIcon(.navProxy, size: 15, color: isConnected ? p.statusGreen : p.textSecondary).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
                 flxV2(1, flxHL(6, topTitleItems), p.t(subtitle, _fs(20, 0, 23, 1))).flxFillWLead(),
                 flxSpacer(4),
                 hasNodes
@@ -178,7 +184,7 @@ struct MenuBarPopoverView: View {
 
         var rows: [AnyView] = [
             flxH4(8,
-                p.ic("laptopcomputer.and.iphone", _fs(23, 1, peers.isEmpty ? 22 : 28)).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
+                flxDesignIcon(.navMesh, size: 15, color: peers.isEmpty ? p.textSecondary : p.statusGreen).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
                 _flxPlainBtn(flxV2(1, p.t(V1Copy.t(localeStore, "组网"), _fs(25, 2, 21)), p.t(sub, _fs(20, 0, 23, 1))).flxFillWLead().flxShapeRect()) {
                     if !peers.isEmpty { isMeshExpanded.toggle() }
                 },
