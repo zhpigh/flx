@@ -288,7 +288,9 @@ final class WaveV1AlignmentTests: XCTestCase {
         let root = macosRoot()
         let paletteSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/FlxThemePalette+SwiftUI.swift"), encoding: .utf8)
         XCTAssertFalse(paletteSrc.contains(".shadow("), "FlxThemePalette+SwiftUI.swift must have ZERO card shadows")
-        XCTAssertTrue(paletteSrc.contains("lineWidth: 0.5"), "Cards must use 0.5pt Retina hairlines")
+        let componentsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftComponents.swift"), encoding: .utf8)
+        XCTAssertTrue(componentsSrc.contains("1.0 / max(displayScale, 1.0)"), "Hairlines must scale to exact 1 physical pixel (1pt on 1x, 0.5pt on 2x Retina)")
+        XCTAssertTrue(componentsSrc.contains(".clipShape(shape)") && componentsSrc.contains(".strokeBorder(border, lineWidth: lw)"), "Surfaces must clipShape BEFORE strokeBorder overlay")
 
         let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
         XCTAssertFalse(controlsSrc.contains(".shadow("), "CraftControls.swift must have ZERO shadows on switches, segmented controls, and buttons")

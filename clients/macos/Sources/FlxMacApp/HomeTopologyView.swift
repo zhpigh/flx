@@ -33,9 +33,9 @@ func HomeTopologyView(
     return _flxIntState(100) { zoomState in
         let zoomPct = max(70, min(140, zoomState.wrappedValue))
         let scale = CGFloat(zoomPct) / 100.0
-        let cardW: CGFloat = 194
-        let cardH: CGFloat = 48
-        let rowGap: CGFloat = 12
+        let cardW: CGFloat = 212
+        let cardH: CGFloat = 50
+        let rowGap: CGFloat = 14
 
         @MainActor func nodeCard(
             icon: String,
@@ -43,23 +43,25 @@ func HomeTopologyView(
             sub: String,
             dot: Color,
             accentBorder: Color? = nil,
+            dimmed: Bool = false,
             action: @escaping () -> Void
         ) -> AnyView {
             _flxHoverState { hovered in
                 let borderCol = accentBorder ?? (hovered ? p.textPrimary : p.cardBorder)
-                let borderW: CGFloat = accentBorder != nil ? 0.85 : 0.5
+                let borderW: CGFloat = accentBorder != nil ? 1.0 : 0.5
                 return _flxPlainBtn(
-                    flxH3(8,
-                        V1SharedUI.deviceIconTile(symbol: icon, isOnline: true, dotColor: dot, palette: p, tileSize: 28),
+                    flxH3(9,
+                        V1SharedUI.deviceIconTile(symbol: icon, isOnline: !dimmed, dotColor: dot, palette: p, tileSize: 28),
                         flxV2(2,
-                            p.t(title, _fs(23, 2, 21, 1)),
+                            p.t(title, _fs(24, 2, dimmed ? 22 : 21, 1)),
                             p.n(sub, _fs(20, 0, 23, 5))
                         ),
                         flxSpacer(0)
                     )
-                    .flxPad(9, 8)
+                    .flxPad(10, 8)
                     .flxFrame(width: cardW, height: cardH)
                     .craftBoxSurface(fill: p.cardSurface, border: borderCol, radius: 9, lineWidth: borderW)
+                    .flxOpacity(dimmed ? 0.65 : 1.0)
                     .flxShapeRR(9),
                     action: action
                 )
@@ -73,39 +75,48 @@ func HomeTopologyView(
                 .ltrTechnicalField()
         }
 
-        func bezierBridge(count: Int, fanFromRight: Bool, colors: [Color], dashed: [Bool], pillText: String?, pillColor: Color) -> AnyView {
+        func bezierBridge(
+            count: Int,
+            fanFromRight: Bool,
+            colors: [Color],
+            dashed: [Bool],
+            pillText: String?,
+            pillColor: Color,
+            topInset: CGFloat = 0,
+            wireWidth: CGFloat = 88
+        ) -> AnyView {
             let n = max(1, count)
-            let totalH = CGFloat(n) * cardH + CGFloat(max(0, n - 1)) * rowGap
+            let totalH = topInset + CGFloat(n) * cardH + CGFloat(max(0, n - 1)) * rowGap
             let canvas = AnyView(
                 Canvas { ctx, sz in
                     let midY = sz.height * 0.5
                     for idx in 0..<n {
-                        let y = CGFloat(idx) * (cardH + rowGap) + cardH * 0.5
+                        let y = topInset + CGFloat(idx) * (cardH + rowGap) + cardH * 0.5
                         var path = Path()
                         if fanFromRight {
                             path.move(to: CGPoint(x: 0, y: y))
                             path.addCurve(
                                 to: CGPoint(x: sz.width, y: midY),
-                                control1: CGPoint(x: sz.width * 0.55, y: y),
-                                control2: CGPoint(x: sz.width * 0.45, y: midY)
+                                control1: CGPoint(x: sz.width * 0.52, y: y),
+                                control2: CGPoint(x: sz.width * 0.48, y: midY)
                             )
                         } else {
                             path.move(to: CGPoint(x: 0, y: midY))
                             path.addCurve(
                                 to: CGPoint(x: sz.width, y: y),
-                                control1: CGPoint(x: sz.width * 0.55, y: midY),
-                                control2: CGPoint(x: sz.width * 0.45, y: y)
+                                control1: CGPoint(x: sz.width * 0.52, y: midY),
+                                control2: CGPoint(x: sz.width * 0.48, y: y)
                             )
                         }
                         let col = idx < colors.count ? colors[idx] : p.borderStrong
                         let isDash = idx < dashed.count ? dashed[idx] : false
                         let style = isDash
-                            ? StrokeStyle(lineWidth: 0.85, lineCap: .round, dash: [4, 3])
-                            : StrokeStyle(lineWidth: 1.0, lineCap: .round)
+                            ? StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: [4, 3.5])
+                            : StrokeStyle(lineWidth: 1.5, lineCap: .round)
                         ctx.stroke(path, with: .color(col), style: style)
                     }
                 }
-                .frame(width: 84, height: totalH)
+                .frame(width: wireWidth, height: totalH)
             )
             if let pillText, !pillText.isEmpty {
                 return flxZList(alignment: .center, [canvas, speedTag(pillText, color: pillColor)])
@@ -144,8 +155,11 @@ func HomeTopologyView(
             colors: leftColors,
             dashed: leftDashed,
             pillText: hasActivePeer ? "↓1.8M ↑0.4M" : nil,
-            pillColor: p.statusGreen
+            pillColor: p.statusGreen,
+            topInset: 24,
+            wireWidth: 92
         )
+        .flxPad(.leading, -10)
 
         let centerSelf = nodeCard(
             icon: "laptopcomputer",
@@ -158,29 +172,30 @@ func HomeTopologyView(
         }
 
         let proxyCol = isProxyOn ? V1SharedUI.proxyModeTint(curMode, palette: p) : p.borderStrong
-        let directCol = (curMode != .global) ? p.statusGreen : p.borderStrong
+        let directCol = (!isProxyOn || curMode != .global) ? p.statusGreen : p.borderStrong
         let rightWire = bezierBridge(
             count: 2,
             fanFromRight: false,
             colors: [proxyCol, directCol],
-            dashed: [!isProxyOn || curMode == .direct, curMode == .global],
+            dashed: [!isProxyOn || curMode == .direct, isProxyOn && curMode == .global],
             pillText: isProxyOn ? "↓\(downSpd) ↑\(upSpd)" : nil,
             pillColor: proxyCol
         )
 
         let rightCol = flxVL(rowGap, [
             nodeCard(
-                icon: "globe",
-                title: exitName,
-                sub: isProxyOn ? "代理出口 · \(exitLat)" : "代理已关闭",
-                dot: isProxyOn ? proxyCol : p.textTertiary
+                icon: "paperplane",
+                title: isProxyOn ? exitName : "代理已关闭",
+                sub: isProxyOn ? "代理出口 · \(exitLat)" : "启用后自动分流",
+                dot: isProxyOn ? proxyCol : p.textTertiary,
+                dimmed: !isProxyOn
             ) {
                 viewModel.openProxySubTab(.subs)
             },
             nodeCard(
                 icon: "network",
                 title: "互联网直连",
-                sub: curMode == .global ? "全局代理模式" : "规则直连分流",
+                sub: isProxyOn ? (curMode == .global ? "全局代理模式" : "规则直连分流") : "当前全部流量直连",
                 dot: directCol
             ) {
                 viewModel.openProxySubTab(.rules)
@@ -189,27 +204,29 @@ func HomeTopologyView(
 
         let lanTag = p.n("默认局域网 · 100.64.1.0/24", _fs(20, 0, 23, 13))
             .flxPad(.leading, 4)
-        let leftGroup = flxV2(6, lanTag, flxVL(rowGap, peerCards))
+        let leftGroupBg: Color = p.isDark ? Color(hex: 0x141414) : Color(hex: 0xF3F3F3)
+        let leftGroup = flxV2(8, lanTag, flxVL(rowGap, peerCards))
             .flxPad(10)
-            .craftBoxSurface(fill: p.isDark ? Color.white.opacity(0.015) : Color.black.opacity(0.015), border: p.cardBorder, radius: 11, lineWidth: 0.5)
+            .craftBoxSurface(fill: leftGroupBg, border: p.cardBorder, radius: 11, lineWidth: 0.5)
 
         let graph = flxH5(0, leftGroup, leftWire, centerSelf, rightWire, rightCol)
             .scaleEffect(scale)
+            .flxPad(.top, 42)
             .flxFill()
 
         let legend = flxH4(10,
             flxSpacer(4),
-            flxH2(4, CraftStatusDot(color: p.statusGreen, size: 5), p.t("畅通", _fs(21, 0, 23))),
-            flxH2(4, CraftStatusDot(color: p.statusAmber, size: 5), p.t("偏弱", _fs(21, 0, 23))),
-            flxH2(4, CraftStatusDot(color: p.textTertiary, size: 5), p.t("无流量", _fs(21, 0, 23)))
+            flxH2(4, CraftStatusDot(color: p.statusGreen, size: 5.5), p.t("畅通", _fs(21, 0, 23))),
+            flxH2(4, CraftStatusDot(color: p.statusAmber, size: 5.5), p.t("偏弱", _fs(21, 0, 23))),
+            flxH2(4, CraftStatusDot(color: p.textTertiary, size: 5.5), p.t("无流量", _fs(21, 0, 23)))
         )
 
         let topFloating = flxV2(7, headerOverlay, legend)
             .flxFlexFrame(maxWidth: 720, alignment: .leading)
-            .flxPad(.top, 34).flxPadH(22)
+            .flxPad(.top, 36).flxPadH(22)
             .flxFlexFrame(maxWidth: .infinity, alignment: .center)
 
-        let vDiv = Rectangle().fill(p.hairline).flxFrame(width: 0.5, height: 14)
+        let vDiv = flxVDivider(p.hairline, height: 14)
         let zoomFloating = flxHL(0, [
             _flxPlainBtn(p.t("−", _fs(24, 1, 22)).flxFrame(width: 26, height: 26)) {
                 zoomState.wrappedValue = max(70, zoomPct - 10)

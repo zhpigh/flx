@@ -103,7 +103,7 @@ struct MainControlWindow: View {
                         .opacity(0).frame(width: 0, height: 0))
                 ])
             )
-            : flxH3(0, leftSlimRail.flxFrame(width: isRailCollapsed ? 72 : 156).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), Rectangle().fill(palette.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity), flxZList(alignment: .center, stageZ).flxFill())
+            : flxH3(0, leftSlimRail.flxFrame(width: isRailCollapsed ? 72 : 156).flxFlexFrame(maxHeight: .infinity).flxFillBg(palette.rail), flxVDivider(palette.hairline), flxZList(alignment: .center, stageZ).flxFill())
 
         return mainSplit
         .ignoresSafeArea(.container, edges: .top).flxAny()

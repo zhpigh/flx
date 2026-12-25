@@ -276,7 +276,7 @@ func V1MeshView(
 
         return flxVL(13, [pageHead, unifiedBar, scrollBody])
             .flxFlexFrame(maxWidth: 720, alignment: .leading)
-            .flxPad(.top, 34).flxPadH(22).flxPad(.bottom, 16)
+            .flxPad(.top, 36).flxPadH(22).flxPad(.bottom, 18)
             .flxFlexFrame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .flxFillBg(p.stage)
     }

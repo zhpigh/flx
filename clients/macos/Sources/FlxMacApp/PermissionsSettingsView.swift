@@ -109,7 +109,7 @@ enum FlxPermissionsUI {
                             flxText("已授权", 12, .medium, p.statusGreen)
                         )
                         .flxFrame(width: 82, height: 28)
-                        .craftBoxSurface(fill: hovered ? p.rowHoverFill : .clear, border: p.borderStrong, radius: 7, lineWidth: 0.5)
+                        .craftBoxSurface(fill: hovered ? p.rowHoverFill : p.btnBg, border: p.statusGreen.opacity(p.isDark ? 0.45 : 0.35), radius: 7, lineWidth: 0.5)
                         .flxShapeRR(7)
                     ) {
                         viewModel.refreshPermissions()

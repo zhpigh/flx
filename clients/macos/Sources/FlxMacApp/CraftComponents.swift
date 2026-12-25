@@ -215,11 +215,73 @@ func flxIcon(
     )
 }
 
+struct _FlxPixelBoxSurfaceView: View {
+    @Environment(\.displayScale) private var displayScale
+    let content: AnyView
+    let fill: Color
+    let border: Color
+    let radius: CGFloat
+    let requestedLineWidth: CGFloat
+
+    var body: some View {
+        let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        let lw: CGFloat = requestedLineWidth <= 0.5 ? px : max(requestedLineWidth, px)
+        let shape = flxRR(radius)
+        content
+            .background(fill, in: shape)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(border, lineWidth: lw)
+            }
+    }
+}
+
+struct _FlxPixelCapsuleSurfaceView: View {
+    @Environment(\.displayScale) private var displayScale
+    let content: AnyView
+    let fill: Color
+    let border: Color
+    let requestedLineWidth: CGFloat
+
+    var body: some View {
+        let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        let lw: CGFloat = requestedLineWidth <= 0.5 ? px : max(requestedLineWidth, px)
+        let shape = Capsule(style: .circular)
+        content
+            .background(fill, in: shape)
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(border, lineWidth: lw)
+            }
+    }
+}
+
+private struct _FlxPixelDividerView: View {
+    @Environment(\.displayScale) private var displayScale
+    let color: Color
+    let vertical: Bool
+    let length: CGFloat?
+
+    var body: some View {
+        let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        if vertical {
+            if let length {
+                Rectangle().fill(color).frame(width: px, height: length)
+            } else {
+                Rectangle().fill(color).frame(width: px).frame(maxHeight: .infinity)
+            }
+        } else {
+            Rectangle().fill(color).frame(height: px)
+        }
+    }
+}
+
 @inline(never)
 func flxDivider(_ color: Color) -> AnyView {
-    AnyView(
-        Rectangle()
-            .fill(color)
-            .frame(height: 0.5)
-    )
+    AnyView(_FlxPixelDividerView(color: color, vertical: false, length: nil))
+}
+
+@inline(never)
+func flxVDivider(_ color: Color, height: CGFloat? = nil) -> AnyView {
+    AnyView(_FlxPixelDividerView(color: color, vertical: true, length: height))
 }

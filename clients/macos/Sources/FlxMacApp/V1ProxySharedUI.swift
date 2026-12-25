@@ -55,12 +55,17 @@ enum V1SharedUI {
         }
     }
 
-    /// Compact `30pt` bordered icon button group (`sub-top-actions` / `rule-top-actions`).
+    /// Compact `28pt` bordered icon button group (`sub-top-actions` / `rule-top-actions`).
     @inline(never)
     static func compactIconGroup(_ items: [AnyView], palette p: FlxCraftPalette) -> AnyView {
-        flxHL(0, items)
-            .flxFrame(height: 30)
-            .craftBoxSurface(fill: p.cardSurface, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+        var row: [AnyView] = []
+        for idx in items.indices {
+            if idx > 0 { row.append(flxVDivider(p.hairline, height: 14)) }
+            row.append(items[idx])
+        }
+        return flxHL(0, row)
+            .flxFrame(height: 28)
+            .craftBoxSurface(fill: p.btnBg, border: p.btnBorder, radius: 7, lineWidth: 0.5)
     }
 
     /// Individual hover-aware icon cell inside a `compactIconGroup` or card row.
@@ -118,7 +123,7 @@ enum V1SharedUI {
         }
     }
 
-    /// Single connected `34pt` `unified-bar` (`[left | center | right]`) with `0.5pt` vertical dividers.
+    /// Single connected `34pt` `unified-bar` (`[left | center | right]`) with physical 1px vertical dividers.
     @inline(never)
     static func unifiedBar(
         left: AnyView,
@@ -128,12 +133,12 @@ enum V1SharedUI {
         height: CGFloat = 34
     ) -> AnyView {
         let barBg: Color = p.isDark ? Color(hex: 0x121212) : p.cardSurface
-        let vDiv = Rectangle().fill(p.borderStrong.opacity(0.85)).flxFrame(width: 0.5, height: max(12, height - 14))
+        let vDiv = flxVDivider(p.hairline, height: max(14, height - 14))
         var cells: [AnyView] = [left, vDiv, center.flxFillWLead()]
         if let right { cells.append(vDiv); cells.append(right) }
         return flxHL(0, cells)
             .flxFrame(height: height)
-            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
+            .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 9, lineWidth: 0.5)
     }
 
     /// Segment menu button inside `unified-bar` (`label ▾`).
@@ -191,14 +196,14 @@ enum V1SharedUI {
     ) -> AnyView {
         let hasNodes = !viewModel.routableUserNodes.isEmpty
         let barBg: Color = p.isDark ? Color(hex: 0x121212) : p.cardSurface
-        let vDiv = Rectangle().fill(p.borderStrong.opacity(0.85)).flxFrame(width: 0.5, height: 16)
+        let vDiv = flxVDivider(p.hairline, height: 16)
         guard hasNodes else {
             return flxH3(0,
                 CraftToggleSwitch(isOn: false, activeColor: p.accent, palette: p, compact: true, disabled: true, modeTint: p.statusGreen) { _ in }.flxPadH(9),
                 vDiv,
                 p.t("未配置节点", _fs(23, 0, 22, 1)).flxPadH(10)
             )
-            .flxFrame(height: 30)
+            .flxFrame(height: 32)
             .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
             .flxOpacity(0.72)
         }
@@ -234,10 +239,10 @@ enum V1SharedUI {
             modeTint: tint,
             accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
         ) { viewModel.requestHeroMasterSwitchFromUI($0) }.flxPadH(9)
-        let modeBtn = unifiedSegMenu(label: modeText, items: modeItems, palette: p, height: 30).flxOpacity(isOn ? 1.0 : 0.68)
-        let exitBtn = unifiedSegMenu(label: exitLabel, items: exitItems, palette: p, height: 30).flxOpacity(curMode == .direct ? 0.5 : 1.0)
+        let modeBtn = unifiedSegMenu(label: modeText, items: modeItems, palette: p, height: 32).flxOpacity(isOn ? 1.0 : 0.68)
+        let exitBtn = unifiedSegMenu(label: exitLabel, items: exitItems, palette: p, height: 32).flxOpacity(curMode == .direct ? 0.5 : 1.0)
         return flxH5(0, sw, vDiv, modeBtn, vDiv, exitBtn)
-            .flxFrame(height: 30)
+            .flxFrame(height: 32)
             .craftBoxSurface(fill: barBg, border: p.borderStrong, radius: 8, lineWidth: 0.5)
     }
 }

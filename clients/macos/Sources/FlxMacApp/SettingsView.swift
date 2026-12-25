@@ -60,7 +60,7 @@ struct SettingsWindowContent: View {
 
 /// Full-window pushed Settings view (`← 返回` + 6 V1 tabs: `通用`, `开放接入`, `系统权限`, `操作日志`, `高级`, `关于`).
 struct SettingsView: View {
-    private static let sidebarWidth: CGFloat = 184
+    private static let sidebarWidth: CGFloat = 156
     private static let rtlSidebarWidth: CGFloat = 212
 
     @ObservedObject var viewModel: AppViewModel
@@ -86,7 +86,7 @@ struct SettingsView: View {
         let p = palette
         return flxHList(spacing: 0, [
             settingsSidebar(p),
-            Rectangle().fill(p.hairline).flxFrame(width: 0.5).flxFlexFrame(maxHeight: .infinity),
+            flxVDivider(p.hairline),
             rightContentStage(p)
         ])
         .flxFill().flxFillBg(p.stage)
@@ -119,7 +119,7 @@ struct SettingsView: View {
         return flxScroll(.vertical, indicators: false,
             flxV2(18, flxHL(8, hdr), activeSectionContent(p))
                 .flxFlexFrame(maxWidth: 720, alignment: .leading)
-                .flxPad(EdgeInsets(top: 36, leading: 28, bottom: 36, trailing: 28))
+                .flxPad(EdgeInsets(top: 36, leading: 22, bottom: 28, trailing: 22))
                 .flxFlexFrame(maxWidth: .infinity, alignment: .center)
         ).flxFill().flxFillBg(p.stage)
     }
@@ -258,11 +258,14 @@ struct SettingsView: View {
         let selectedCode = localeStore.canonicalLanguageCode
         let selectedLabel = localeStore.selectedLanguageDisplayLabel
         let a11yTitle = localeStore.ui(_Uk.prefs_language)
+        let pickerFill: Color = isLanguageMenuHovered
+            ? p.btnHover
+            : (p.isDark ? p.inputFill : Color(hex: 0xF4F4F4))
         return flxHList(spacing: 8, [
             flxText(selectedLabel, 12.5, .medium, p.textPrimary).flxLineLimit(1, trunc: .tail),
             flxIcon("chevron.up.chevron.down", 10, .medium, p.textSecondary)
         ]).flxPadH(12).flxFrame(height: 28)
-        .craftBoxSurface(fill: isLanguageMenuHovered ? p.rowHoverFill : p.inputFill, border: p.cardBorder, radius: 8)
+        .craftBoxSurface(fill: pickerFill, border: p.borderStrong, radius: 7)
         .accessibilityHidden(true)
         .overlay {
             SilentLanguagePopUpButton(

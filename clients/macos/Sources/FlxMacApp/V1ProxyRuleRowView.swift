@@ -166,18 +166,42 @@ func v1RuleDisplayTitle(_ rule: UserRuleView) -> String {
     if let note = rule.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { return note }
     let k = rule.conditionType.lowercased()
     if k == "service_pack" {
-        switch rule.conditionValue.lowercased() {
-        case "china_direct": return "国内常见网站"
-        case "lan_direct": return "局域网与私网"
-        case "gemini", "openai", "claude", "ai": return "AI 服务"
-        case "ads", "adblock": return "广告与追踪"
-        case "wechat": return "微信"
-        default: return rule.conditionValue
-        }
+        return _localizedRulePackName(rule.conditionValue)
     }
     if k == "api_endpoint", let host = rule.host, !host.isEmpty { return host }
     if k == "process_and_target", let proc = rule.process, let target = rule.targetHost { return "\(proc) · \(target)" }
-    return rule.conditionValue
+    return _localizedRulePackName(rule.conditionValue)
+}
+
+private func _localizedRulePackName(_ raw: String) -> String {
+    let low = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    switch low {
+    case "china_direct": return "国内常见网站"
+    case "lan_direct", "private_direct": return "局域网与私网"
+    case "sensitive_direct": return "敏感直连（银行与内网）"
+    case "foreign_proxy", "global_proxy": return "国外常见网站"
+    case "github": return "GitHub"
+    case "google": return "Google"
+    case "apple": return "Apple"
+    case "microsoft": return "Microsoft"
+    case "telegram": return "Telegram"
+    case "youtube": return "YouTube"
+    case "streaming", "media": return "流媒体服务"
+    case "gemini": return "Gemini"
+    case "openai", "chatgpt": return "OpenAI"
+    case "claude", "anthropic": return "Claude"
+    case "ai", "ai_services": return "AI 服务"
+    case "ads", "adblock", "tracker_block": return "广告与追踪"
+    case "wechat": return "微信"
+    default:
+        if raw.contains("_") && !raw.contains(".") && !raw.contains("/") {
+            return raw.split(separator: "_").map { part in
+                let s = String(part)
+                return s.prefix(1).uppercased() + s.dropFirst()
+            }.joined(separator: " ")
+        }
+        return raw
+    }
 }
 
 func v1RuleExpandedItems(_ rule: UserRuleView) -> [String] {

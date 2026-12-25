@@ -129,7 +129,7 @@ func v1SubscriptionCardView(
         flxHList(alignment: .top, spacing: 6, [chev, headBody])
             .flxPad(EdgeInsets(top: 10, leading: 8, bottom: 12, trailing: 10))
             .flxShapeRect().flxTap(toggleExpand),
-        _v1UsageHairline(ratio: ratio, fillColor: tierColor, trackColor: p.hairline)
+        _v1UsageHairline(ratio: ratio, fillColor: tierColor, trackColor: p.isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.05))
     ])
 
     var cardItems: [AnyView] = [headerRow]
@@ -296,7 +296,7 @@ private func _formatProtocolTag(_ raw: String) -> String {
     switch raw.lowercased() {
     case "vless": return "VLESS"
     case "hysteria2", "hy2": return "Hysteria2"
-    case "anytls": return "AnyTLS"
+    case "anytls", "any_tls": return "AnyTLS"
     case "trojan": return "Trojan"
     case "wireguard", "wg": return "WireGuard"
     case "shadowsocks", "ss": return "Shadowsocks"

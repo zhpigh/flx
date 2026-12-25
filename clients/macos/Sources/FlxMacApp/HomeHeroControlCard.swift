@@ -64,9 +64,9 @@ func HomeHeroControlCard(
     }
     .flxOpacity(isConnected ? 1.0 : 0.45)
 
-    let headerGrid = flxV2(4,
-        flxH3(12, flxHL(8, row1Left).flxFillWLead(), flxSpacer(4), masterSwitch.flxFrame(width: 124, alignment: .center)),
-        flxH3(12, p.t(modeSub, _fs(23, 0, 23, 1)).flxFillWLead(), flxSpacer(4), takeoverSeg.flxFrame(width: 124, alignment: .center))
+    let headerGrid = flxV2(6,
+        flxH3(12, flxHL(8, row1Left).flxFillWLead(), flxSpacer(4), masterSwitch),
+        flxH3(12, p.t(modeSub, _fs(23, 0, 23, 1)).flxFillWLead(), flxSpacer(4), takeoverSeg)
     ).flxPad(16, 15)
 
     // Optional inline hairline banners (first-run Virtual NIC permission / missing nodes / all timed out)
@@ -187,7 +187,7 @@ func HomeHeroControlCard(
         if isConnected { viewModel.openProxySubTab(.subs) }
     }
 
-    let vSep = Rectangle().fill(p.hairline).flxFrame(width: 0.5)
+    let vSep = flxVDivider(p.hairline)
     let strip = flxHL(0, [
         menuCell(label: "代理模式", value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected),
         vSep,

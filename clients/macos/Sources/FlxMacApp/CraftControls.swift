@@ -4,9 +4,41 @@ import AppKit
 import FlxClientCore
 import SwiftUI
 
-/// Pure-neutral V1 toggle switch (ZERO shadows, 0.5pt hairline OFF trough):
-/// - Dark ON: `#F5F5F5` track + `#0B0B0B` circular knob; Dark OFF: `#131313` track + `white@0.12` border + soft knob
-/// - Light ON: `#111111` track + `#FFFFFF` circular knob; Light OFF: `black@0.08` track + `black@0.065` border + `#FFFFFF` knob
+private struct _FlxSwitchVisualView: View {
+    @Environment(\.displayScale) private var displayScale
+    let isOn: Bool
+    let trackW: CGFloat
+    let trackH: CGFloat
+    let knob: CGFloat
+    let inset: CGFloat
+    let resolvedTrack: Color
+    let trackStroke: Color
+    let resolvedKnob: Color
+    let knobRim: Color
+    let disabled: Bool
+
+    var body: some View {
+        let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        ZStack(alignment: isOn ? .trailing : .leading) {
+            Capsule(style: .circular)
+                .fill(resolvedTrack)
+                .overlay { Capsule(style: .circular).strokeBorder(trackStroke, lineWidth: px) }
+                .frame(width: trackW, height: trackH)
+            Circle()
+                .fill(resolvedKnob)
+                .overlay { Circle().strokeBorder(knobRim, lineWidth: px) }
+                .frame(width: knob, height: knob)
+                .padding(inset)
+        }
+        .animation(.easeInOut(duration: 0.15), value: isOn)
+        .opacity(disabled ? 0.52 : 1.0)
+        .contentShape(Capsule(style: .circular))
+    }
+}
+
+/// Pure-neutral V1 toggle switch (ZERO shadows, physical 1px hairline OFF trough):
+/// - Dark ON: `#F5F5F5` track + `#101010` circular knob; Dark OFF: `#131313` track + `white@0.15` border + soft knob
+/// - Light ON: `#111111` track + `#FFFFFF` circular knob; Light OFF: `black@0.08` track + `black@0.12` border + `#FFFFFF` knob with crisp rim
 @inline(never)
 func CraftToggleSwitch(
     isOn: Bool,
@@ -30,19 +62,19 @@ func CraftToggleSwitch(
     let resolvedTrack: Color = (isOn && modeTint != nil) ? (modeTint ?? trackFill) : trackFill
     let resolvedKnob: Color = (isOn && modeTint != nil) ? Color.white : knobColor
     let trackStroke: Color = isOn ? .clear : palette.trackBorder
-    let visual = flxZList(alignment: isOn ? .trailing : .leading, [
-        Capsule()
-            .fill(resolvedTrack)
-            .overlay { Capsule().strokeBorder(trackStroke, lineWidth: 0.5) }
-            .flxFrame(width: trackW, height: trackH),
-        Circle()
-            .fill(resolvedKnob)
-            .flxFrame(width: knob, height: knob)
-            .flxPad(inset)
-    ])
-    .animation(.easeInOut(duration: 0.15), value: isOn)
-    .flxOpacity(disabled ? 0.45 : 1.0)
-    .contentShape(Capsule()).flxAny()
+    let knobRim: Color = (!isOn && !palette.isDark) ? Color.black.opacity(0.14) : .clear
+    let visual = AnyView(_FlxSwitchVisualView(
+        isOn: isOn,
+        trackW: trackW,
+        trackH: trackH,
+        knob: knob,
+        inset: inset,
+        resolvedTrack: resolvedTrack,
+        trackStroke: trackStroke,
+        resolvedKnob: resolvedKnob,
+        knobRim: knobRim,
+        disabled: disabled
+    ))
     if disabled {
         return visual.flxA11yToggle(accessibilityLabel, isOn: isOn)
     }
@@ -50,9 +82,9 @@ func CraftToggleSwitch(
         .flxA11yToggle(accessibilityLabel, isOn: isOn)
 }
 
-/// Non-generic V1 segmented control (ZERO shadows, 0.5pt Retina hairlines):
-/// - Trough: `palette.trackFill` + `0.5pt` `palette.trackBorder`
-/// - Active pill: `#2C2C2C` in dark (`white@0.12` hairline) / `#FFFFFF` in light (`black@0.09` hairline)
+/// Non-generic V1 segmented control (ZERO shadows, physical 1px display-scale hairlines):
+/// - Trough: `palette.trackFill` + crisp `palette.trackBorder`
+/// - Active pill: `#2C2C2C` in dark (`white@0.14` hairline) / `#FFFFFF` in light (`black@0.14` hairline)
 @MainActor @inline(never)
 func flxSegmented(
     labels: [String],
@@ -64,42 +96,36 @@ func flxSegmented(
     onSelect: @escaping (Int) -> Void
 ) -> AnyView {
     let resolvedHelps = helps.count == labels.count ? helps : Array(repeating: "", count: labels.count)
+    let segBorder = palette.isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.14)
     return _flxIntState(-1) { st in
         let hoveredIdx = st.wrappedValue
         return flxHList(spacing: 2, labels.indices.map { idx in
             let isSelected = (idx == selected)
             let isHovered = (hoveredIdx == idx)
-            return _flxPlainBtn(
-                Text(labels[idx])
-                    .flxSetFont(flxFont(compact ? 11 : 12, isSelected ? .medium : .regular))
-                    .flxFg(isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
-                    .flxLineLimit(1)
-                    .flxNoWrap()
-                    .flxPadH(compact ? 8 : 11)
-                    .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
-                    .flxFrame(height: compact ? 20 : 24)
-                    .background {
-                        if isSelected {
-                            flxRR(6).fill(palette.thumbFill)
-                        } else if isHovered {
-                            flxRR(6).fill(palette.rowHoverFill)
-                        }
-                    }
-                    .overlay {
-                        if isSelected {
-                            flxRR(6)
-                                .strokeBorder(palette.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.09), lineWidth: 0.5)
-                        }
-                    }
-                    .flxShapeRR(6)
-            ) { if !isSelected { onSelect(idx) } }
-            .flxHelp(resolvedHelps[idx])
-            .flxHover { hovering in
-                st.wrappedValue = hovering ? idx : (st.wrappedValue == idx ? -1 : st.wrappedValue)
-            }
+            let pillContent = Text(labels[idx])
+                .flxSetFont(flxFont(compact ? 11.5 : 12, isSelected ? .medium : .regular))
+                .flxFg(isSelected ? palette.textPrimary : (isHovered ? palette.textPrimary : palette.textSecondary))
+                .flxLineLimit(1)
+                .flxNoWrap()
+                .flxPadH(compact ? 9 : 11)
+                .flxFlexFrame(maxWidth: equalWidth ? .infinity : nil)
+                .flxFrame(height: compact ? 22 : 24)
+            let styledPill: AnyView = isSelected
+                ? pillContent.craftBoxSurface(fill: palette.thumbFill, border: segBorder, radius: 6, lineWidth: 0.5)
+                : pillContent.craftBg(isHovered ? palette.rowHoverFill : .clear, radius: 6)
+            return _flxPlainBtn(styledPill.flxShapeRR(6)) { if !isSelected { onSelect(idx) } }
+                .flxHelp(resolvedHelps[idx])
+                .flxHover { hovering in
+                    st.wrappedValue = hovering ? idx : (st.wrappedValue == idx ? -1 : st.wrappedValue)
+                }
         })
-        .flxPad(compact ? 2 : 3)
-        .craftBoxSurface(fill: palette.trackFill, border: palette.trackBorder, radius: compact ? 7 : 8, lineWidth: 0.5)
+        .flxPad(compact ? 2.5 : 3)
+        .craftBoxSurface(
+            fill: palette.trackFill,
+            border: palette.isDark ? palette.trackBorder : Color.black.opacity(0.09),
+            radius: compact ? 7.5 : 8,
+            lineWidth: 0.5
+        )
     }
 }
 
@@ -137,8 +163,8 @@ extension FlxCraftPalette {
                 return _flxPlainBtn(
                     flxHList(spacing: 6, items)
                         .flxPadH(horizontalPadding).flxFrame(height: height)
-                        .craftBoxSurface(fill: priBg, border: priBorder, radius: 8)
-                        .flxShapeRR(8),
+                        .craftBoxSurface(fill: priBg, border: priBorder, radius: 7)
+                        .flxShapeRR(7),
                     action: act
                 ).flxDisabled(disabled).flxA11yLabel(title)
             }
@@ -148,18 +174,18 @@ extension FlxCraftPalette {
             let iconFg: Color = disabled ? fg : (destructive ? fg : palette.textSecondary)
             let bg: Color = disabled
                 ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF7F7F7))
-                : (isHovered ? palette.rowHoverFill : palette.cardSurface)
+                : (isHovered ? palette.btnHover : palette.btnBg)
             let borderColor: Color = disabled
                 ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color(hex: 0xDCDCDC))
-                : palette.cardBorder
+                : palette.btnBorder
             var items: [AnyView] = []
             if let ic { items.append(flxIcon(ic, 12, .regular, iconFg)) }
             items.append(flxText(title, 12, .medium, fg).flxLineLimit(1).flxNoWrap())
             return _flxPlainBtn(
                 flxHList(spacing: 6, items)
                     .flxPadH(horizontalPadding).flxFrame(height: height)
-                    .craftBoxSurface(fill: bg, border: borderColor, radius: 8)
-                    .flxShapeRR(8),
+                    .craftBoxSurface(fill: bg, border: borderColor, radius: 7)
+                    .flxShapeRR(7),
                 action: act
             ).flxDisabled(disabled).flxA11yLabel(title)
         }
