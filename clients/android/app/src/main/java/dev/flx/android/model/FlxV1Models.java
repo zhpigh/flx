@@ -85,11 +85,31 @@ public final class FlxV1Models {
         )
     ));
 
+    public static final class RemoteRuleSet {
+        public final String id;
+        public String name;
+        public String url;
+        public String count;
+        public String updated;
+
+        public RemoteRuleSet(String id, String name, String url, String count, String updated) {
+            this.id = id;
+            this.name = name;
+            this.url = url;
+            this.count = count;
+            this.updated = updated;
+        }
+    }
+
     public static final class V1RuntimeState {
         public String subFetchVia = "auto";
         public String subUserAgent = "flx";
+        public String geoVersion = "v2026.12.24";
+        public String geoAutoUpdate = "daily";
         public String geoSourceUrl = "https://rules.flx.dev/geosite-geoip.dat";
         public final List<String> remoteRuleSetUrls = new ArrayList<>();
+        public final List<RemoteRuleSet> remoteRuleSets = new ArrayList<>();
+        public final List<String> customRuleGroups = new ArrayList<>();
         public boolean shieldsUp = false;
         public boolean allowExitNode = false;
         public boolean subnetSharingEnabled = false;

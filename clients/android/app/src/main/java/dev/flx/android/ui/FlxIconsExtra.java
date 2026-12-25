@@ -44,6 +44,8 @@ final class FlxIconsExtra {
             case HISTORY: drawHistory(c, stroke, ox, oy, s); break;
             case FLASHLIGHT: drawFlashlight(c, stroke, fill, ox, oy, s, false); break;
             case FLASHLIGHT_ON: drawFlashlight(c, stroke, fill, ox, oy, s, true); break;
+            case PROBE: drawProbe(c, stroke, ox, oy, s); break;
+            case SET_EXIT: drawSetExit(c, stroke, ox, oy, s); break;
             default: break;
         }
     }
@@ -74,64 +76,99 @@ final class FlxIconsExtra {
     }
 
     private static void drawPlus(Canvas c, Paint stroke, float ox, float oy, float s) {
-        c.drawLine(ox + s * 0.50f, oy + s * 0.21f, ox + s * 0.50f, oy + s * 0.79f, stroke);
-        c.drawLine(ox + s * 0.21f, oy + s * 0.50f, ox + s * 0.79f, oy + s * 0.50f, stroke);
+        float u = s / 24f;
+        c.drawLine(ox + 12f * u, oy + 5f * u, ox + 12f * u, oy + 19f * u, stroke);
+        c.drawLine(ox + 5f * u, oy + 12f * u, ox + 19f * u, oy + 12f * u, stroke);
     }
 
     private static void drawSpeed(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
         Path p = new Path();
-        p.moveTo(ox + s * 0.54f, oy + s * 0.15f);
-        p.lineTo(ox + s * 0.24f, oy + s * 0.54f);
-        p.lineTo(ox + s * 0.50f, oy + s * 0.54f);
-        p.lineTo(ox + s * 0.44f, oy + s * 0.85f);
-        p.lineTo(ox + s * 0.76f, oy + s * 0.46f);
-        p.lineTo(ox + s * 0.50f, oy + s * 0.46f);
+        p.moveTo(ox + 13f * u, oy + 3f * u);
+        p.lineTo(ox + 4f * u, oy + 13.5f * u);
+        p.lineTo(ox + 11.8f * u, oy + 13.5f * u);
+        p.lineTo(ox + 11f * u, oy + 21f * u);
+        p.lineTo(ox + 20f * u, oy + 10.5f * u);
+        p.lineTo(ox + 12.2f * u, oy + 10.5f * u);
         p.close();
         c.drawPath(p, stroke);
     }
 
     private static void drawRefresh(Canvas c, Paint stroke, float ox, float oy, float s) {
-        c.drawArc(new RectF(ox + s * 0.20f, oy + s * 0.20f, ox + s * 0.80f, oy + s * 0.80f), -40f, 290f, false, stroke);
-        c.drawLine(ox + s * 0.72f, oy + s * 0.18f, ox + s * 0.78f, oy + s * 0.34f, stroke);
-        c.drawLine(ox + s * 0.78f, oy + s * 0.34f, ox + s * 0.62f, oy + s * 0.34f, stroke);
+        float u = s / 24f;
+        c.drawArc(new RectF(ox + 3.8f * u, oy + 3.8f * u, ox + 20.2f * u, oy + 20.2f * u), 0f, 315f, false, stroke);
+        Path head = new Path();
+        head.moveTo(ox + 20.2f * u, oy + 3.8f * u);
+        head.lineTo(ox + 20.2f * u, oy + 9.2f * u);
+        head.lineTo(ox + 14.8f * u, oy + 9.2f * u);
+        c.drawPath(head, stroke);
     }
 
     private static void drawMore(Canvas c, Paint fill, float ox, float oy, float s) {
-        float r = Math.max(2f, s * 0.068f);
-        c.drawCircle(ox + s * 0.24f, oy + s * 0.50f, r, fill);
-        c.drawCircle(ox + s * 0.50f, oy + s * 0.50f, r, fill);
-        c.drawCircle(ox + s * 0.76f, oy + s * 0.50f, r, fill);
+        float u = s / 24f;
+        float r = Math.max(1.5f, 1.5f * u);
+        c.drawCircle(ox + 5f * u, oy + 12f * u, r, fill);
+        c.drawCircle(ox + 12f * u, oy + 12f * u, r, fill);
+        c.drawCircle(ox + 19f * u, oy + 12f * u, r, fill);
     }
 
     private static void drawPin(Canvas c, Paint stroke, float ox, float oy, float s) {
-        c.drawLine(ox + s * 0.35f, oy + s * 0.22f, ox + s * 0.65f, oy + s * 0.22f, stroke);
-        c.drawLine(ox + s * 0.40f, oy + s * 0.22f, ox + s * 0.36f, oy + s * 0.54f, stroke);
-        c.drawLine(ox + s * 0.60f, oy + s * 0.22f, ox + s * 0.64f, oy + s * 0.54f, stroke);
-        c.drawLine(ox + s * 0.26f, oy + s * 0.54f, ox + s * 0.74f, oy + s * 0.54f, stroke);
-        c.drawLine(ox + s * 0.50f, oy + s * 0.54f, ox + s * 0.50f, oy + s * 0.84f, stroke);
+        float u = s / 24f;
+        c.drawLine(ox + 12f * u, oy + 4f * u, ox + 12f * u, oy + 15f * u, stroke);
+        Path v = new Path();
+        v.moveTo(ox + 7.5f * u, oy + 10.5f * u);
+        v.lineTo(ox + 12f * u, oy + 15f * u);
+        v.lineTo(ox + 16.5f * u, oy + 10.5f * u);
+        c.drawPath(v, stroke);
+        c.drawLine(ox + 5f * u, oy + 20f * u, ox + 19f * u, oy + 20f * u, stroke);
+    }
+
+    private static void drawProbe(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
+        c.drawCircle(ox + 10.5f * u, oy + 10.5f * u, 8f * u, stroke);
+        c.drawLine(ox + 21f * u, oy + 21f * u, ox + 16.4f * u, oy + 16.4f * u, stroke);
+        Path chk = new Path();
+        chk.moveTo(ox + 7.5f * u, oy + 10.5f * u);
+        chk.lineTo(ox + 9.8f * u, oy + 12.8f * u);
+        chk.lineTo(ox + 13.8f * u, oy + 8.5f * u);
+        c.drawPath(chk, stroke);
+    }
+
+    private static void drawSetExit(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
+        Path p = new Path();
+        p.moveTo(ox + 3f * u, oy + 11.2f * u);
+        p.lineTo(ox + 21f * u, oy + 3f * u);
+        p.lineTo(ox + 12.8f * u, oy + 21f * u);
+        p.lineTo(ox + 10.6f * u, oy + 13.4f * u);
+        p.close();
+        c.drawPath(p, stroke);
     }
 
     private static void drawChevronRight(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
         Path p = new Path();
-        p.moveTo(ox + s * 0.38f, oy + s * 0.24f);
-        p.lineTo(ox + s * 0.64f, oy + s * 0.50f);
-        p.lineTo(ox + s * 0.38f, oy + s * 0.76f);
+        p.moveTo(ox + 9f * u, oy + 6f * u);
+        p.lineTo(ox + 15f * u, oy + 12f * u);
+        p.lineTo(ox + 9f * u, oy + 18f * u);
         c.drawPath(p, stroke);
     }
 
     private static void drawChevronDown(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
         Path p = new Path();
-        p.moveTo(ox + s * 0.24f, oy + s * 0.38f);
-        p.lineTo(ox + s * 0.50f, oy + s * 0.64f);
-        p.lineTo(ox + s * 0.76f, oy + s * 0.38f);
+        p.moveTo(ox + 6f * u, oy + 9f * u);
+        p.lineTo(ox + 12f * u, oy + 15f * u);
+        p.lineTo(ox + 18f * u, oy + 9f * u);
         c.drawPath(p, stroke);
     }
 
     private static void drawBack(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
         Path p = new Path();
-        p.moveTo(ox + s * 0.62f, oy + s * 0.24f);
-        p.lineTo(ox + s * 0.36f, oy + s * 0.50f);
-        p.lineTo(ox + s * 0.62f, oy + s * 0.76f);
+        p.moveTo(ox + 15f * u, oy + 6f * u);
+        p.lineTo(ox + 9f * u, oy + 12f * u);
+        p.lineTo(ox + 15f * u, oy + 18f * u);
         c.drawPath(p, stroke);
     }
 

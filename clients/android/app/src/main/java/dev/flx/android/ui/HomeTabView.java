@@ -65,10 +65,10 @@ public final class HomeTabView {
         List<FlxNode> allNodes = store.getNodes();
         int ruleCount = rulesStore != null ? rulesStore.getRules().size() : 4;
 
-        // Section 1 Header: Proxy + Test All + Nodes & Rules >
+        // Section 1 Header: Proxy + Test All + Nodes & Rules
         LinearLayout proxyHdr = sectionHeader(ctx, p, s.t("home.proxy_sec"));
         proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.ping"), v -> cb.onPingAll()));
-        proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.nodes_rules") + " \u203A", v -> cb.onOpenProxyTab()));
+        proxyHdr.addView(chevronLink(ctx, p, s.t("home.nodes_rules"), v -> cb.onOpenProxyTab()));
         root.addView(proxyHdr);
 
         // Proxy Card
@@ -172,7 +172,7 @@ public final class HomeTabView {
         meshCnt.setTypeface(Typeface.MONOSPACE);
         meshCnt.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
         meshHdr.addView(meshCnt);
-        meshHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.manage_mesh") + " \u203A", v -> cb.onOpenMeshTab()));
+        meshHdr.addView(chevronLink(ctx, p, s.t("home.manage_mesh"), v -> cb.onOpenMeshTab()));
         root.addView(meshHdr);
 
         // Mesh Card
@@ -250,6 +250,23 @@ public final class HomeTabView {
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(tv);
+        return row;
+    }
+
+    private static View chevronLink(Context ctx, FlxPalette p, String label, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 4));
+        row.setOnClickListener(onClick);
+        row.addView(FlxUiKit.label(ctx, p, label, 12, true));
+        ImageView ch = new ImageView(ctx);
+        int sz = FlxUiKit.dp(ctx, 12);
+        ch.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, sz));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz);
+        lp.setMarginStart(FlxUiKit.dp(ctx, 2));
+        ch.setLayoutParams(lp);
+        row.addView(ch);
         return row;
     }
 

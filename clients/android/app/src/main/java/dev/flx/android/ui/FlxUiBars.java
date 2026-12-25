@@ -114,19 +114,10 @@ final class FlxUiBars {
         bar.setLayoutParams(bLp);
 
         if (leftLabel != null) {
-            TextView lBtn = new TextView(ctx);
-            lBtn.setText(leftLabel + " \u25BE");
-            lBtn.setTextColor(p.textPrimary);
-            lBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            lBtn.setGravity(Gravity.CENTER);
-            lBtn.setSingleLine(true);
-            lBtn.setEllipsize(TextUtils.TruncateAt.END);
-            lBtn.setMaxWidth(FlxUiKit.dp(ctx, 104));
-            lBtn.setPadding(FlxUiKit.dp(ctx, 8), 0, FlxUiKit.dp(ctx, 8), 0);
+            LinearLayout lBtn = FlxDropdownPopup.caretButton(ctx, p, leftLabel, 12, false, onLeft);
             lBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
             ));
-            if (onLeft != null) lBtn.setOnClickListener(onLeft);
             bar.addView(lBtn);
             bar.addView(FlxUiKit.vHairline(ctx, p));
         }
@@ -156,25 +147,16 @@ final class FlxUiBars {
 
         if (rightLabel != null) {
             bar.addView(FlxUiKit.vHairline(ctx, p));
-            TextView rBtn = new TextView(ctx);
-            rBtn.setText(rightLabel + " \u25BE");
-            rBtn.setTextColor(p.textPrimary);
-            rBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            rBtn.setGravity(Gravity.CENTER);
-            rBtn.setSingleLine(true);
-            rBtn.setEllipsize(TextUtils.TruncateAt.END);
-            rBtn.setMaxWidth(FlxUiKit.dp(ctx, 104));
-            rBtn.setPadding(FlxUiKit.dp(ctx, 8), 0, FlxUiKit.dp(ctx, 8), 0);
-            rBtn.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
-            ));
-            rBtn.setOnClickListener(v -> {
+            LinearLayout rBtn = FlxDropdownPopup.caretButton(ctx, p, rightLabel, 12, false, v -> {
                 if (onSubmit != null && !et.getText().toString().trim().equals(value == null ? "" : value)) {
                     onSubmit.onSubmit(et.getText().toString().trim());
                 } else if (onRight != null) {
                     onRight.onClick(v);
                 }
             });
+            rBtn.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
+            ));
             bar.addView(rBtn);
         }
         return bar;

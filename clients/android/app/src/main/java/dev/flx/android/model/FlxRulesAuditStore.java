@@ -130,6 +130,38 @@ public final class FlxRulesAuditStore {
         if (!removed.isEmpty()) appendLog("me", "rule.delete", removed);
     }
 
+    public void updateRule(String id, String matchType, String value, String outbound) {
+        String clean = value == null ? "" : value.trim().toLowerCase(Locale.US);
+        if (clean.isEmpty()) return;
+        List<UserRule> list = getRules();
+        List<UserRule> updated = new ArrayList<>();
+        for (UserRule r : list) {
+            if (r.id.equals(id)) {
+                updated.add(new UserRule(r.id, matchType, clean, outbound, r.enabled));
+                appendLog("me", "rule.edit", clean + " \u2192 " + outbound);
+            } else {
+                updated.add(r);
+            }
+        }
+        saveRules(updated);
+    }
+
+    public void moveRule(String id, int delta) {
+        List<UserRule> list = getRules();
+        int idx = -1;
+        for (int i = 0; i < list.size(); i++) if (list.get(i).id.equals(id)) { idx = i; break; }
+        int target = idx + delta;
+        if (idx < 0 || target < 0 || target >= list.size()) return;
+        UserRule item = list.remove(idx);
+        list.add(target, item);
+        saveRules(list);
+    }
+
+    public void clearAllRules() {
+        saveRules(new ArrayList<>());
+        appendLog("me", "rule.clear", "all");
+    }
+
     public void syncToRouter(FlxRoutingEngine router, String activeExit) {
         if (router == null) return;
         List<UserRule> resolved = new ArrayList<>();

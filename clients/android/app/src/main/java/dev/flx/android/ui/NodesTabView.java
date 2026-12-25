@@ -102,18 +102,21 @@ public final class NodesTabView {
         String curSort = (sortMode == null || sortMode.isEmpty()) ? "default" : sortMode;
         String sortLabel = "rtt".equals(curSort) ? s.t("nodes.sort_rtt")
             : ("name".equals(curSort) ? s.t("nodes.sort_name") : s.t("nodes.sort_default"));
-        String nextSort = "default".equals(curSort) ? "rtt" : ("rtt".equals(curSort) ? "name" : "default");
 
-        List<String> filterCycle = new ArrayList<>();
-        filterCycle.add("all");
-        filterCycle.addAll(rawGroups.keySet());
-        String nextFilter = filterCycle.get((filterCycle.indexOf(curFilter) + 1) % filterCycle.size());
+        List<String> gKeys = new ArrayList<>();
+        List<String> gLabels = new ArrayList<>();
+        gKeys.add("all"); gLabels.add(s.t("nodes.filter_all"));
+        for (String gk : rawGroups.keySet()) { gKeys.add(gk); gLabels.add(displayGroupName(s, gk)); }
+        String[] subKeys = gKeys.toArray(new String[0]);
+        String[] subLabels = gLabels.toArray(new String[0]);
+        String[] sortKeys = {"default", "rtt", "name"};
+        String[] sortLabels = {s.t("nodes.sort_default"), s.t("nodes.sort_rtt"), s.t("nodes.sort_name")};
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
-            filterLabel, v -> cb.onFilterChanged(nextFilter),
+            filterLabel, anchor -> FlxDropdownPopup.show(anchor, p, subKeys, subLabels, curFilter, false, cb::onFilterChanged),
             s.t("nodes.search_hint"), searchQuery, cb::onSearchChanged,
-            sortLabel, v -> cb.onSortChanged(nextSort)
+            sortLabel, anchor -> FlxDropdownPopup.show(anchor, p, sortKeys, sortLabels, curSort, true, cb::onSortChanged)
         ));
 
         String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.US);

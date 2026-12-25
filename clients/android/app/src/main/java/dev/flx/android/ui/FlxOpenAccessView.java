@@ -201,30 +201,21 @@ final class FlxOpenAccessView {
 
             LinearLayout selGrid = new LinearLayout(act);
             selGrid.setOrientation(LinearLayout.HORIZONTAL);
-            selGrid.addView(pickerCell(act, p, s.t("set.oa_addr"), epLabel, 1.55f, v -> {
-                String[] opts = {
-                    (zh ? "\u672C\u673A " : "Local ") + "127.0.0.1",
-                    (zh ? "\u7269\u7406\u5C40\u57DF\u7F51 " : "LAN ") + lanIp,
-                    s.t("mesh.default_lan") + " " + store.getMeshVirtualIp()
-                };
-                String[] keys = {"http:local", "http:lan", "http:mesh"};
-                FlxSheets.showActionMenu(act, p, s.t("set.oa_addr"), opts, new Runnable[]{
-                    () -> { oa.selectedEndpoint = keys[0]; cb.onStateChanged(); },
-                    () -> { oa.selectedEndpoint = keys[1]; cb.onStateChanged(); },
-                    () -> { oa.selectedEndpoint = keys[2]; cb.onStateChanged(); }
-                });
-            }));
+            String[] epOpts = {
+                (zh ? "\u672C\u673A " : "Local ") + "127.0.0.1",
+                (zh ? "\u7269\u7406\u5C40\u57DF\u7F51 " : "LAN ") + lanIp,
+                s.t("mesh.default_lan") + " " + store.getMeshVirtualIp()
+            };
+            String[] epKeys = {"http:local", "http:lan", "http:mesh"};
+            selGrid.addView(pickerCell(act, p, s.t("set.oa_addr"), epLabel, 1.55f,
+                anchor -> FlxDropdownPopup.show(anchor, p, epKeys, epOpts, oa.selectedEndpoint, false,
+                    k -> { oa.selectedEndpoint = k; cb.onStateChanged(); })));
             selGrid.addView(FlxUiKit.vHairline(act, p));
-            selGrid.addView(pickerCell(act, p, zh ? "\u5BA2\u6237\u7AEF" : "Client", clientName, 1.0f, v -> {
-                String[] names = new String[CLIENTS.length];
-                Runnable[] acts = new Runnable[CLIENTS.length];
-                for (int i = 0; i < CLIENTS.length; i++) {
-                    final String ck = CLIENTS[i][0];
-                    names[i] = CLIENTS[i][1];
-                    acts[i] = () -> { oa.selectedClient = ck; cb.onStateChanged(); };
-                }
-                FlxSheets.showActionMenu(act, p, zh ? "\u9009\u62E9\u5BA2\u6237\u7AEF" : "Select Client", names, acts);
-            }));
+            String[] cKeys = new String[CLIENTS.length], cNames = new String[CLIENTS.length];
+            for (int i = 0; i < CLIENTS.length; i++) { cKeys[i] = CLIENTS[i][0]; cNames[i] = CLIENTS[i][1]; }
+            selGrid.addView(pickerCell(act, p, zh ? "\u5BA2\u6237\u7AEF" : "Client", clientName, 1.0f,
+                anchor -> FlxDropdownPopup.show(anchor, p, cKeys, cNames, oa.selectedClient, true,
+                    k -> { oa.selectedClient = k; cb.onStateChanged(); })));
             cfgCard.addView(selGrid);
             cfgCard.addView(FlxUiKit.hairline(act, p, 0));
 
@@ -300,12 +291,9 @@ final class FlxOpenAccessView {
         cell.setPadding(FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9), FlxUiKit.dp(act, 10), FlxUiKit.dp(act, 9));
         cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight));
         cell.addView(FlxUiKit.muted(act, p, label, 11));
-        TextView btn = FlxUiKit.secondaryButton(act, p, val + " \u25BE", onClick);
-        btn.setSingleLine(true);
-        btn.setEllipsize(TextUtils.TruncateAt.END);
-        btn.setMinHeight(FlxUiKit.dp(act, 30));
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        btn.setPadding(FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 4), FlxUiKit.dp(act, 8), FlxUiKit.dp(act, 4));
+        LinearLayout btn = FlxDropdownPopup.caretButton(act, p, val, 11, true, onClick);
+        btn.setMinimumHeight(FlxUiKit.dp(act, 30));
+        btn.getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );

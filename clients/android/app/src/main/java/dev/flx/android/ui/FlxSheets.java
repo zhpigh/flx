@@ -26,6 +26,8 @@ public final class FlxSheets {
         void onPingAll();
         void onRefreshAll();
         void onProxyMore();
+        void onToggleRuleProbe();
+        void onRulesGlobalMore();
         void onOpenPairSheet();
         void onSelectProxySub(String sub);
         void onSettingsBack();
@@ -34,7 +36,7 @@ public final class FlxSheets {
         void onLogsMore();
         void onOpenAiLogs();
         void onSelectOpenAccessTab(String tab);
-        void onLogFilterCycle();
+        void onLogFilterSelect(String filter);
         void onLogSearchChanged(String q);
     }
 
@@ -173,12 +175,42 @@ public final class FlxSheets {
         Activity act, FlxPalette p, FlxStrings s, String prefillDomain, ProxyRulesView.Callbacks cb
     ) {
         dismissActive();
-        track(FlxProxySheets.showAddRuleSheet(act, p, s, prefillDomain, cb));
+        track(FlxRuleSheets.showEditRuleSheet(act, p, s, null, prefillDomain, cb));
     }
 
-    public static void showRuleDbSheet(Activity act, FlxPalette p, FlxStrings s, V1RuntimeState v1) {
+    public static void showEditRuleSheet(
+        Activity act, FlxPalette p, FlxStrings s, UserRule rule, ProxyRulesView.Callbacks cb
+    ) {
         dismissActive();
-        track(FlxProxySheets.showRuleDbSheet(act, p, s, v1));
+        track(FlxRuleSheets.showEditRuleSheet(act, p, s, rule, "", cb));
+    }
+
+    public static void showRuleGroupSheet(
+        Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, V1RuntimeState v1, Runnable refresh
+    ) {
+        dismissActive();
+        track(FlxRuleSheets.showRuleGroupSheet(act, p, s, store, v1, refresh));
+    }
+
+    public static void showRuleActionFilterSheet(
+        Activity act, FlxPalette p, FlxStrings s, String activeAction, ProxyRulesView.Callbacks cb
+    ) {
+        dismissActive();
+        track(FlxRuleSheets.showActionFilterSheet(act, p, s, activeAction, cb));
+    }
+
+    public static void showRulesGlobalMoreSheet(
+        Activity act, FlxPalette p, FlxStrings s, boolean probeActive, boolean allExpanded,
+        Runnable onToggleProbe, Runnable onToggleExpandAll, Runnable onDuplicateGroup, Runnable onBatchDelete
+    ) {
+        dismissActive();
+        track(FlxRuleSheets.showRulesGlobalMoreSheet(act, p, s, probeActive, allExpanded,
+            onToggleProbe, onToggleExpandAll, onDuplicateGroup, onBatchDelete));
+    }
+
+    public static void showRuleDbSheet(Activity act, FlxPalette p, FlxStrings s, V1RuntimeState v1, Runnable onChanged) {
+        dismissActive();
+        track(FlxRuleSheets.showRuleDbSheet(act, p, s, v1, onChanged));
     }
 
     public static void showPairSheet(
@@ -311,13 +343,15 @@ public final class FlxSheets {
                 refresh.run();
             }));
         }
-        dlg[0] = track(FlxUiBars.showBottomSheet(act, p, s.t("rules.final_title"), card, false));
+        dlg[0] = track(FlxUiBars.showBottomSheet(act, p,
+            s.isZh() ? "\u7F16\u8F91\u515C\u5E95\u89C4\u5219" : "Edit Fallback Rule", card, false));
     }
 
-    public static void showRuleMenu(Activity act, FlxPalette p, FlxStrings s, UserRule r, ProxyRulesView.Callbacks cb) {
-        showActionMenu(act, p, ProxyRulesView.humanRuleTitle(s, r),
-            new String[]{s.t("common.delete")},
-            new Runnable[]{() -> cb.onDeleteRule(r.id)});
+    public static void showRuleMenu(
+        Activity act, FlxPalette p, FlxStrings s, UserRule r, int idx, int total, ProxyRulesView.Callbacks cb
+    ) {
+        dismissActive();
+        track(FlxRuleSheets.showRuleRowMenu(act, p, s, r, idx, total, cb));
     }
 
     static View pickRow(

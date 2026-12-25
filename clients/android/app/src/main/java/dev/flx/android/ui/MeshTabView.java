@@ -47,15 +47,18 @@ public final class MeshTabView {
         root.setOrientation(LinearLayout.VERTICAL);
 
         String curFilter = statusFilter == null ? "all" : statusFilter;
-        String nextFilter = "all".equals(curFilter) ? "online" : ("online".equals(curFilter) ? "offline" : "all");
         String filterLbl = "online".equals(curFilter) ? s.t("mesh.filter_online")
             : ("offline".equals(curFilter) ? s.t("mesh.filter_offline") : s.t("mesh.filter_all"));
+        String[] devKeys = {"all", "default"};
+        String[] devLabels = {s.t("mesh.all_devices"), s.t("mesh.default_lan")};
+        String[] stKeys = {"all", "online", "offline"};
+        String[] stLabels = {s.t("mesh.filter_all"), s.t("mesh.filter_online"), s.t("mesh.filter_offline")};
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
-            s.t("mesh.all_devices"), null,
+            s.t("mesh.all_devices"), anchor -> FlxDropdownPopup.show(anchor, p, devKeys, devLabels, "all", false, k -> { }),
             s.t("mesh.search_hint"), searchQuery, cb::onSearchChanged,
-            filterLbl, v -> cb.onStatusFilterChanged(nextFilter)
+            filterLbl, anchor -> FlxDropdownPopup.show(anchor, p, stKeys, stLabels, curFilter, true, cb::onStatusFilterChanged)
         ));
 
         boolean hasPeer = !store.getPeerName().isEmpty();

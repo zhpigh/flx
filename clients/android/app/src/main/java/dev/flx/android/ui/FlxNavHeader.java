@@ -65,8 +65,8 @@ public final class FlxNavHeader {
                     new View.OnClickListener[]{v -> ha.onPingAll(), v -> ha.onRefreshAll(), v -> ha.onProxyMore()}));
             } else {
                 bar.addView(FlxUiKit.groupedActionPill(act, p,
-                    new FlxIcons.Kind[]{FlxIcons.Kind.SEARCH, FlxIcons.Kind.MORE},
-                    new View.OnClickListener[]{v -> ha.onProxyMore(), v -> ha.onProxyMore()}));
+                    new FlxIcons.Kind[]{FlxIcons.Kind.PROBE, FlxIcons.Kind.MORE},
+                    new View.OnClickListener[]{v -> ha.onToggleRuleProbe(), v -> ha.onRulesGlobalMore()}));
             }
         } else if (currentTab == 2) {
             TextView title = FlxUiKit.heading(act, p, s.t("tab.mesh"), 18);
@@ -138,9 +138,12 @@ public final class FlxNavHeader {
             header.addView(subNav);
         } else if (currentTab == 4 && "logs".equals(settingsSubPage)) {
             LinearLayout subNav = subNavWrap(act);
-            String actorLbl = logActorLabel(s, logActorFilter);
+            String curLogF = (logActorFilter == null || logActorFilter.isEmpty()) ? "all" : logActorFilter;
+            String[] logKeys = {"all", "me", "ai", "error"};
+            String[] logLbls = {s.t("set.logs_f_all"), s.t("set.logs_f_me"), s.t("set.logs_f_ai"), s.t("set.logs_f_err")};
             View fb = FlxUiKit.unifiedFilterBar(
-                act, p, actorLbl, v -> ha.onLogFilterCycle(),
+                act, p, logActorLabel(s, curLogF),
+                anchor -> FlxDropdownPopup.show(anchor, p, logKeys, logLbls, curLogF, false, ha::onLogFilterSelect),
                 s.t("set.logs_search"), logSearch, ha::onLogSearchChanged, null, null
             );
             ((LinearLayout.LayoutParams) fb.getLayoutParams()).bottomMargin = 0;

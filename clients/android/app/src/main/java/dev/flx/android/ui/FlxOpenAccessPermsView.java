@@ -33,13 +33,14 @@ final class FlxOpenAccessPermsView {
         root.setOrientation(LinearLayout.VERTICAL);
 
         String lv = oa.capLevelFilter == null ? "all" : oa.capLevelFilter;
-        String nextLv = "all".equals(lv) ? "read" : ("read".equals(lv) ? "write" : ("write".equals(lv) ? "high" : "all"));
         String lvLabel = "read".equals(lv) ? (zh ? "\u8BFB" : "Read")
             : ("write".equals(lv) ? (zh ? "\u5199" : "Write")
             : ("high".equals(lv) ? (zh ? "\u5371" : "High") : (zh ? "\u5168\u90E8" : "All")));
+        String[] lvKeys = {"all", "read", "write", "high"};
+        String[] lvLbls = zh ? new String[]{"\u5168\u90E8", "\u8BFB", "\u5199", "\u5371"} : new String[]{"All", "Read", "Write", "High"};
 
         root.addView(FlxUiKit.unifiedFilterBar(
-            act, p, lvLabel, v -> { oa.capLevelFilter = nextLv; cb.onStateChanged(); },
+            act, p, lvLabel, anchor -> FlxDropdownPopup.show(anchor, p, lvKeys, lvLbls, lv, false, k -> { oa.capLevelFilter = k; cb.onStateChanged(); }),
             zh ? "\u641C\u7D22\u80FD\u529B\u3001\u63A5\u53E3\u540D\u6216\u7528\u9014..." : "Search capabilities...",
             oa.capSearch, q -> { oa.capSearch = q; cb.onStateChanged(); }, null, null
         ));
@@ -222,17 +223,11 @@ final class FlxOpenAccessPermsView {
         ((LinearLayout.LayoutParams) histBtn.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 6));
         top.addView(histBtn);
 
-        top.addView(FlxNavHeader.chipBtn(act, p, permLabel(zh, rp.perm) + " \u25BE", v -> {
-            String[] keys = {"inherit", "deny_all", "read_only", "ask_approval", "full_access"};
-            String[] lbls = new String[keys.length];
-            Runnable[] acts = new Runnable[keys.length];
-            for (int i = 0; i < keys.length; i++) {
-                final String k = keys[i];
-                lbls[i] = permLabel(zh, k);
-                acts[i] = () -> { rp.perm = k; cb.onStateChanged(); };
-            }
-            FlxSheets.showActionMenu(act, p, name, lbls, acts);
-        }));
+        String[] pKeys = {"inherit", "deny_all", "read_only", "ask_approval", "full_access"};
+        String[] pLbls = new String[pKeys.length];
+        for (int i = 0; i < pKeys.length; i++) pLbls[i] = permLabel(zh, pKeys[i]);
+        top.addView(FlxDropdownPopup.caretButton(act, p, permLabel(zh, rp.perm), 12, true,
+            anchor -> FlxDropdownPopup.show(anchor, p, pKeys, pLbls, rp.perm, true, k -> { rp.perm = k; cb.onStateChanged(); })));
         box.addView(top);
 
         LinearLayout bot = new LinearLayout(act);
