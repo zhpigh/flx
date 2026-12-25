@@ -50,6 +50,7 @@ public final class FlxMainActivity extends Activity {
     private final OpenAccessState openAccessState = new OpenAccessState();
     private final ExecutorService io = Executors.newCachedThreadPool();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final FlxTrafficMeter trafficMeter = new FlxTrafficMeter(main);
     private FlxEdgeSwipeBack swipeBack;
     private FlxNavTransitionHost activeSubNavHost;
     private boolean pendingPushAnim = false;
@@ -115,10 +116,10 @@ public final class FlxMainActivity extends Activity {
         super.onStart(); IntentFilter f = new IntentFilter(FlxVpnService.ACTION_STATE_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(vpnReceiver, f);
     }
-    @Override protected void onResume() { super.onResume(); if ("permissions".equals(settingsSubPage)) renderUi(); }
-    @Override protected void onPause() { super.onPause(); cancelPendingSheet(); }
+    @Override protected void onResume() { super.onResume(); trafficMeter.onResume(); if ("permissions".equals(settingsSubPage)) renderUi(); }
+    @Override protected void onPause() { super.onPause(); trafficMeter.onPause(); cancelPendingSheet(); }
     @Override protected void onStop() { super.onStop(); try { unregisterReceiver(vpnReceiver); } catch (Exception ignored) { } }
-    @Override protected void onDestroy() { cancelPendingSheet(); FlxSheets.bindFabView(null); FlxSheets.dismissActive(); if (localServer != null) localServer.stop(); io.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { trafficMeter.detach(); cancelPendingSheet(); FlxSheets.bindFabView(null); FlxSheets.dismissActive(); if (localServer != null) localServer.stop(); io.shutdownNow(); super.onDestroy(); }
     private void cancelPendingSheet() { if (pendingSheetTask != null) { main.removeCallbacks(pendingSheetTask); pendingSheetTask = null; } }
 
     private void handleIncomingIntent(Intent intent) {
@@ -136,9 +137,7 @@ public final class FlxMainActivity extends Activity {
         String loc = intent.getStringExtra("locale"); if (loc != null && !loc.isEmpty()) store.setLocaleId(loc);
         String pr = intent.getStringExtra("rule_probe"); if (pr != null) ruleProbeQuery = pr;
         String sh = intent.getStringExtra("sheet"); if (sh != null && !sh.isEmpty()) postDebugSheet(sh);
-        if (Intent.ACTION_SEND.equals(intent.getAction())) {
-            String shTxt = intent.getStringExtra(Intent.EXTRA_TEXT); if (shTxt != null && !shTxt.trim().isEmpty()) handleScannedOrSharedPayload(shTxt.trim(), "any");
-        }
+        if (Intent.ACTION_SEND.equals(intent.getAction())) { String t = intent.getStringExtra(Intent.EXTRA_TEXT); if (t != null && !t.trim().isEmpty()) handleScannedOrSharedPayload(t.trim(), "any"); }
     }
 
     private void postDebugSheet(String sheet) { cancelPendingSheet(); pendingSheetTask = () -> { pendingSheetTask = null; openDebugSheet(sheet); }; main.postDelayed(pendingSheetTask, 220); }
@@ -151,6 +150,7 @@ public final class FlxMainActivity extends Activity {
         else if ("exit".equals(sheet)) { View a = findByDesc(root, "flx_home_scope"); if (a != null) FlxHomePopovers.showExitPopover(a, this, p, s, store, () -> FlxActivityActions.pingNodes(store, io, main, this::renderUi), this::renderUi); }
         else if ("strategy".equals(sheet)) { View a = findByDesc(root, "flx_home_strat"); if (a != null) FlxHomePopovers.showStrategyPopover(a, this, p, s, store, this::renderUi); }
         else if ("proxyFilter".equals(sheet)) { View a = findByDesc(root, "flx_filter_left"); if (a != null) a.performClick(); }
+        else if ("proxySort".equals(sheet)) { View a = findByDesc(root, "flx_filter_right"); if (a != null) a.performClick(); }
         else if ("addSub".equals(sheet)) FlxSheets.showAddNodeSheet(this, p, s, nodeCallbacks(p, s));
         else if ("pairGen".equals(sheet)) FlxSheets.showPairSheet(this, p, s, localServer, "gen", "", meshCallbacks(p, s));
         else if ("pairIn".equals(sheet)) FlxSheets.showPairSheet(this, p, s, localServer, "input", "", meshCallbacks(p, s));
@@ -254,9 +254,10 @@ public final class FlxMainActivity extends Activity {
     }
 
     private View buildCurrentTab(FlxPalette p, FlxStrings s, String subPage) {
+        if (currentTab != 0) trafficMeter.bindView(null, false);
         if (currentTab == 0) {
             return HomeTabView.build(this, p, s, store, rulesStore, wave3031Controller.getStore().getCircles(),
-                meshCircleEnabled, new HomeTabView.Callbacks() {
+                meshCircleEnabled, trafficMeter, new HomeTabView.Callbacks() {
                     @Override public void onToggleVpn() { FlxActivityActions.toggleVpn(FlxMainActivity.this, store); }
                     @Override public void onOpenModePopover(View a) { FlxHomePopovers.showModePopover(a, FlxMainActivity.this, p, s, store, rulesStore, v1State, FlxMainActivity.this::renderUi); }
                     @Override public void onOpenScopePopover(View a) { FlxHomePopovers.showExitPopover(a, FlxMainActivity.this, p, s, store, () -> FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi), FlxMainActivity.this::renderUi); }

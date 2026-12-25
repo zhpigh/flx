@@ -112,7 +112,8 @@ final class FlxDropdownPopup {
 
         ImageView caret = new ImageView(ctx);
         int sz = FlxUiKit.dp(ctx, 11);
-        caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_DOWN, p.textMuted, sz));
+        caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, sz));
+        if (btn.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) caret.setRotation(180f);
         LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(sz, sz);
         cLp.setMarginStart(FlxUiKit.dp(ctx, 4));
         caret.setLayoutParams(cLp);

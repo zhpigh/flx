@@ -11,6 +11,7 @@ import dev.flx.android.qr.FlxQrDecoder;
 import dev.flx.android.qr.FlxQrEncoder;
 import dev.flx.android.ui.FlxEdgeSwipeBack;
 import dev.flx.android.ui.FlxPopoverBubble;
+import dev.flx.android.ui.FlxTrafficMeter;
 import dev.flx.android.ui.FlxOpenAccessCatalog;
 import dev.flx.android.ui.FlxStrings;
 import dev.flx.android.ui.FlxStringsExtra;
@@ -322,7 +323,12 @@ public final class JvmSelfTest {
             || FlxPopoverBubble.computeArrowTipX(1020, 60, 600, 444, 48) != 396) {
             throw new AssertionError("Popover arrow tip X alignment/clamping failed");
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + PopoverArrow + 1px OK");
+        if (!"\u2193 0 B/s \u00B7 \u2191 0 B/s".equals(FlxTrafficMeter.formatPair(0L, 0L))
+            || !"12.4 KB/s".equals(FlxTrafficMeter.formatSpeed(12698L))
+            || !"3.8 MB/s".equals(FlxTrafficMeter.formatSpeed(3984589L))) {
+            throw new AssertionError("Live traffic speed formatter mismatch");
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + PopoverArrow + LiveSpeed + 1px OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

@@ -23,7 +23,7 @@ public final class FlxIcons {
         PHONE, LAPTOP, WIFI, BATTERY_BG, CAMERA, BELL,
         CLOSE, COPY, USER, AI_SPARK, WARN,
         CLIPBOARD, IMAGE, HISTORY, FLASHLIGHT, FLASHLIGHT_ON,
-        PROBE, SET_EXIT
+        PROBE, SET_EXIT, EDIT
     }
 
     public static Drawable create(Kind kind, int color, int sizePx) {

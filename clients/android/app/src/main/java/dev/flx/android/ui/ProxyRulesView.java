@@ -85,19 +85,12 @@ public final class ProxyRulesView {
         String curAction = (actionFilter == null || actionFilter.isEmpty()) ? "all" : actionFilter;
         String curGroup = store.getRuleGroupId();
         String groupLbl = resolveRuleGroupDisplay(s, curGroup);
-        List<String> rgKeys = new ArrayList<>(), rgLabels = new ArrayList<>();
-        rgKeys.add("default"); rgLabels.add(s.t("rules.group_default"));
-        rgKeys.add("work_dev"); rgLabels.add(zh ? "\u529E\u516C\u5F00\u53D1" : "Work & Dev");
-        if (v1State != null) for (String cg : v1State.customRuleGroups) { rgKeys.add(cg); rgLabels.add(cg); }
-        String[] gKeyArr = rgKeys.toArray(new String[0]);
-        String[] gLblArr = rgLabels.toArray(new String[0]);
         String[] actKeys = {"all", "proxy", "direct", "reject"};
         String[] actLbls = {s.t("rules.filter_all"), s.t("rules.out_proxy"), s.t("rules.out_direct"), s.t("rules.out_reject")};
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
-            groupLbl, anchor -> FlxDropdownPopup.show(anchor, p, gKeyArr, gLblArr, curGroup, false,
-                cb::onSelectRuleGroup, zh ? "+ \u65B0\u5EFA\u89C4\u5219\u7EC4" : "+ New Rule Group", cb::onOpenRuleGroupSheet),
+            groupLbl, anchor -> FlxSearchPopovers.showRuleGroupPopover(anchor, p, s, store, rulesStore, v1State, cb::onSelectRuleGroup, cb::onOpenRuleGroupSheet),
             s.t("rules.search_hint"), searchQuery, cb::onProbeDomainChanged,
             actionDisplay(s, curAction), anchor -> FlxDropdownPopup.show(anchor, p, actKeys, actLbls, curAction, true, cb::onActionFilterChanged)
         ));

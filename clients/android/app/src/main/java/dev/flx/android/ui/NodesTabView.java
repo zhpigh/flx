@@ -98,25 +98,19 @@ public final class NodesTabView {
         }
 
         String curFilter = (groupFilter == null || groupFilter.isEmpty()) ? "all" : groupFilter;
-        String filterLabel = "all".equals(curFilter) ? s.t("nodes.filter_all") : displayGroupName(s, curFilter);
+        String filterLabel = "all".equals(curFilter) ? s.t("nodes.filter_all")
+            : (curFilter.startsWith("country:") || curFilter.startsWith("proto:")
+                ? curFilter.substring(curFilter.indexOf(':') + 1) : displayGroupName(s, curFilter));
         String curSort = (sortMode == null || sortMode.isEmpty()) ? "default" : sortMode;
-        String sortLabel = "rtt".equals(curSort) ? s.t("nodes.sort_rtt")
-            : ("name".equals(curSort) ? s.t("nodes.sort_name") : s.t("nodes.sort_default"));
-
-        List<String> gKeys = new ArrayList<>();
-        List<String> gLabels = new ArrayList<>();
-        gKeys.add("all"); gLabels.add(s.t("nodes.filter_all"));
-        for (String gk : rawGroups.keySet()) { gKeys.add(gk); gLabels.add(displayGroupName(s, gk)); }
-        String[] subKeys = gKeys.toArray(new String[0]);
-        String[] subLabels = gLabels.toArray(new String[0]);
-        String[] sortKeys = {"default", "rtt", "name"};
-        String[] sortLabels = {s.t("nodes.sort_default"), s.t("nodes.sort_rtt"), s.t("nodes.sort_name")};
+        String sortLabel = "rtt".equals(curSort) ? (s.isZh() ? "\u5EF6\u8FDF\u4F18\u5148" : "Lowest Latency")
+            : ("name".equals(curSort) ? s.t("nodes.sort_name")
+                : ("proto".equals(curSort) ? (s.isZh() ? "\u6309\u534F\u8BAE" : "By Protocol") : s.t("nodes.sort_default")));
 
         root.addView(FlxUiKit.unifiedFilterBar(
             ctx, p,
-            filterLabel, anchor -> FlxDropdownPopup.show(anchor, p, subKeys, subLabels, curFilter, false, cb::onFilterChanged),
+            filterLabel, anchor -> FlxSearchPopovers.showNodeFilterPopover(anchor, p, s, allNodes, curFilter, cb::onFilterChanged, cb::onOpenAddSheet),
             s.t("nodes.search_hint"), searchQuery, cb::onSearchChanged,
-            sortLabel, anchor -> FlxDropdownPopup.show(anchor, p, sortKeys, sortLabels, curSort, true, cb::onSortChanged)
+            sortLabel, anchor -> FlxSearchPopovers.showNodeSortPopover(anchor, p, s, curSort, cb::onSortChanged)
         ));
 
         String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.US);
@@ -124,11 +118,13 @@ public final class NodesTabView {
 
         for (Map.Entry<String, List<FlxNode>> entry : rawGroups.entrySet()) {
             String grpKey = entry.getKey();
-            if (!"all".equals(curFilter) && !curFilter.equals(grpKey)) continue;
+            if (!"all".equals(curFilter) && !curFilter.startsWith("country:") && !curFilter.startsWith("proto:") && !curFilter.equals(grpKey)) continue;
             String dispName = displayGroupName(s, grpKey);
             boolean groupSelfMatch = q.isEmpty() || dispName.toLowerCase(Locale.US).contains(q);
             List<FlxNode> visible = new ArrayList<>();
             for (FlxNode n : entry.getValue()) {
+                if (curFilter.startsWith("country:") && !curFilter.substring(8).equalsIgnoreCase(n.iso == null ? "XX" : n.iso)) continue;
+                if (curFilter.startsWith("proto:") && !curFilter.substring(6).equalsIgnoreCase(formatProto(n.protocol))) continue;
                 if (groupSelfMatch) {
                     visible.add(n);
                 } else {
@@ -180,22 +176,33 @@ public final class NodesTabView {
         LinearLayout titleWrap = new LinearLayout(ctx);
         titleWrap.setOrientation(LinearLayout.HORIZONTAL);
         titleWrap.setGravity(Gravity.CENTER_VERTICAL);
-        titleWrap.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams twLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        twLp.setMarginEnd(FlxUiKit.dp(ctx, 8));
+        titleWrap.setLayoutParams(twLp);
+
+        LinearLayout innerRow = new LinearLayout(ctx);
+        innerRow.setOrientation(LinearLayout.HORIZONTAL);
+        innerRow.setGravity(Gravity.CENTER_VERTICAL);
+        innerRow.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
 
         TextView title = FlxUiKit.heading(ctx, p, dispName, 14);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        titleWrap.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+        innerRow.addView(title);
 
         TextView cnt = FlxUiKit.tagBadge(ctx, p, grpNodes.size() + s.t("nodes.count_suffix"), false);
         LinearLayout.LayoutParams cntLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
         cntLp.setMarginStart(FlxUiKit.dp(ctx, 6));
-        cntLp.setMarginEnd(FlxUiKit.dp(ctx, 4));
         cnt.setLayoutParams(cntLp);
-        titleWrap.addView(cnt);
+        innerRow.addView(cnt);
+        titleWrap.addView(innerRow);
         topRow.addView(titleWrap);
 
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.SPEED, v -> cb.onPingAll()));
@@ -259,11 +266,26 @@ public final class NodesTabView {
         ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 10));
         row.addView(dot);
 
+        LinearLayout leftWrap = new LinearLayout(ctx);
+        leftWrap.setOrientation(LinearLayout.HORIZONTAL);
+        leftWrap.setGravity(Gravity.CENTER_VERTICAL);
+        leftWrap.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout inner = new LinearLayout(ctx);
+        inner.setOrientation(LinearLayout.HORIZONTAL);
+        inner.setGravity(Gravity.CENTER_VERTICAL);
+        inner.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ));
+
         TextView nm = FlxUiKit.label(ctx, p, node.name, 13, false);
         if (selected) nm.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         nm.setSingleLine(true);
         nm.setEllipsize(TextUtils.TruncateAt.END);
-        row.addView(nm);
+        nm.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ));
+        inner.addView(nm);
 
         TextView proto = FlxUiKit.monoBadge(ctx, p, formatProto(node.protocol), p.bgSubtle, p.textSecondary);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
@@ -271,7 +293,7 @@ public final class NodesTabView {
         );
         pLp.setMarginStart(FlxUiKit.dp(ctx, 6));
         proto.setLayoutParams(pLp);
-        row.addView(proto);
+        inner.addView(proto);
 
         if (selected) {
             TextView exitTag = FlxUiKit.tagBadge(ctx, p, s.t("nodes.exit_tag"), true);
@@ -280,12 +302,10 @@ public final class NodesTabView {
             );
             eLp.setMarginStart(FlxUiKit.dp(ctx, 5));
             exitTag.setLayoutParams(eLp);
-            row.addView(exitTag);
+            inner.addView(exitTag);
         }
-
-        View sp = new View(ctx);
-        sp.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1f));
-        row.addView(sp);
+        leftWrap.addView(inner);
+        row.addView(leftWrap);
 
         String rttStr = node.rttMs == -2 ? s.t("nodes.timeout") : FlxFfiBridge.formatLatencyMs(node.rttMs);
         TextView rtt = new TextView(ctx);
@@ -331,6 +351,8 @@ public final class NodesTabView {
             Collections.sort(list, Comparator.comparingInt(n -> n.rttMs <= 0 ? 99999 : n.rttMs));
         } else if ("name".equals(mode)) {
             Collections.sort(list, Comparator.comparing(n -> n.name.toLowerCase(Locale.US)));
+        } else if ("proto".equals(mode)) {
+            Collections.sort(list, Comparator.comparing(n -> formatProto(n.protocol).toLowerCase(Locale.US)));
         }
     }
 }

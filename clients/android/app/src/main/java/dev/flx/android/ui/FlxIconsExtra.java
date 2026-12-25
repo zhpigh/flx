@@ -46,6 +46,7 @@ final class FlxIconsExtra {
             case FLASHLIGHT_ON: drawFlashlight(c, stroke, fill, ox, oy, s, true); break;
             case PROBE: drawProbe(c, stroke, ox, oy, s); break;
             case SET_EXIT: drawSetExit(c, stroke, ox, oy, s); break;
+            case EDIT: drawEdit(c, stroke, ox, oy, s); break;
             default: break;
         }
     }
@@ -319,5 +320,18 @@ final class FlxIconsExtra {
         p.close();
         c.drawPath(p, stroke);
         c.drawCircle(ox + s * 0.50f, oy + s * (neckY + 0.12f), Math.max(1.8f, s * 0.036f), fill);
+    }
+
+    private static void drawEdit(Canvas c, Paint stroke, float ox, float oy, float s) {
+        float u = s / 24f;
+        Path p = new Path();
+        p.moveTo(ox + 16.5f * u, oy + 3.5f * u);
+        p.lineTo(ox + 20.5f * u, oy + 7.5f * u);
+        p.lineTo(ox + 8.5f * u, oy + 19.5f * u);
+        p.lineTo(ox + 4.0f * u, oy + 20.0f * u);
+        p.lineTo(ox + 4.5f * u, oy + 15.5f * u);
+        p.close();
+        c.drawPath(p, stroke);
+        c.drawLine(ox + 13.5f * u, oy + 6.5f * u, ox + 17.5f * u, oy + 10.5f * u, stroke);
     }
 }

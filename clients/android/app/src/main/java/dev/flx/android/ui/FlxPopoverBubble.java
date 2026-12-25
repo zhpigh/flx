@@ -77,9 +77,10 @@ public final class FlxPopoverBubble {
         pop.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         pop.setClippingEnabled(false);
         ImageView caret = anchor.getTag() instanceof ImageView ? (ImageView) anchor.getTag() : null;
+        float closedRot = anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 180f : 0f;
         pop.setOnDismissListener(() -> {
             if (activePopup == pop) activePopup = null;
-            if (caret != null) caret.setRotation(0f);
+            if (caret != null) caret.animate().rotation(closedRot).setDuration(140).start();
         });
         activePopup = pop;
 
@@ -165,12 +166,12 @@ public final class FlxPopoverBubble {
                 : Math.max(safeTopY, anchorTop - gap - measuredBubbleH);
 
             pop.setContentView(host);
-            if (caret != null) caret.setRotation(180f);
+            if (caret != null) caret.animate().rotation(90f).setDuration(140).start();
             try {
                 pop.showAtLocation(anchor, Gravity.NO_GRAVITY, bubbleLeft - padH, bubbleTop - padTop);
                 applyBackdropScrim(ctx, pop, p.isLightSurface ? 0.18f : 0.42f);
             } catch (Throwable ignored) {
-                if (caret != null) caret.setRotation(0f);
+                if (caret != null) caret.setRotation(closedRot);
             }
         };
 

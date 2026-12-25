@@ -46,14 +46,8 @@ public final class HomeTabView {
     }
 
     public static View build(
-        Context ctx,
-        FlxPalette p,
-        FlxStrings s,
-        FlxStateStore store,
-        FlxRulesAuditStore rulesStore,
-        List<CircleItem> circles,
-        boolean circleEnabled,
-        Callbacks cb
+        Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rulesStore,
+        List<CircleItem> circles, boolean circleEnabled, FlxTrafficMeter trafficMeter, Callbacks cb
     ) {
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -81,15 +75,31 @@ public final class HomeTabView {
         LinearLayout masterMeta = new LinearLayout(ctx);
         masterMeta.setOrientation(LinearLayout.VERTICAL);
         masterMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        masterMeta.addView(FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 15));
+        FlxFlowLayout titleFlow = new FlxFlowLayout(ctx, FlxUiKit.dp(ctx, 7), FlxUiKit.dp(ctx, 2));
+        TextView hdrTv = FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 15);
+        hdrTv.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        titleFlow.addView(hdrTv);
+        if (connected) {
+            TextView spd = FlxUiKit.muted(ctx, p, trafficMeter != null ? trafficMeter.currentLabel() : FlxTrafficMeter.formatPair(0, 0), 11);
+            spd.setTypeface(Typeface.MONOSPACE);
+            spd.setFontFeatureSettings("tnum");
+            spd.setContentDescription("flx_home_live_speed");
+            spd.setPadding(0, FlxUiKit.dp(ctx, 3), 0, 0);
+            spd.setLayoutParams(new android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            titleFlow.addView(spd);
+            if (trafficMeter != null) trafficMeter.bindView(spd, true);
+        } else if (trafficMeter != null) {
+            trafficMeter.bindView(null, false);
+        }
+        masterMeta.addView(titleFlow);
         String statusDesc = connected
             ? ("global".equals(mode) ? s.t("home.mode_global_desc")
                 : ("direct".equals(mode) ? s.t("home.mode_direct_desc") : s.t("home.mode_rule_desc")))
             : s.t("home.proxy_off_desc");
         TextView descTv = FlxUiKit.muted(ctx, p, statusDesc, 11);
-        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         dLp.topMargin = FlxUiKit.dp(ctx, 3);
         descTv.setLayoutParams(dLp);
         masterMeta.addView(descTv);
@@ -288,11 +298,8 @@ public final class HomeTabView {
         LinearLayout vRow = new LinearLayout(ctx);
         vRow.setOrientation(LinearLayout.HORIZONTAL);
         vRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        vLp.topMargin = FlxUiKit.dp(ctx, 3);
-        vLp.bottomMargin = FlxUiKit.dp(ctx, 3);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vLp.topMargin = FlxUiKit.dp(ctx, 3); vLp.bottomMargin = FlxUiKit.dp(ctx, 3);
         vRow.setLayoutParams(vLp);
 
         TextView t2 = FlxUiKit.heading(ctx, p, l2, 13);
@@ -302,7 +309,8 @@ public final class HomeTabView {
         vRow.addView(t2);
         if (showCaret) {
             ImageView caret = new ImageView(ctx);
-            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_DOWN, p.textMuted, FlxUiKit.dp(ctx, 11)));
+            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, FlxUiKit.dp(ctx, 11)));
+            if (cell.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) caret.setRotation(180f);
             caret.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 11)));
             vRow.addView(caret);
             cell.setTag(caret);
@@ -359,9 +367,7 @@ public final class HomeTabView {
         }
         if (isSelf) {
             TextView selfBadge = FlxUiKit.tagBadge(ctx, p, s.t("common.self"), false);
-            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
+            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             sbLp.setMarginStart(FlxUiKit.dp(ctx, 6));
             selfBadge.setLayoutParams(sbLp);
             nameLine.addView(selfBadge);
