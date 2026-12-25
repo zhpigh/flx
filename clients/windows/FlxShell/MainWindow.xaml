@@ -33,6 +33,35 @@
             <StackPanel Grid.Row="2" Spacing="2">
                 <Button x:Name="NavFeedbackBtn" Content="Feedback" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
                 <Button x:Name="NavSettingsBtn" Content="Settings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+                <!-- Approved frameless-above sidebar bottom quick theme switcher (zero horizontal divider line above it) -->
+                <Border x:Name="SidebarThemeSwitcher" Margin="0,6,0,0" Padding="2" CornerRadius="7"
+                        Background="{ThemeResource FlxBgTrack}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5">
+                    <Grid ColumnSpacing="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="ThemeSystemBtn" Grid.Column="0" Height="24" HorizontalAlignment="Stretch" Padding="0"
+                                ToolTipService.ToolTip="Theme: System" AutomationProperties.Name="Theme: System">
+                            <PathIcon Width="14" Height="14" Data="M3,6.5 A2,2 0 0 1 5,4.5 H19 A2,2 0 0 1 21,6.5 V14.5 A2,2 0 0 1 19,16.5 H5 A2,2 0 0 1 3,14.5 Z M8.5,20 H15.5 M12,16.5 V20" />
+                        </Button>
+                        <Button x:Name="ThemeLightBtn" Grid.Column="1" Height="24" HorizontalAlignment="Stretch" Padding="0"
+                                ToolTipService.ToolTip="Theme: Light" AutomationProperties.Name="Theme: Light">
+                            <PathIcon Width="14" Height="14" Data="M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 Z M12,2.5 V4.5 M12,19.5 V21.5 M4.93,4.93 L6.34,6.34 M17.66,17.66 L19.07,19.07 M2.5,12 H4.5 M19.5,12 H21.5 M4.93,19.07 L6.34,17.66 M17.66,6.34 L19.07,4.93" />
+                        </Button>
+                        <Button x:Name="ThemeDarkBtn" Grid.Column="2" Height="24" HorizontalAlignment="Stretch" Padding="0"
+                                ToolTipService.ToolTip="Theme: Dark" AutomationProperties.Name="Theme: Dark">
+                            <PathIcon Width="14" Height="14" Data="M20.2,14.5 A8.2,8.2 0 1 1 9.5,3.8 A7.566,7.566 0 0 0 20.2,14.5 Z" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <!-- Collapsed sidebar single cycle icon button -->
+                <Button x:Name="SidebarThemeCycleBtn" Height="36" HorizontalAlignment="Stretch" Visibility="Collapsed"
+                        ToolTipService.ToolTip="Theme: System" AutomationProperties.Name="Theme: System">
+                    <PathIcon x:Name="SidebarThemeCycleIcon" Width="17" Height="17"
+                              Data="M3,6.5 A2,2 0 0 1 5,4.5 H19 A2,2 0 0 1 21,6.5 V14.5 A2,2 0 0 1 19,16.5 H5 A2,2 0 0 1 3,14.5 Z M8.5,20 H15.5 M12,16.5 V20" />
+                </Button>
             </StackPanel>
         </Grid>
 

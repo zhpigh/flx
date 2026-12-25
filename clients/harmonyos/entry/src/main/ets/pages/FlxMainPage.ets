@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { FLX_THEME_IDS, FlxHarmonyPalette, FlxThemeId, resolveHarmonyPalette } from '../theme/FlxThemeTokens';
+import { window } from '@kit.ArkUI';
+import {
+  FlxHarmonyPalette,
+  FlxThemeId,
+  buildSystemBarProperties,
+  resolveHarmonyPalette
+} from '../theme/FlxThemeTokens';
 import { FLX_YOUKUN_MOTION_SPEC, FlxYoukunMotionThrottle } from '../theme/FlxYoukunMotion';
 import {
   AUTO_FASTEST_OUTBOUND,
@@ -22,6 +28,11 @@ import { FlxRulesPanel } from './FlxRulesPanel';
 import { FlxMeshPanel } from './FlxMeshPanel';
 import { FlxV1SettingsPanel, FlxV1ZeroTabFeedbackPanel } from './FlxV1Panels';
 import {
+  FlxDesktopSidebar,
+  FlxMobileBottomTabBar,
+  FlxMobileTopChromeHeader
+} from './FlxThemeChrome';
+import {
   FlxActiveExitSummary,
   FlxCircle,
   FlxOutboundGroup,
@@ -29,8 +40,6 @@ import {
   createDefaultPersonalCircle
 } from '../model/FlxWave3031Models';
 import {
-  DESKTOP_FOOTER_NAV,
-  DESKTOP_PRIMARY_NAV,
   FlxHarmonyReleaseScope,
   FlxHomeSummaryCell,
   FlxMeshSelfDeviceConfig,
@@ -42,25 +51,10 @@ import {
   FlxV1SettingsTab,
   FlxZeroTabFeedbackDraft,
   HarmonyFormFactor,
-  MOBILE_BOTTOM_TABS,
   buildHomeSummaryCells,
+  createDefaultMeshSelfConfig,
   resolveHarmonyV1Scope
 } from '../model/FlxV1Models';
-
-function createDefaultMeshSelfConfig(): FlxMeshSelfDeviceConfig {
-  const lanIps: Record<string, string> = {};
-  lanIps['personal'] = '100.64.1.3';
-  return {
-    deviceName: 'My HarmonyOS Device',
-    shieldsUp: false,
-    allowExitNode: false,
-    subnetSharingEnabled: false,
-    subnetRoutes: ['192.168.1.0/24'],
-    customRelayUrl: '',
-    circleIds: ['personal'],
-    lanIps: lanIps
-  };
-}
 
 interface DistributedProfilePayload {
   schemaVersion: number;
@@ -87,8 +81,9 @@ struct FlxMainPage {
   @State proxySubTab: number = 0;
   @State settingsOpen: boolean = false;
   @State settingsTab: FlxV1SettingsTab = 'general';
-  @State themePreference: FlxThemeId = 'system';
-  @State systemDark: boolean = true;
+  @State isSidebarCollapsed: boolean = false;
+  @State @Watch('syncSystemBarChrome') themePreference: FlxThemeId = 'system';
+  @State @Watch('syncSystemBarChrome') systemDark: boolean = false;
   @State connected: boolean = false;
   @State routingMode: FlxForegroundMode = 'rule';
   @State virtualNicEnabled: boolean = true;
@@ -145,6 +140,31 @@ struct FlxMainPage {
   @State circles: FlxCircle[] = [createDefaultPersonalCircle()];
   @State selectedCircleId: string = 'personal';
   @State outboundGroups: FlxOutboundGroup[] = [];
+
+  aboutToAppear(): void {
+    const storedDark = AppStorage.get<boolean>('flxSystemDark');
+    if (storedDark !== undefined) {
+      this.systemDark = storedDark;
+    }
+    this.syncSystemBarChrome();
+  }
+
+  private syncSystemBarChrome(): void {
+    AppStorage.setOrCreate<FlxThemeId>('flxThemePreference', this.themePreference);
+    const mainWin = AppStorage.get<window.Window>('flxMainWindow');
+    if (!mainWin) {
+      return;
+    }
+    const props = buildSystemBarProperties(this.currentPalette());
+    mainWin.setWindowSystemBarProperties({
+      statusBarColor: props.statusBarColor,
+      statusBarContentColor: props.statusBarContentColor,
+      navigationBarColor: props.navigationBarColor,
+      navigationBarContentColor: props.navigationBarContentColor
+    }).catch(() => {
+      // Ignore transient window lifecycle errors.
+    });
+  }
 
   private currentPalette(): FlxHarmonyPalette {
     return resolveHarmonyPalette(this.themePreference, this.systemDark);
@@ -299,7 +319,7 @@ struct FlxMainPage {
       FlxV1ZeroTabFeedbackPanel({ palette: palette, draft: $feedbackDraft })
     } else {
       FlxV1SettingsPanel({
-        palette: palette, scope: scope, themePreference: $themePreference, settingsTab: $settingsTab,
+        palette: palette, scope: scope, locale: this.locale, themePreference: $themePreference, settingsTab: $settingsTab,
         virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
         openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets,
         onBack: () => { this.settingsOpen = false; }
@@ -310,71 +330,59 @@ struct FlxMainPage {
   build() {
     Column() {
       if (this.currentScope().usesDesktopSidebar) {
+        if (this.formFactor === 'tablet') {
+          FlxMobileTopChromeHeader({
+            palette: this.currentPalette(),
+            title: 'flx',
+            showAction: this.activeTab === 'home',
+            actionLabel: this.connected ? this.currentCopy().disconnect : this.currentCopy().connect,
+            onAction: () => { this.connected = !this.connected; }
+          })
+        }
         if (this.settingsOpen) {
           Column() {
             FlxV1SettingsPanel({
-              palette: this.currentPalette(), scope: this.currentScope(), themePreference: $themePreference, settingsTab: $settingsTab,
+              palette: this.currentPalette(), scope: this.currentScope(), locale: this.locale, themePreference: $themePreference, settingsTab: $settingsTab,
               virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
               openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets,
               onBack: () => { this.settingsOpen = false; }
             })
-          }.width('100%').height('100%').backgroundColor(this.currentPalette().bgCanvas)
+          }.width('100%').layoutWeight(1).backgroundColor(this.currentPalette().bgCanvas)
         } else {
           Row() {
-            Column({ space: 4 }) {
-              Text('flx').fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.currentPalette().textPrimary).padding(10)
-              ForEach(DESKTOP_PRIMARY_NAV as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-                Button(tab).width('100%').height(36)
-                  .fontColor(this.activeTab === tab ? this.currentPalette().textPrimary : this.currentPalette().textSecondary)
-                  .backgroundColor(this.activeTab === tab ? this.currentPalette().bgSidebarActive : Color.Transparent)
-                  .borderRadius(7)
-                  .onClick(() => { this.activeTab = tab; })
-              }, (tab: FlxV1NavTab) => tab)
-              Blank()
-              ForEach(DESKTOP_FOOTER_NAV as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-                Button(tab).width('100%').height(36)
-                  .fontColor(this.currentPalette().textSecondary).backgroundColor(Color.Transparent).borderRadius(7)
-                  .onClick(() => {
-                    if (tab === 'settings') { this.settingsOpen = true; } else { this.activeTab = tab; }
-                  })
-              }, (tab: FlxV1NavTab) => tab)
-            }
-            .width(156).height('100%').padding(8).backgroundColor(this.currentPalette().bgSidebar)
-            .borderWidth({ right: this.currentPalette().hairlineVp }).borderColor(this.currentPalette().borderHairline)
-
+            FlxDesktopSidebar({
+              palette: this.currentPalette(),
+              locale: this.locale,
+              activeTab: $activeTab,
+              settingsOpen: $settingsOpen,
+              themePreference: $themePreference,
+              isCollapsed: $isSidebarCollapsed,
+              onThemeChanged: () => { this.syncSystemBarChrome(); }
+            })
             Column() {
               this.stageContent(
-                this.currentPalette(),
-                this.currentCopy(),
-                this.currentScope(),
-                this.homeSummaryCells(),
-                this.activeExitSummary()
+                this.currentPalette(), this.currentCopy(), this.currentScope(),
+                this.homeSummaryCells(), this.activeExitSummary()
               );
-            }
-              .layoutWeight(1).height('100%').backgroundColor(this.currentPalette().bgCanvas)
-          }.width('100%').height('100%')
+            }.layoutWeight(1).height('100%').backgroundColor(this.currentPalette().bgCanvas)
+          }.width('100%').layoutWeight(1)
         }
       } else {
         Column() {
+          FlxMobileTopChromeHeader({
+            palette: this.currentPalette(),
+            title: this.activeTab === 'home' ? 'flx' : this.activeTab,
+            showAction: this.activeTab === 'home',
+            actionLabel: this.connected ? this.currentCopy().disconnect : this.currentCopy().connect,
+            onAction: () => { this.connected = !this.connected; }
+          })
           Column() {
             this.stageContent(
-              this.currentPalette(),
-              this.currentCopy(),
-              this.currentScope(),
-              this.homeSummaryCells(),
-              this.activeExitSummary()
+              this.currentPalette(), this.currentCopy(), this.currentScope(),
+              this.homeSummaryCells(), this.activeExitSummary()
             );
-          }.layoutWeight(1).width('100%')
-          Row({ space: 4 }) {
-            ForEach(MOBILE_BOTTOM_TABS as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-              Button(tab).layoutWeight(1).height(44).fontSize(11)
-                .fontColor(this.activeTab === tab ? this.currentPalette().textPrimary : this.currentPalette().textSecondary)
-                .backgroundColor(this.activeTab === tab ? this.currentPalette().bgSidebarActive : Color.Transparent)
-                .onClick(() => { this.activeTab = tab; })
-            }, (tab: FlxV1NavTab) => tab)
-          }
-          .width('100%').padding(6).backgroundColor(this.currentPalette().bgSidebar)
-          .borderWidth({ top: this.currentPalette().hairlineVp }).borderColor(this.currentPalette().borderHairline)
+          }.layoutWeight(1).width('100%').backgroundColor(this.currentPalette().bgCanvas)
+          FlxMobileBottomTabBar({ palette: this.currentPalette(), activeTab: $activeTab })
         }.width('100%').height('100%').backgroundColor(this.currentPalette().bgCanvas)
       }
     }.width('100%').height('100%')

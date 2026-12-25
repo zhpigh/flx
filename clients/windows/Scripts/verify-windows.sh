@@ -133,13 +133,20 @@ for tok in (
     "mesh.device_update", "shields_up", "allow_exit_node", "share_local_subnet", "subnet_cidrs",
     "mesh.subnet_set", "mesh.relay_set", "open_access.status", "open_access.set",
     "FlxTrayIconHelper", "ShowBuiltinAi: false", "ShowLiveConns: false",
+    "BuildSidebarThemeSwitcher", "GetThemeLabel", "GetThemeTooltip", "GetThemeLabelZh", "GetThemeTooltipZh", "GetNextThemeId",
+    "HasDividerAbove: false", "Theme: {label}", "主题：{label}",
 ):
     require(tok in cs_blob, f"Missing Wave 30/31/38/V1 contract token in Windows FlxShell: {tok}")
+require("跟随系统" not in cs_blob, "Forbidden legacy label 跟随系统 found in Windows FlxShell C#")
 
 # Validate WinUI 3 XAML skeleton well-formedness & V1 pure-neutral dual-theme tokens
 app_xaml = ET.parse(win_dir / "FlxShell/App.xaml").getroot()
 main_xaml = ET.parse(win_dir / "FlxShell/MainWindow.xaml").getroot()
 require(main_xaml.attrib.get("Title") == "flx", "MainWindow.xaml Title must be lowercase flx")
+main_xaml_text = (win_dir / "FlxShell/MainWindow.xaml").read_text(encoding="utf-8")
+for tok in ("SidebarThemeSwitcher", "SidebarThemeCycleBtn", "ThemeSystemBtn", "ThemeLightBtn", "ThemeDarkBtn", "Theme: System", "Theme: Light", "Theme: Dark"):
+    require(tok in main_xaml_text, f"MainWindow.xaml missing sidebar theme switcher token {tok}")
+require("跟随系统" not in main_xaml_text and "主题：" not in main_xaml_text, "Hardcoded Chinese label found in English default MainWindow.xaml")
 app_xaml_text = (win_dir / "FlxShell/App.xaml").read_text(encoding="utf-8")
 for hx in ("#080808", "#0A0A0A", "#131313", "#171717", "#F5F5F5", "#E2E2E2", "#ECECEC", "#F8F8F8", "#FFFFFF", "#111111"):
     require(hx in app_xaml_text, f"App.xaml missing V1 pure-neutral token {hx}")

@@ -66,6 +66,21 @@ export interface FlxMeshSelfDeviceConfig {
   lanIps: Record<string, string>;
 }
 
+export function createDefaultMeshSelfConfig(): FlxMeshSelfDeviceConfig {
+  const lanIps: Record<string, string> = {};
+  lanIps['personal'] = '100.64.1.3';
+  return {
+    deviceName: 'My HarmonyOS Device',
+    shieldsUp: false,
+    allowExitNode: false,
+    subnetSharingEnabled: false,
+    subnetRoutes: ['192.168.1.0/24'],
+    customRelayUrl: '',
+    circleIds: ['personal'],
+    lanIps: lanIps
+  };
+}
+
 export interface FlxOpenAccessConfig {
   stdioEnabled: boolean;
   httpEnabled: boolean;

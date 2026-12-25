@@ -161,16 +161,19 @@ public struct FlxIosSettingsTabDetail: View {
             VStack(alignment: .leading, spacing: 14) {
                 switch tab {
                 case .general:
-                    Text("Appearance (System | Light | Dark)")
+                    let activeLocale = Locale.preferredLanguages.first ?? "en"
+                    let isZh = activeLocale.replacingOccurrences(of: "_", with: "-").lowercased().hasPrefix("zh")
+                    Text(isZh ? "主题（系统 / 浅色 / 深色）" : "Theme (System / Light / Dark)")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(palette.textPrimary.color)
                     HStack(spacing: 6) {
                         ForEach(FlxThemeId.allCases) { tid in
-                            Button(tid.rawValue) { themeStore.select(tid) }
+                            Button(tid.displayLabel(locale: activeLocale)) { themeStore.select(tid) }
                                 .frame(maxWidth: .infinity, minHeight: 36)
                                 .background(themeStore.preference == tid ? palette.bgSegActive.color : palette.bgTrack.color)
                                 .foregroundColor(palette.textPrimary.color)
                                 .clipShape(RoundedRectangle(cornerRadius: 7))
+                                .accessibilityLabel(tid.tooltip(locale: activeLocale))
                         }
                     }
                     Text("Subscription Fetch Options (fetch_via & user_agent)")

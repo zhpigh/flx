@@ -39,6 +39,8 @@
   --color-bg-canvas: #ECECEC;
   --color-bg-sidebar: #F8F8F8;
   --color-bg-sidebar-active: #E9E9E9;
+  --color-mobile-chrome-bg: #FFFFFF;
+  --color-system-bar-bg: #FFFFFF;
   --color-bg-subtle: #F5F5F5;
   --color-bg-expand: #F5F5F5;
   --color-bg-elevated: #FFFFFF;
@@ -109,6 +111,8 @@
   --color-bg-canvas: #0A0A0A;
   --color-bg-sidebar: #131313;
   --color-bg-sidebar-active: #222222;
+  --color-mobile-chrome-bg: #131313;
+  --color-system-bar-bg: #131313;
   --color-bg-subtle: #111111;
   --color-bg-expand: #111111;
   --color-bg-elevated: #171717;

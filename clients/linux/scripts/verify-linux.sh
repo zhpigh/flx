@@ -220,14 +220,34 @@ w86_panel = flx_panel.build_l1_summary_panel_model(w86_parsed, 0)
 require(w86_panel["compliant"] and w86_panel["wave88_compliant"] and w86_panel["latency_label"] == "—", "Linux Wave 88C panel model mismatch")
 
 # V1 design tokens, 3-nav desktop shell, pushed 6-tab Settings, Zero-Tab Feedback & V1 RPCs
-from flx_v1_models import FlxLinuxV1Rpc, MeshSelfDeviceConfig, OpenAccessDesktopConfig, RemoteRuleSet, V1_RELEASE_SCOPE, ZeroTabFeedbackDraft
+from flx_v1_models import (
+    FlxLinuxV1Rpc,
+    MeshSelfDeviceConfig,
+    OpenAccessDesktopConfig,
+    RemoteRuleSet,
+    THEME_LABELS_ZH,
+    V1_RELEASE_SCOPE,
+    ZeroTabFeedbackDraft,
+    next_theme_id,
+    theme_tooltip,
+    theme_tooltip_zh,
+)
 require(flx_panel.THEME_IDS == ("system", "light", "dark"), "Linux V1 theme IDs mismatch")
+require(THEME_LABELS_ZH == {"system": "系统", "light": "浅色", "dark": "深色"}, "Linux V1 theme labels mismatch")
+require(theme_tooltip_zh("system") == "主题：系统" and theme_tooltip_zh("light") == "主题：浅色" and theme_tooltip_zh("dark") == "主题：深色", "Linux theme tooltip zh mismatch")
+require(theme_tooltip("system", "en") == "Theme: System" and theme_tooltip("light", "en") == "Theme: Light" and theme_tooltip("dark", "en") == "Theme: Dark", "Linux theme tooltip en mismatch")
+require("主题：" not in theme_tooltip("system", "en") and theme_tooltip("dark", "ja") == "テーマ：ダーク", "Linux non-Chinese tooltip must not leak Chinese prefix")
+require(next_theme_id("system") == "light" and next_theme_id("light") == "dark" and next_theme_id("dark") == "system", "Linux theme cycle mismatch")
+require("跟随系统" not in panel_src and "跟随系统" not in (linux_dir / "gtk4/flx_v1_models.py").read_text(encoding="utf-8"), "Forbidden legacy label 跟随系统 in Linux GTK4")
 css_dark = flx_panel.build_gtk_css("dark")
 css_light = flx_panel.build_gtk_css("light")
-require("#0A0A0A" in css_dark and "#131313" in css_dark and "#171717" in css_dark and "0.5px" in css_dark and "box-shadow: none" in css_dark, "Linux dark CSS V1 mismatch")
+require("#0A0A0A" in css_dark and "#131313" in css_dark and "#171717" in css_dark and "0.5px" in css_dark and "box-shadow: none" in css_dark and ".flx-theme-seg" in css_dark, "Linux dark CSS V1 mismatch")
 require("#ECECEC" in css_light and "#F8F8F8" in css_light and "#FFFFFF" in css_light and "0.5px" in css_light, "Linux light CSS V1 mismatch")
 shell_m = flx_panel.build_desktop_shell_model()
 require(shell_m["primary_nav"] == ["home", "proxy", "mesh"] and shell_m["footer_nav"] == ["feedback", "settings"], "Linux V1 nav mismatch")
+require(shell_m["theme_switcher"]["has_divider_above"] is False and shell_m["theme_switcher"]["mode"] == "segmented_3" and len(shell_m["theme_switcher"]["items"]) == 3, "Linux sidebar theme switcher expanded mismatch")
+shell_collapsed = flx_panel.build_desktop_shell_model(theme_id="dark", sidebar_collapsed=True)
+require(shell_collapsed["theme_switcher"]["has_divider_above"] is False and shell_collapsed["theme_switcher"]["mode"] == "cycle_icon" and shell_collapsed["theme_switcher"]["next_theme"] == "system", "Linux sidebar theme switcher collapsed mismatch")
 require(len(shell_m["settings_tabs"]) == 6 and len(shell_m["home_summary"]) == 4 and len(shell_m["tray_menu"]) >= 8, "Linux V1 shell counts mismatch")
 require(not V1_RELEASE_SCOPE["show_builtin_ai"] and not V1_RELEASE_SCOPE["show_live_conns"], "Linux V1 scope flags mismatch")
 fb_draft = ZeroTabFeedbackDraft(text="test")

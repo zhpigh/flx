@@ -32,6 +32,7 @@ namespace Flx.Windows.Shell
         private string _selectedOutbound = FlxRoutingModes.AutoFastestOutbound;
         private bool _virtualNicEnabled = true;
         private string _activeNav = "home";
+        private bool _isSidebarCollapsed;
         private bool _settingsOpen;
         private string _settingsTab = "general";
         private FlxRuleDbState _ruleDb = FlxRuleDbState.CreateDefault();
@@ -58,6 +59,7 @@ namespace Flx.Windows.Shell
         public string SelectedOutbound => _selectedOutbound;
         public bool VirtualNicEnabled => _virtualNicEnabled;
         public string ActiveNav => _activeNav;
+        public bool IsSidebarCollapsed => _isSidebarCollapsed;
         public bool SettingsOpen => _settingsOpen;
         public string SettingsTab => _settingsTab;
         public FlxRuleDbState RuleDb => _ruleDb;
@@ -73,6 +75,8 @@ namespace Flx.Windows.Shell
         public IReadOnlyList<string> ForegroundModeOptions => FlxRoutingModes.UiModes;
 
         public void Navigate(string navId) { _activeNav = navId; _settingsOpen = false; }
+        public void SetSidebarCollapsed(bool collapsed) { _isSidebarCollapsed = collapsed; }
+        public void ToggleSidebarCollapsed() { _isSidebarCollapsed = !_isSidebarCollapsed; }
         public void OpenSettings(string tab = "general") { _settingsTab = tab; _settingsOpen = true; }
         public void CloseSettings() { _settingsOpen = false; }
         public void SetVirtualNicEnabled(bool enabled) { _virtualNicEnabled = enabled; }
@@ -99,6 +103,16 @@ namespace Flx.Windows.Shell
                 }
             }
         }
+
+        public string CycleTheme()
+        {
+            string next = FlxThemeTokens.GetNextThemeId(_persistedThemePreference);
+            SelectTheme(next);
+            return _persistedThemePreference;
+        }
+
+        public FlxSidebarThemeSwitcherModel BuildSidebarThemeSwitcherModel() =>
+            FlxThemeTokens.BuildSidebarThemeSwitcher(_persistedThemePreference, _isSidebarCollapsed, _activeLocale);
 
         public void SelectLocale(string bcp47)
         {

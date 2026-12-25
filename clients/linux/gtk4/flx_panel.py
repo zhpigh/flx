@@ -18,109 +18,45 @@ import argparse
 import json
 import os
 import sys
-import time
 from typing import Any, Dict, List
 
 from flx_rpc_client import FlxLinuxRpcClient
 from flx_v1_models import (
-    DESKTOP_FOOTER_NAV,
-    DESKTOP_PRIMARY_NAV,
-    LINUX_SYSTEM_PERMISSIONS,
-    V1_RELEASE_SCOPE,
-    V1_SETTINGS_TABS,
-    build_home_summary_cells,
-    build_tray_menu_model,
+    DESKTOP_FOOTER_NAV, DESKTOP_PRIMARY_NAV, LINUX_SYSTEM_PERMISSIONS, THEME_LABELS_ZH,
+    V1_RELEASE_SCOPE, V1_SETTINGS_TABS, YOUKUN_MOTION_DURATION_MS, YOUKUN_MOTION_THROTTLE_S,
+    YoukunLinuxMotionController, build_home_summary_cells, build_sidebar_theme_switcher_model,
+    build_tray_menu_model, next_theme_id, theme_tooltip,
 )
-from flx_wave18_models import (
-    AUTO_FASTEST_OUTBOUND,
-    LinuxFirewallGuide,
-    UI_ROUTING_MODES,
-    normalize_foreground_mode,
-)
+from flx_wave18_models import AUTO_FASTEST_OUTBOUND, LinuxFirewallGuide, UI_ROUTING_MODES, normalize_foreground_mode
 from flx_wave3031_models import (
-    Circle,
-    FEEDBACK_SCHEMA_VERSION,
-    FeedbackPreview,
-    OutboundGroup,
-    build_feedback_preview,
-    resolve_wave3031_copy,
-    should_show_circle_switcher,
+    Circle, FEEDBACK_SCHEMA_VERSION, FeedbackPreview, OutboundGroup,
+    build_feedback_preview, resolve_wave3031_copy, should_show_circle_switcher,
 )
 from flx_wave86_l1_models import L1Summary, format_latency_ms
 
 THEME_IDS = ("system", "light", "dark")
 BRAND_ICON_NAME = "dev.flx.linux.panel"
 SYMBOLIC_ICON_NAME = "flx-symbolic"
-YOUKUN_MOTION_DURATION_MS = 420
-YOUKUN_MOTION_THROTTLE_S = 1.2
-
-
-class YoukunLinuxMotionController:
-    """SSOT 420ms Youkun click micro-motion for Wayland/X11/StatusNotifierItem tray."""
-
-    def __init__(self) -> None:
-        self._last_trigger_monotonic = -YOUKUN_MOTION_THROTTLE_S
-
-    @staticmethod
-    def is_reduce_motion_enabled() -> bool:
-        return os.environ.get("FLX_REDUCE_MOTION") == "1" or os.environ.get("GTK_ENABLE_ANIMATIONS") == "0"
-
-    def try_trigger(self, now: float | None = None) -> bool:
-        if self.is_reduce_motion_enabled():
-            return False
-        ts = time.monotonic() if now is None else now
-        if (ts - self._last_trigger_monotonic) < YOUKUN_MOTION_THROTTLE_S:
-            return False
-        self._last_trigger_monotonic = ts
-        return True
 
 
 PALETTES: Dict[str, Dict[str, str]] = {
     "light": {
-        "bgOuter": "#E2E2E2",
-        "bgCanvas": "#ECECEC",
-        "bgSidebar": "#F8F8F8",
-        "bgSidebarActive": "#E9E9E9",
-        "bgSubtle": "#F5F5F5",
-        "bgExpand": "#F5F5F5",
-        "bgElevated": "#FFFFFF",
-        "bgRaised": "#E9E9E9",
-        "bgInput": "rgba(0, 0, 0, 0.045)",
-        "bgTrack": "rgba(0, 0, 0, 0.08)",
-        "bgSegActive": "#FFFFFF",
-        "borderHairline": "rgba(0, 0, 0, 0.145)",
-        "borderStrong": "rgba(0, 0, 0, 0.24)",
-        "textPrimary": "#111111",
-        "textSecondary": "#474747",
-        "textMuted": "#666666",
-        "accent": "#111111",
-        "accentContrast": "#FFFFFF",
-        "statusSuccess": "#157A4B",
-        "statusDanger": "#C92A2A",
-        "statusAmber": "#A85400",
+        "bgOuter": "#E2E2E2", "bgCanvas": "#ECECEC", "bgSidebar": "#F8F8F8", "bgSidebarActive": "#E9E9E9",
+        "mobileChromeBg": "#FFFFFF", "systemBarBg": "#FFFFFF", "bgSubtle": "#F5F5F5", "bgExpand": "#F5F5F5",
+        "bgElevated": "#FFFFFF", "bgRaised": "#E9E9E9", "bgInput": "rgba(0, 0, 0, 0.045)",
+        "bgTrack": "rgba(0, 0, 0, 0.08)", "bgSegActive": "#FFFFFF", "borderHairline": "rgba(0, 0, 0, 0.145)",
+        "borderStrong": "rgba(0, 0, 0, 0.24)", "textPrimary": "#111111", "textSecondary": "#474747",
+        "textMuted": "#666666", "accent": "#111111", "accentContrast": "#FFFFFF",
+        "statusSuccess": "#157A4B", "statusDanger": "#C92A2A", "statusAmber": "#A85400",
     },
     "dark": {
-        "bgOuter": "#080808",
-        "bgCanvas": "#0A0A0A",
-        "bgSidebar": "#131313",
-        "bgSidebarActive": "#222222",
-        "bgSubtle": "#111111",
-        "bgExpand": "#111111",
-        "bgElevated": "#171717",
-        "bgRaised": "#222222",
-        "bgInput": "#121212",
-        "bgTrack": "#131313",
-        "bgSegActive": "#2C2C2C",
-        "borderHairline": "rgba(255, 255, 255, 0.15)",
-        "borderStrong": "rgba(255, 255, 255, 0.25)",
-        "textPrimary": "#F5F5F5",
-        "textSecondary": "#B2B2B2",
-        "textMuted": "#8C8C8C",
-        "accent": "#F5F5F5",
-        "accentContrast": "#0B0B0B",
-        "statusSuccess": "#3DD68C",
-        "statusDanger": "#F56565",
-        "statusAmber": "#F5B82E",
+        "bgOuter": "#080808", "bgCanvas": "#0A0A0A", "bgSidebar": "#131313", "bgSidebarActive": "#222222",
+        "mobileChromeBg": "#131313", "systemBarBg": "#131313", "bgSubtle": "#111111", "bgExpand": "#111111",
+        "bgElevated": "#171717", "bgRaised": "#222222", "bgInput": "#121212", "bgTrack": "#131313",
+        "bgSegActive": "#2C2C2C", "borderHairline": "rgba(255, 255, 255, 0.15)",
+        "borderStrong": "rgba(255, 255, 255, 0.25)", "textPrimary": "#F5F5F5", "textSecondary": "#B2B2B2",
+        "textMuted": "#8C8C8C", "accent": "#F5F5F5", "accentContrast": "#0B0B0B",
+        "statusSuccess": "#3DD68C", "statusDanger": "#F56565", "statusAmber": "#F5B82E",
     },
 }
 
@@ -142,6 +78,7 @@ def build_gtk_css(theme_id: str, system_dark: bool = True) -> str:
         f".flx-expand {{ background-color: {p['bgExpand']}; border: 0.5px solid {p['borderHairline']}; border-radius: 8px; }}\n"
         f".flx-input {{ background-color: {p['bgInput']}; border: 0.5px solid {p['borderHairline']}; color: {p['textPrimary']}; border-radius: 7px; }}\n"
         f".flx-track {{ background-color: {p['bgTrack']}; border-radius: 8px; padding: 3px; }}\n"
+        f".flx-theme-seg {{ background-color: {p['bgTrack']}; border: 0.5px solid {p['borderHairline']}; border-radius: 7px; padding: 2px; margin-top: 6px; }}\n"
         f".flx-seg-active {{ background-color: {p['bgSegActive']}; color: {p['textPrimary']}; border-radius: 6px; font-weight: 500; }}\n"
         f".flx-cta {{ background-color: {p['accent']}; color: {p['accentContrast']}; border-radius: 8px; font-weight: 600; padding: 8px 14px; box-shadow: none; }}\n"
         f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; border-radius: 8px; padding: 6px 10px; }}\n"
@@ -233,13 +170,19 @@ def build_desktop_shell_model(
     proxy_enabled: bool = False,
     routing_mode: str = "rule",
     virtual_nic_enabled: bool = True,
+    theme_id: str = "system",
+    sidebar_collapsed: bool = False,
+    locale: str = "en",
 ) -> Dict[str, Any]:
-    """Declarative V1 GTK4 desktop shell model (3-nav sidebar + pushed 6-tab Settings + tray)."""
+    """Declarative V1 GTK4 desktop shell model (3-nav sidebar + pushed 6-tab Settings + theme switcher)."""
     return {
         "scope": dict(V1_RELEASE_SCOPE),
         "primary_nav": list(DESKTOP_PRIMARY_NAV),
         "footer_nav": list(DESKTOP_FOOTER_NAV),
         "active_nav": active_nav,
+        "sidebar_collapsed": bool(sidebar_collapsed),
+        "theme_labels": dict(THEME_LABELS_ZH),
+        "theme_switcher": build_sidebar_theme_switcher_model(theme_id, sidebar_collapsed, locale),
         "settings_open": settings_open,
         "settings_tabs": list(V1_SETTINGS_TABS),
         "settings_tab": settings_tab,
@@ -302,6 +245,29 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
             btn.add_css_class("flx-nav-item")
             btn.connect("clicked", lambda _b, n=foot_id: stack.set_visible_child_name(n))
             sidebar.append(btn)
+
+        # Frameless-above sidebar bottom quick theme switcher (zero horizontal divider line above it)
+        icon_map = {"system": "video-display-symbolic", "light": "weather-clear-symbolic", "dark": "weather-clear-night-symbolic"}
+        active_theme = [theme_id]
+        theme_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        theme_row.add_css_class("flx-theme-seg")
+        cycle_btn = Gtk.Button.new_from_icon_name(icon_map.get(theme_id, "video-display-symbolic"))
+        cycle_btn.set_tooltip_text(theme_tooltip(theme_id, locale))
+        cycle_btn.set_visible(False)
+        def _apply_theme(tid: str) -> None:
+            active_theme[0] = tid
+            provider.load_from_data(build_gtk_css(tid).encode("utf-8"))
+            cycle_btn.set_icon_name(icon_map.get(tid, "video-display-symbolic"))
+            cycle_btn.set_tooltip_text(theme_tooltip(tid, locale))
+        for tid in THEME_IDS:
+            tb = Gtk.Button.new_from_icon_name(icon_map[tid])
+            tb.set_hexpand(True)
+            tb.set_tooltip_text(theme_tooltip(tid, locale))
+            tb.connect("clicked", lambda _b, t=tid: _apply_theme(t))
+            theme_row.append(tb)
+        cycle_btn.connect("clicked", lambda _b: _apply_theme(next_theme_id(active_theme[0])))
+        sidebar.append(theme_row)
+        sidebar.append(cycle_btn)
 
         home_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         home_box.set_margin_top(18)
