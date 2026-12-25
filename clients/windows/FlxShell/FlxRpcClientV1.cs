@@ -136,5 +136,79 @@ namespace Flx.Windows.Shell
                 ["timeout_sec"] = cfg.TimeoutSec,
                 ["http_lan_circles"] = cfg.HttpLanCircles
             }), locale, ct);
+
+        public Task<string> AddNodeAsync(string rawUri, string? name = null, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("node.add", V1Human(new Dictionary<string, object?>
+            {
+                ["uri"] = rawUri,
+                ["name"] = name ?? string.Empty
+            }), locale, ct);
+
+        public Task<string> RemoveNodeAsync(string nodeName, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("node.remove", V1Human(new Dictionary<string, object?> { ["name"] = nodeName }), locale, ct);
+
+        public Task<string> PingNodesAsync(string? targetNode = null, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("node.ping", V1Human(targetNode == null ? null : new Dictionary<string, object?> { ["name"] = targetNode }), locale, ct);
+
+        public Task<string> SetTakeoverModeAsync(string takeoverMode, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("takeover.set", V1Human(new Dictionary<string, object?> { ["mode"] = takeoverMode == "tun" ? "tun" : "sysproxy" }), locale, ct);
+
+        public Task<string> ListNearbyDevicesAsync(string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.nearby_discover", V1Human(), locale, ct);
+
+        public Task<string> RequestSasPairAsync(string targetRef, string lanId, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.pair.request", V1Human(new Dictionary<string, object?>
+            {
+                ["target"] = targetRef,
+                ["circle_id"] = lanId
+            }), locale, ct);
+
+        public Task<string> ResolveSasPairAsync(string sasCode, string decision, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.pair.resolve", V1Human(new Dictionary<string, object?>
+            {
+                ["sas_code"] = sasCode,
+                ["decision"] = decision
+            }), locale, ct);
+
+        public Task<string> UpdatePeerDeviceAsync(
+            string peerId,
+            string displayName,
+            bool allowExitNode,
+            bool shareSubnet,
+            IReadOnlyList<string> subnetCidrs,
+            string? locale = null,
+            CancellationToken ct = default
+        ) => CallAsync("mesh.device_update", V1Human(new Dictionary<string, object?>
+        {
+            ["id"] = peerId,
+            ["name"] = displayName,
+            ["allow_exit_node"] = allowExitNode,
+            ["share_local_subnet"] = shareSubnet,
+            ["subnet_cidrs"] = shareSubnet ? subnetCidrs : new string[0]
+        }), locale, ct);
+
+        public Task<string> DeletePeerDeviceAsync(string peerId, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("mesh.peer.delete", V1Human(new Dictionary<string, object?> { ["peer_id"] = peerId }), locale, ct);
+
+        public Task<string> UpsertRuleGroupAsync(string groupId, string name, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("rules.group_upsert", V1Human(new Dictionary<string, object?>
+            {
+                ["id"] = groupId,
+                ["name"] = name
+            }), locale, ct);
+
+        public Task<string> SetFallbackRuleAsync(string action, string exitTarget, string strategy, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("rules.fallback_set", V1Human(new Dictionary<string, object?>
+            {
+                ["action"] = action,
+                ["exit_target"] = exitTarget,
+                ["strategy"] = strategy
+            }), locale, ct);
+
+        public Task<string> ListAuditLogAsync(string? actorFilter = null, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("audit.list", V1Human(actorFilter == null ? null : new Dictionary<string, object?> { ["actor"] = actorFilter }), locale, ct);
+
+        public Task<string> UndoAuditAsync(string entryId, string? locale = null, CancellationToken ct = default) =>
+            CallAsync("audit.undo", V1Human(new Dictionary<string, object?> { ["entry_id"] = entryId }), locale, ct);
     }
 }

@@ -7,20 +7,41 @@ using System.Linq;
 namespace Flx.Windows.Shell
 {
     /// <summary>
-    /// Foreground routing modes exposed in the desktop mode toggle: Rule | Global.
-    /// Legacy "direct" stays parseable for per-rule actions and wire compatibility only.
+    /// Foreground routing modes exposed in the desktop mode toggle: Rule | Global | Direct.
     /// </summary>
     public static class FlxRoutingModes
     {
         public const string Rule = "rule";
         public const string Global = "global";
+        public const string Direct = "direct";
         public const string DirectRuleAction = "direct";
         public const string AutoFastestOutbound = "auto:fastest";
 
-        public static readonly IReadOnlyList<string> UiModes = new[] { Rule, Global };
+        public static readonly IReadOnlyList<string> UiModes = new[] { Rule, Global, Direct };
 
-        public static string NormalizeForegroundMode(string? raw) =>
-            string.Equals(raw?.Trim(), Global, StringComparison.OrdinalIgnoreCase) ? Global : Rule;
+        public static string NormalizeForegroundMode(string? raw)
+        {
+            string v = (raw ?? string.Empty).Trim().ToLowerInvariant();
+            if (v == Global) return Global;
+            if (v == Direct) return Direct;
+            return Rule;
+        }
+    }
+
+    public static class FlxNodeStrategies
+    {
+        public const string Fastest = "fastest";
+        public const string Failover = "failover";
+        public const string Random = "random";
+        public static readonly IReadOnlyList<string> All = new[] { Fastest, Failover, Random };
+
+        public static string Normalize(string? raw)
+        {
+            string v = (raw ?? string.Empty).Trim().ToLowerInvariant();
+            if (v == Failover) return Failover;
+            if (v == Random) return Random;
+            return Fastest;
+        }
     }
 
     public enum NodeSortMode { Default, LatencyAsc, NameAsc, RegionAsc }

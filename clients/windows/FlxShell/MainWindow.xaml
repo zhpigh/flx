@@ -5,14 +5,14 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="flx">
-    <Grid Background="{ThemeResource FlxBgCanvas}">
+    <Grid x:Name="RootGrid" Background="{ThemeResource FlxBgCanvas}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="156" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="156" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Full-bleed V1 3-nav Desktop Sidebar (Home / Proxy / Mesh + Footer Feedback / Settings) -->
+        <!-- V1 3-nav Desktop Sidebar with monochrome 1.3pt vector PathIcons + frameless-above theme switcher -->
         <Grid x:Name="SidebarPanel" Grid.Column="0" Background="{ThemeResource FlxBgSidebar}" Padding="8,12,8,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -25,29 +25,47 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="flx" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" VerticalAlignment="Center" />
-                <Button x:Name="SidebarCollapseBtn" Grid.Column="1" Width="26" Height="26" Padding="0" Content="‹"
-                        ToolTipService.ToolTip="Collapse Sidebar" AutomationProperties.Name="Collapse Sidebar" />
+                <TextBlock x:Name="BrandTitleText" Grid.Column="0" Text="flx" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{ThemeResource FlxTextPrimary}" VerticalAlignment="Center" />
+                <Button x:Name="SidebarCollapseBtn" Grid.Column="1" Width="26" Height="26" Padding="0" Click="OnSidebarCollapseClick"
+                        ToolTipService.ToolTip="Collapse Sidebar" AutomationProperties.Name="Collapse Sidebar">
+                    <PathIcon Width="14" Height="14" Data="M4,5 H20 V19 H4 Z M9,5 V19" />
+                </Button>
             </Grid>
 
             <StackPanel Grid.Row="1" Spacing="2">
-                <Button x:Name="NavHomeBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                    <TextBlock Text="Home" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="NavHomeBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNavHomeClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Width="15" Height="15" Data="M3,10.5 L12,3 L21,10.5 V20 H14.5 V14 H9.5 V20 H3 Z" />
+                        <TextBlock x:Name="NavHomeText" Text="Home" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Button>
-                <Button x:Name="NavProxyBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                    <TextBlock Text="Proxy" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="NavProxyBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNavProxyClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Width="15" Height="15" Data="M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 Z M3,12 H21 M12,3 A14,14 0 0 1 12,21" />
+                        <TextBlock x:Name="NavProxyText" Text="Proxy" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Button>
-                <Button x:Name="NavMeshBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                    <TextBlock Text="Mesh" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="NavMeshBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNavMeshClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Width="15" Height="15" Data="M6,6 A2.5,2.5 0 1 0 6,11 A2.5,2.5 0 1 0 6,6 Z M18,6 A2.5,2.5 0 1 0 18,11 A2.5,2.5 0 1 0 18,6 Z M12,15 A2.5,2.5 0 1 0 12,20 A2.5,2.5 0 1 0 12,15 Z M8.5,8.5 H15.5 M7.5,10.5 L11,15.5 M16.5,10.5 L13,15.5" />
+                        <TextBlock x:Name="NavMeshText" Text="Mesh" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Button>
             </StackPanel>
 
             <StackPanel Grid.Row="2" Spacing="2">
-                <Button x:Name="NavFeedbackBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                    <TextBlock Text="Feedback" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="NavFeedbackBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNavFeedbackClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Width="15" Height="15" Data="M4,5 H20 V16 H9 L4,20 Z" />
+                        <TextBlock x:Name="NavFeedbackText" Text="Feedback" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Button>
-                <Button x:Name="NavSettingsBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-                    <TextBlock Text="Settings" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                <Button x:Name="NavSettingsBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnNavSettingsClick">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Width="15" Height="15" Data="M12,8.5 A3.5,3.5 0 1 0 12,15.5 A3.5,3.5 0 1 0 12,8.5 Z M12,3 V5 M12,19 V21 M3,12 H5 M19,12 H21" />
+                        <TextBlock x:Name="NavSettingsText" Text="Settings" MaxLines="1" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </Button>
                 <!-- Approved frameless-above sidebar bottom quick theme switcher (zero horizontal divider line above it) -->
                 <Border x:Name="SidebarThemeSwitcher" Margin="0,6,0,0" Padding="2" CornerRadius="7"
@@ -58,22 +76,21 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Button x:Name="ThemeSystemBtn" Grid.Column="0" Height="24" HorizontalAlignment="Stretch" Padding="0"
+                        <Button x:Name="ThemeSystemBtn" Grid.Column="0" Height="24" HorizontalAlignment="Stretch" Padding="0" Click="OnThemeSystemClick"
                                 ToolTipService.ToolTip="Theme: System" AutomationProperties.Name="Theme: System">
                             <PathIcon Width="14" Height="14" Data="M3,6.5 A2,2 0 0 1 5,4.5 H19 A2,2 0 0 1 21,6.5 V14.5 A2,2 0 0 1 19,16.5 H5 A2,2 0 0 1 3,14.5 Z M8.5,20 H15.5 M12,16.5 V20" />
                         </Button>
-                        <Button x:Name="ThemeLightBtn" Grid.Column="1" Height="24" HorizontalAlignment="Stretch" Padding="0"
+                        <Button x:Name="ThemeLightBtn" Grid.Column="1" Height="24" HorizontalAlignment="Stretch" Padding="0" Click="OnThemeLightClick"
                                 ToolTipService.ToolTip="Theme: Light" AutomationProperties.Name="Theme: Light">
                             <PathIcon Width="14" Height="14" Data="M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 Z M12,2.5 V4.5 M12,19.5 V21.5 M4.93,4.93 L6.34,6.34 M17.66,17.66 L19.07,19.07 M2.5,12 H4.5 M19.5,12 H21.5 M4.93,19.07 L6.34,17.66 M17.66,6.34 L19.07,4.93" />
                         </Button>
-                        <Button x:Name="ThemeDarkBtn" Grid.Column="2" Height="24" HorizontalAlignment="Stretch" Padding="0"
+                        <Button x:Name="ThemeDarkBtn" Grid.Column="2" Height="24" HorizontalAlignment="Stretch" Padding="0" Click="OnThemeDarkClick"
                                 ToolTipService.ToolTip="Theme: Dark" AutomationProperties.Name="Theme: Dark">
                             <PathIcon Width="14" Height="14" Data="M20.2,14.5 A8.2,8.2 0 1 1 9.5,3.8 A7.566,7.566 0 0 0 20.2,14.5 Z" />
                         </Button>
                     </Grid>
                 </Border>
-                <!-- Collapsed sidebar single cycle icon button -->
-                <Button x:Name="SidebarThemeCycleBtn" Height="36" HorizontalAlignment="Stretch" Visibility="Collapsed"
+                <Button x:Name="SidebarThemeCycleBtn" Height="36" HorizontalAlignment="Stretch" Visibility="Collapsed" Click="OnThemeCycleClick"
                         ToolTipService.ToolTip="Theme: System" AutomationProperties.Name="Theme: System">
                     <PathIcon x:Name="SidebarThemeCycleIcon" Width="17" Height="17"
                               Data="M3,6.5 A2,2 0 0 1 5,4.5 H19 A2,2 0 0 1 21,6.5 V14.5 A2,2 0 0 1 19,16.5 H5 A2,2 0 0 1 3,14.5 Z M8.5,20 H15.5 M12,16.5 V20" />
@@ -81,68 +98,205 @@
             </StackPanel>
         </Grid>
 
-        <!-- 0.5px Retina Hairline Divider -->
-        <Border Grid.Column="1" Width="0.5" Background="{ThemeResource FlxBorderHairline}" />
+        <!-- 0.5px Retina Hairline Divider & Draggable Sidebar Resizer (Double-click resets width) -->
+        <Border x:Name="SidebarResizer" Grid.Column="1" Width="4" Background="Transparent"
+                DoubleTapped="OnSidebarResizerDoubleTapped">
+            <Border Width="0.5" HorizontalAlignment="Center" Background="{ThemeResource FlxBorderHairline}" />
+        </Border>
 
-        <!-- Primary Stage: Home 4-Column 3-Line Summary + Desktop Takeover Switch + Pushed 6-Tab Settings -->
-        <ScrollViewer Grid.Column="2" Padding="22,18,22,18">
-            <StackPanel MaxWidth="720" Spacing="13">
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="flx" FontSize="17" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}"
-                               MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                        <Button x:Name="TakeoverSysProxyBtn" Content="System Proxy" />
-                        <Button x:Name="TakeoverTunBtn" Content="Virtual NIC (Wintun)" />
-                        <Button x:Name="MasterToggleBtn" Content="Connect"
-                                Background="{ThemeResource FlxPrimaryCtaBg}"
-                                Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+        <!-- Main Interactive Stage Container (Home Scene 0/1/2/5 + Proxy + Mesh + Pushed 6-Tab Settings + Toast Overlay) -->
+        <Grid Grid.Column="2">
+            <ScrollViewer Padding="22,18,22,18">
+                <StackPanel MaxWidth="760" Spacing="13">
+                    <!-- Scene 0 Centered 2-Card Welcome -->
+                    <StackPanel x:Name="Scene0WelcomePanel" Spacing="14" Padding="0,28,0,12">
+                        <TextBlock x:Name="Scene0TitleText" Text="Get started with flx" FontSize="20" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" Foreground="{ThemeResource FlxTextPrimary}" />
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="Scene0ProxyTitleText" Text="Proxy Internet" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                    <TextBlock x:Name="Scene0ProxyDescText" Text="Import a subscription or node for encrypted rule-based browsing" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource FlxTextSecondary}" />
+                                    <Button x:Name="Scene0AddProxyBtn" Content="+ Add Subscription or Node" Click="OnOpenAddUniversalClick"
+                                            Background="{ThemeResource FlxPrimaryCtaBg}" Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="1" Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="16">
+                                <StackPanel Spacing="10">
+                                    <TextBlock x:Name="Scene0MeshTitleText" Text="Device Mesh" FontSize="14" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                    <TextBlock x:Name="Scene0MeshDescText" Text="Connect computers, phones, and servers into a private direct network" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource FlxTextSecondary}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="Scene0AddDeviceBtn" Content="+ Add Device" Click="OnOpenPairConnectClick"
+                                                Background="{ThemeResource FlxPrimaryCtaBg}" Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                                        <Button x:Name="Scene0ShareLinkBtn" Content="Share Link" Click="OnOpenPairShareClick" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <TextBlock x:Name="Scene0CaptionText" Text="Once configured, Home automatically switches to live network overview"
+                                   FontSize="12" HorizontalAlignment="Center" Foreground="{ThemeResource FlxTextMuted}" />
                     </StackPanel>
-                </Grid>
 
-                <!-- Home 4-Column 3-Line Summary Card (Zero Shadows, 0.5px Hairline) -->
-                <Border Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Padding="12" Spacing="3">
-                            <TextBlock Text="Proxy Mode" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellModeVal" Text="Rule" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellModeSub" Text="Routing rules active" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
-                            <TextBlock Text="Exit Scope" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellScopeVal" Text="All Nodes" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellScopeSub" Text="Auto select pool" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
-                            <TextBlock Text="Node Strategy" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellStratVal" Text="Fastest" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellStratSub" Text="Lowest RTT" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="3" Padding="12" Spacing="3" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
-                            <TextBlock Text="Active Exit" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellExitVal" Text="Off" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="CellExitSub" Text="Enable proxy to route" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" MaxLines="1" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                    <!-- Active Home Stage (Overview | Topology + Degraded Wintun Banner + Hero + 4 Interactive Cells + Mesh) -->
+                    <StackPanel x:Name="HomeStagePanel" Spacing="13" Visibility="Collapsed">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                <Button x:Name="HomeOverviewBtn" Content="Overview" Click="OnHomeOverviewClick" />
+                                <Button x:Name="HomeTopologyBtn" Content="Topology" Click="OnHomeTopologyClick" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="TakeoverSysProxyBtn" Content="System Proxy" Click="OnTakeoverSysProxyClick" />
+                                <Button x:Name="TakeoverTunBtn" Content="Virtual NIC (Wintun)" Click="OnTakeoverTunClick" />
+                                <Button x:Name="MasterToggleBtn" Content="Connect" Click="OnMasterToggleClick"
+                                        Background="{ThemeResource FlxPrimaryCtaBg}" Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                            </StackPanel>
+                        </Grid>
 
-                <!-- Pushed Settings Container (6 V1 Tabs: General / Open Access / Permissions / Logs / Advanced / About) -->
-                <Border x:Name="SettingsContainer" Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="14">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Settings · General / Open Access / Permissions / Logs / Advanced / About" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
-                        <TextBlock Text="Wintun Virtual NIC · Windows Defender Firewall · Open Access (stdio + HTTP + CLI) · .flxbackup Export/Import" FontSize="11.5" Foreground="{ThemeResource FlxTextSecondary}" />
+                        <!-- Scene 5 Degraded Wintun/Firewall Banner -->
+                        <Border x:Name="DegradedTunBanner" Visibility="Collapsed" Background="{ThemeResource FlxBgCard}"
+                                BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="12">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="DegradedTunText" Grid.Column="0" Text="Virtual NIC requires Wintun driver &amp; Firewall permission" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                <Button x:Name="DegradedFallbackBtn" Grid.Column="1" Content="Use System Proxy" Click="OnDegradedFallbackClick" />
+                                <Button x:Name="DegradedAuthBtn" Grid.Column="2" Content="Authorize" Click="OnDegradedAuthorizeClick"
+                                        Background="{ThemeResource FlxPrimaryCtaBg}" Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Hero + 4-Column Interactive Flyout Summary Card -->
+                        <Border Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10">
+                            <StackPanel>
+                                <Grid Padding="14,12,14,10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock x:Name="HeroTitleText" Text="Proxy Off" FontSize="15" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                        <TextBlock x:Name="HeroSubtitleText" Text="Direct connection without flx proxy" FontSize="12" Foreground="{ThemeResource FlxTextSecondary}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0,0.5,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="CellModeBtn" Grid.Column="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12" Click="OnCellModeClick">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock x:Name="CellModeLabel" Text="Proxy Mode" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                                            <TextBlock x:Name="CellModeVal" Text="Rule" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                            <TextBlock x:Name="CellModeSub" Text="Routing rules active" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="CellScopeBtn" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12" Click="OnCellScopeClick"
+                                            BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock x:Name="CellScopeLabel" Text="Exit Scope" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                                            <TextBlock x:Name="CellScopeVal" Text="All Nodes" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                            <TextBlock x:Name="CellScopeSub" Text="Auto select pool" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="CellStratBtn" Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12" Click="OnCellStrategyClick"
+                                            BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock x:Name="CellStratLabel" Text="Node Strategy" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                                            <TextBlock x:Name="CellStratVal" Text="Fastest" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                            <TextBlock x:Name="CellStratSub" Text="Lowest RTT" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="CellExitBtn" Grid.Column="3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12" Click="OnNavProxyClick"
+                                            BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5,0,0,0">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock x:Name="CellExitLabel" Text="Active Exit" FontSize="11" Foreground="{ThemeResource FlxTextMuted}" />
+                                            <TextBlock x:Name="CellExitVal" Text="Off" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FlxTextPrimary}" />
+                                            <TextBlock x:Name="CellExitSub" Text="Enable proxy to route" FontSize="11" Foreground="{ThemeResource FlxTextSecondary}" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Home Topology Canvas & Home Mesh Section -->
+                        <Border x:Name="TopologyCanvasBorder" Visibility="Collapsed" Height="220" Background="{ThemeResource FlxBgCard}"
+                                BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="14">
+                            <TextBlock x:Name="TopologyStatusText" Text="Topology" Foreground="{ThemeResource FlxTextSecondary}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <Border x:Name="HomeMeshCard" Background="{ThemeResource FlxBgCard}" BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="14">
+                            <StackPanel x:Name="HomeMeshList" Spacing="8" />
+                        </Border>
                     </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+
+                    <!-- Proxy Stage (Nodes & Subscriptions / Rules / Rule DB) -->
+                    <StackPanel x:Name="ProxyStagePanel" Spacing="12" Visibility="Collapsed">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                <Button x:Name="ProxyTabNodesBtn" Content="Nodes" Click="OnProxyTabNodesClick" />
+                                <Button x:Name="ProxyTabRulesBtn" Content="Rules" Click="OnProxyTabRulesClick" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                <Button x:Name="ProxyAddBtn" Content="+" Click="OnOpenAddUniversalClick" Background="{ThemeResource FlxPrimaryCtaBg}" Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                                <Button x:Name="ProxyScanQrBtn" Content="Scan" Click="OnOpenQrScannerClick" />
+                                <Button x:Name="ProxySpeedtestBtn" Content="Test All" Click="OnSpeedtestAllClick" />
+                                <Button x:Name="ProxyRefreshBtn" Content="Refresh" Click="OnRefreshSubsClick" />
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel x:Name="ProxyContentHost" Spacing="8" />
+                    </StackPanel>
+
+                    <!-- Mesh Stage (Devices + LAN Circles + Pair + Edit Device) -->
+                    <StackPanel x:Name="MeshStagePanel" Spacing="12" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="MeshAddDeviceBtn" Content="+ Add Device" Click="OnOpenPairConnectClick" Background="{ThemeResource FlxPrimaryCtaBg}" Foreground="{ThemeResource FlxPrimaryCtaFg}" />
+                            <Button x:Name="MeshShareLinkBtn" Content="Share Link" Click="OnOpenPairShareClick" />
+                            <Button x:Name="MeshScanBtn" Content="Scan" Click="OnOpenQrScannerClick" />
+                            <Button x:Name="MeshEditSelfBtn" Content="Edit Device" Click="OnEditSelfDeviceClick" />
+                        </StackPanel>
+                        <StackPanel x:Name="MeshContentHost" Spacing="8" />
+                    </StackPanel>
+
+                    <!-- Pushed 6-Tab Settings Container (General / Open Access / Permissions / Logs / Advanced / About) -->
+                    <Border x:Name="SettingsContainer" Visibility="Collapsed" Background="{ThemeResource FlxBgCard}"
+                            BorderBrush="{ThemeResource FlxBorderHairline}" BorderThickness="0.5" CornerRadius="10" Padding="14">
+                        <StackPanel Spacing="10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="SettingsBackBtn" Content="Back" Click="OnSettingsBackClick" />
+                                <Button x:Name="SettingsTabGeneralBtn" Content="General" Click="OnSettingsTabClick" Tag="general" />
+                                <Button x:Name="SettingsTabOpenAccessBtn" Content="Open Access" Click="OnSettingsTabClick" Tag="open_access" />
+                                <Button x:Name="SettingsTabPermissionsBtn" Content="Permissions" Click="OnSettingsTabClick" Tag="permissions" />
+                                <Button x:Name="SettingsTabLogsBtn" Content="Activity Log" Click="OnSettingsTabClick" Tag="logs" />
+                                <Button x:Name="SettingsTabAdvancedBtn" Content="Advanced" Click="OnSettingsTabClick" Tag="advanced" />
+                                <Button x:Name="SettingsTabAboutBtn" Content="About" Click="OnSettingsTabClick" Tag="about" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <ComboBox x:Name="LanguageSelectorBox" Width="210" SelectionChanged="OnLanguageSelectionChanged" />
+                                <ProgressRing x:Name="LanguageLoadingRing" Width="16" Height="16" IsActive="False" Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel x:Name="SettingsTabBodyHost" Spacing="8" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Logo-Free Capsule / 14px Multi-line Toast Overlay (Zero App Icon) -->
+            <Border x:Name="ToastOverlayBorder" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,18,18" Padding="14,8,14,8" CornerRadius="999" Background="#1A1A1A" IsHitTestVisible="False">
+                <TextBlock x:Name="ToastOverlayText" Foreground="#F5F5F5" FontSize="12.5" TextWrapping="Wrap" MaxWidth="360" />
+            </Border>
+        </Grid>
     </Grid>
 </Window>
