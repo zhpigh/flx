@@ -5,24 +5,19 @@ package dev.flx.android.ui;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
  * 1:1 `flx-design.html` `.pop-menu` anchored `PopupWindow` dropdown for ALL unified search-bar
- * filter/sort buttons and inline selectors:
- * - Rounded 10dp card bg, 1px `borderStrong`, subtle elevation, active row highlight + vector check
- * - Left-aligned for left buttons, right-aligned for right buttons, maxHeight 240dp scrollable
- * - Automatically rotates anchor caret 0->180deg while open and restores on outside-tap/back dismiss.
+ * filter/sort buttons, inline selectors, and `⋯` More menus — backed by `FlxPopoverBubble`
+ * (seamless pointing arrow, soft floating shadow, full-screen backdrop scrim).
  */
 final class FlxDropdownPopup {
     interface OnPick { void onPick(String key); }
@@ -42,62 +37,52 @@ final class FlxDropdownPopup {
     ) {
         if (anchor == null) return;
         Context ctx = anchor.getContext();
-        ImageView caret = findCaret(anchor);
-
-        LinearLayout menu = new LinearLayout(ctx);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setBackground(FlxUiKit.roundedRect(ctx, p.bgCard, p.borderStrong, 10));
-        int vPad = FlxUiKit.dp(ctx, 4);
-        menu.setPadding(FlxUiKit.hairlinePx(ctx), vPad, FlxUiKit.hairlinePx(ctx), vPad);
-        menu.setElevation(FlxUiKit.dp(ctx, 6));
-        menu.setClipToOutline(true);
-
         LinearLayout list = new LinearLayout(ctx);
         list.setOrientation(LinearLayout.VERTICAL);
-        int minW = Math.max(FlxUiKit.dp(ctx, 148), anchor.getWidth());
+        int minW = Math.max(FlxUiKit.dp(ctx, 152), anchor.getWidth());
 
         final PopupWindow[] popRef = new PopupWindow[1];
         for (int i = 0; i < keys.length; i++) {
             final String k = keys[i];
             boolean sel = k != null && k.equals(activeKey);
-            list.addView(optionRow(ctx, p, labels[i], sel, false, minW, v -> {
+            list.addView(optionRow(ctx, p, labels[i], sel, false, false, minW, v -> {
                 if (popRef[0] != null) popRef[0].dismiss();
                 if (onPick != null) onPick.onPick(k);
             }));
         }
         if (extraLabel != null && onExtra != null) {
             list.addView(FlxUiKit.hairline(ctx, p, 2));
-            list.addView(optionRow(ctx, p, extraLabel, false, true, minW, v -> {
+            list.addView(optionRow(ctx, p, extraLabel, false, true, false, minW, v -> {
                 if (popRef[0] != null) popRef[0].dismiss();
                 onExtra.run();
             }));
         }
+        int popW = measureListWidth(ctx, list, minW);
+        popRef[0] = FlxPopoverBubble.showAnchored(anchor, p, list, popW, FlxUiKit.dp(ctx, 240), alignRight);
+    }
 
-        CappedScrollView sv = new CappedScrollView(ctx, FlxUiKit.dp(ctx, 240));
-        sv.addView(list, new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
-        menu.addView(sv, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+    /** Anchored `⋯` action popover menu with pointing arrow, shadow, and full-screen scrim. */
+    static void showActions(
+        View anchor, FlxPalette p, String[] labels, boolean[] dangers, Runnable[] actions
+    ) {
+        if (anchor == null || labels == null || actions == null) return;
+        Context ctx = anchor.getContext();
+        LinearLayout list = new LinearLayout(ctx);
+        list.setOrientation(LinearLayout.VERTICAL);
+        int minW = FlxUiKit.dp(ctx, 154);
 
-        menu.measure(
-            View.MeasureSpec.makeMeasureSpec(ctx.getResources().getDisplayMetrics().widthPixels - FlxUiKit.dp(ctx, 24), View.MeasureSpec.AT_MOST),
-            View.MeasureSpec.makeMeasureSpec(FlxUiKit.dp(ctx, 260), View.MeasureSpec.AT_MOST)
-        );
-        int popW = Math.max(minW, menu.getMeasuredWidth());
-        PopupWindow pop = new PopupWindow(menu, popW, ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        pop.setOutsideTouchable(true);
-        pop.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        pop.setElevation(FlxUiKit.dp(ctx, 6));
-        pop.setOnDismissListener(() -> { if (caret != null) caret.setRotation(0f); });
-        popRef[0] = pop;
-
-        if (!anchor.isAttachedToWindow() || anchor.getWindowToken() == null) return;
-        if (caret != null) caret.setRotation(180f);
-        int xOff = alignRight ? (anchor.getWidth() - popW) : 0;
-        try { pop.showAsDropDown(anchor, xOff, FlxUiKit.dp(ctx, 4)); }
-        catch (Throwable ignored) { if (caret != null) caret.setRotation(0f); }
+        final PopupWindow[] popRef = new PopupWindow[1];
+        for (int i = 0; i < labels.length && i < actions.length; i++) {
+            boolean danger = dangers != null && i < dangers.length && dangers[i];
+            if (danger && i > 0) list.addView(FlxUiKit.hairline(ctx, p, 2));
+            final Runnable act = actions[i];
+            list.addView(optionRow(ctx, p, labels[i], false, false, danger, minW, v -> {
+                if (popRef[0] != null) popRef[0].dismiss();
+                if (act != null) act.run();
+            }));
+        }
+        int popW = measureListWidth(ctx, list, minW);
+        popRef[0] = FlxPopoverBubble.showAnchored(anchor, p, list, popW, FlxUiKit.dp(ctx, 240), true);
     }
 
     static LinearLayout caretButton(
@@ -137,13 +122,17 @@ final class FlxDropdownPopup {
         return btn;
     }
 
-    private static ImageView findCaret(View anchor) {
-        Object tag = anchor.getTag();
-        return tag instanceof ImageView ? (ImageView) tag : null;
+    private static int measureListWidth(Context ctx, LinearLayout list, int minW) {
+        int maxW = ctx.getResources().getDisplayMetrics().widthPixels - FlxUiKit.dp(ctx, 32);
+        list.measure(
+            View.MeasureSpec.makeMeasureSpec(maxW, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(FlxUiKit.dp(ctx, 260), View.MeasureSpec.AT_MOST)
+        );
+        return Math.max(minW, Math.min(maxW, list.getMeasuredWidth() + FlxUiKit.dp(ctx, 8)));
     }
 
     private static View optionRow(
-        Context ctx, FlxPalette p, String label, boolean selected, boolean muted, int minW, View.OnClickListener onClick
+        Context ctx, FlxPalette p, String label, boolean selected, boolean muted, boolean danger, int minW, View.OnClickListener onClick
     ) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -155,6 +144,7 @@ final class FlxDropdownPopup {
         row.setOnClickListener(onClick);
 
         TextView tv = FlxUiKit.label(ctx, p, label, 13, muted);
+        if (danger) tv.setTextColor(p.statusDanger);
         if (selected) tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
@@ -171,13 +161,5 @@ final class FlxDropdownPopup {
             row.addView(chk);
         }
         return row;
-    }
-
-    private static final class CappedScrollView extends ScrollView {
-        private final int maxH;
-        CappedScrollView(Context ctx, int maxH) { super(ctx); this.maxH = maxH; }
-        @Override protected void onMeasure(int wSpec, int hSpec) {
-            super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST));
-        }
     }
 }

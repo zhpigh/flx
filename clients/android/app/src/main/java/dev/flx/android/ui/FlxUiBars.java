@@ -115,6 +115,7 @@ final class FlxUiBars {
 
         if (leftLabel != null) {
             LinearLayout lBtn = FlxDropdownPopup.caretButton(ctx, p, leftLabel, 12, false, onLeft);
+            lBtn.setContentDescription("flx_filter_left");
             lBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
             ));
@@ -154,6 +155,7 @@ final class FlxUiBars {
                     onRight.onClick(v);
                 }
             });
+            rBtn.setContentDescription("flx_filter_right");
             rBtn.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT
             ));

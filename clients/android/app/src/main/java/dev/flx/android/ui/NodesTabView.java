@@ -43,8 +43,8 @@ public final class NodesTabView {
         void onPickQrImage();
         void onPingAll();
         void onRefreshSub(String groupKey);
-        void onOpenSubMenu(String groupKey);
-        void onOpenNodeMenu(FlxNode node);
+        void onOpenSubMenu(View anchor, String groupKey);
+        void onOpenNodeMenu(View anchor, FlxNode node);
         void onSelectNode(String nodeId);
         void onRemoveNode(String nodeId);
     }
@@ -200,7 +200,7 @@ public final class NodesTabView {
 
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.SPEED, v -> cb.onPingAll()));
         topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.REFRESH, v -> cb.onRefreshSub(grpKey)));
-        topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenSubMenu(grpKey)));
+        topRow.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenSubMenu(v, grpKey)));
         hdrWrap.addView(topRow);
 
         // Sub-row: host + usage/expiry
@@ -298,7 +298,7 @@ public final class NodesTabView {
         rtt.setPadding(FlxUiKit.dp(ctx, 6), 0, FlxUiKit.dp(ctx, 4), 0);
         row.addView(rtt);
 
-        row.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenNodeMenu(node)));
+        row.addView(miniIconBtn(ctx, p, FlxIcons.Kind.MORE, v -> cb.onOpenNodeMenu(v, node)));
         return row;
     }
 

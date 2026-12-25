@@ -61,11 +61,11 @@ public final class FlxNavHeader {
             if (isNodes) {
                 bar.addView(FlxUiKit.groupedActionPill(act, p,
                     new FlxIcons.Kind[]{FlxIcons.Kind.SPEED, FlxIcons.Kind.REFRESH, FlxIcons.Kind.MORE},
-                    new View.OnClickListener[]{v -> ha.onPingAll(), v -> ha.onRefreshAll(), v -> ha.onProxyMore()}));
+                    new View.OnClickListener[]{v -> ha.onPingAll(), v -> ha.onRefreshAll(), ha::onProxyMore}));
             } else {
                 bar.addView(FlxUiKit.groupedActionPill(act, p,
                     new FlxIcons.Kind[]{FlxIcons.Kind.PROBE, FlxIcons.Kind.MORE},
-                    new View.OnClickListener[]{v -> ha.onToggleRuleProbe(), v -> ha.onRulesGlobalMore()}));
+                    new View.OnClickListener[]{v -> ha.onToggleRuleProbe(), ha::onRulesGlobalMore}));
             }
         } else if (currentTab == 2) {
             TextView title = FlxUiKit.heading(act, p, s.t("tab.mesh"), 18);
@@ -107,7 +107,7 @@ public final class FlxNavHeader {
                 eLp.setMarginEnd(FlxUiKit.dp(act, 6));
                 exp.setLayoutParams(eLp);
                 bar.addView(exp);
-                bar.addView(FlxUiKit.squareIconButton(act, p, FlxIcons.Kind.MORE, false, v -> ha.onLogsMore()));
+                bar.addView(FlxUiKit.squareIconButton(act, p, FlxIcons.Kind.MORE, false, ha::onLogsMore));
             } else {
                 View spacer = new View(act);
                 spacer.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(act, 48), 1));

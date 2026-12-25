@@ -114,10 +114,12 @@ final class FlxActivityActions {
     }
 
     /** Launches built-in pure Apache-2.0 `FlxQrScannerActivity` (never delegates externally). */
+    @SuppressWarnings("deprecation")
     static void launchQrScanner(Activity act, String mode) {
         Intent scan = new Intent(act, FlxQrScannerActivity.class);
         scan.putExtra(FlxQrScannerActivity.EXTRA_MODE, mode == null ? "any" : mode);
         act.startActivityForResult(scan, REQ_SCAN_QR);
+        act.overridePendingTransition(0, 0);
     }
 
     static void decodeQrFromImageUri(

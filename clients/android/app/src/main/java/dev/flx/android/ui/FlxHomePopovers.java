@@ -5,19 +5,16 @@ package dev.flx.android.ui;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxNode;
@@ -39,19 +36,11 @@ import java.util.Map;
  * - Home `节点策略` anchored popover (`速度优先 / 故障转移 / 随机均衡 / 手动指定`).
  */
 final class FlxHomePopovers {
-    private static PopupWindow activePopup;
-
     private FlxHomePopovers() { }
 
-    static void dismissActive() {
-        PopupWindow p = activePopup;
-        activePopup = null;
-        if (p != null) {
-            try { if (p.isShowing()) p.dismiss(); } catch (Throwable ignored) { }
-        }
-    }
+    static void dismissActive() { FlxPopoverBubble.dismissActive(); }
 
-    static boolean isShowing() { return activePopup != null && activePopup.isShowing(); }
+    static boolean isShowing() { return FlxPopoverBubble.isShowing(); }
 
     /** Unbiased Home top-right `[ + ]` anchored popover (`flx-design.html:16482-16506`). */
     static void showHomePlusMenu(
@@ -313,29 +302,7 @@ final class FlxHomePopovers {
     private static PopupWindow showAnchored(
         View anchor, Activity act, FlxPalette p, View content, int widthPx, int capHeightPx, boolean alignRight
     ) {
-        int[] loc = new int[2]; anchor.getLocationOnScreen(loc);
-        int bottomSafeY = FlxUiBars.computeVisibleHeightPx(act) - FlxUiBars.resolveNavBarInsetPx(act) - FlxUiKit.dp(act, 72);
-        int maxH = Math.min(capHeightPx, Math.max(FlxUiKit.dp(act, 140), bottomSafeY - (loc[1] + anchor.getHeight()) - FlxUiKit.dp(act, 6)));
-        LinearLayout menu = new LinearLayout(act); menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setBackground(FlxUiKit.roundedRect(act, p.bgCard, p.borderStrong, 10));
-        int vPad = FlxUiKit.dp(act, 4); menu.setPadding(FlxUiKit.hairlinePx(act), vPad, FlxUiKit.hairlinePx(act), vPad);
-        menu.setElevation(FlxUiKit.dp(act, 6)); menu.setClipToOutline(true);
-        BoundedScrollView sv = new BoundedScrollView(act, maxH);
-        sv.addView(content, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        menu.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        PopupWindow pop = new PopupWindow(menu, widthPx, ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        pop.setOutsideTouchable(true); pop.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); pop.setElevation(FlxUiKit.dp(act, 6));
-        ImageView caret = anchor.getTag() instanceof ImageView ? (ImageView) anchor.getTag() : null;
-        pop.setOnDismissListener(() -> { if (activePopup == pop) activePopup = null; if (caret != null) caret.setRotation(0f); });
-        activePopup = pop;
-        Runnable showNow = () -> {
-            if (act.isFinishing() || act.isDestroyed() || !anchor.isAttachedToWindow() || anchor.getWindowToken() == null) return;
-            if (caret != null) caret.setRotation(180f);
-            try { pop.showAsDropDown(anchor, alignRight ? (anchor.getWidth() - widthPx) : 0, FlxUiKit.dp(act, 4)); }
-            catch (Throwable ignored) { if (caret != null) caret.setRotation(0f); }
-        };
-        if (anchor.isAttachedToWindow() && anchor.getWindowToken() != null) showNow.run(); else anchor.post(showNow);
-        return pop;
+        return FlxPopoverBubble.showAnchored(anchor, p, content, widthPx, capHeightPx, alignRight);
     }
 
     private static View plusMenuItem(Activity act, FlxPalette p, FlxIcons.Kind icon, int iconColor, String title, String sub, View.OnClickListener onClick) {
@@ -363,11 +330,5 @@ final class FlxHomePopovers {
     private static void addCheckIcon(Activity act, FlxPalette p, LinearLayout row) {
         ImageView chk = new ImageView(act); int sz = FlxUiKit.dp(act, 14); chk.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHECK, p.textPrimary, sz));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(sz, sz); lp.setMarginStart(FlxUiKit.dp(act, 6)); chk.setLayoutParams(lp); row.addView(chk);
-    }
-
-    private static final class BoundedScrollView extends ScrollView {
-        private final int maxH;
-        BoundedScrollView(Activity ctx, int maxH) { super(ctx); this.maxH = maxH; }
-        @Override protected void onMeasure(int wSpec, int hSpec) { super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST)); }
     }
 }

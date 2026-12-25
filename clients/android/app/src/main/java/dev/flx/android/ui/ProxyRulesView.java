@@ -48,7 +48,7 @@ public final class ProxyRulesView {
         void onOpenAddRuleSheet();
         void onOpenAddRuleWithDomain(String domain);
         void onOpenEditRuleSheet(UserRule rule);
-        void onOpenRuleMenu(UserRule rule, int index, int total);
+        void onOpenRuleMenu(View anchor, UserRule rule, int index, int total);
         void onOpenFallbackMenu();
         void onOpenRuleDbSheet();
         void onCheckRuleDbUpdate();
@@ -259,7 +259,7 @@ public final class ProxyRulesView {
         mIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.MORE, p.textSecondary, FlxUiKit.dp(ctx, 15)));
         mIc.setLayoutParams(new FrameLayout.LayoutParams(FlxUiKit.dp(ctx, 15), FlxUiKit.dp(ctx, 15), Gravity.CENTER));
         more.addView(mIc);
-        more.setOnClickListener(v -> cb.onOpenRuleMenu(r, idx, total));
+        more.setOnClickListener(v -> cb.onOpenRuleMenu(v, r, idx, total));
         row.addView(more);
         wrap.addView(row);
 

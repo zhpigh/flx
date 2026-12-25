@@ -22,6 +22,7 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.window.OnBackInvokedDispatcher;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -48,6 +49,7 @@ public final class FlxQrScannerActivity extends Activity {
     private ImageView torchIcon;
     private FlxQrCameraController cameraController;
     private FlxEdgeSwipeBack swipeBack;
+    private FlxNavTransitionHost navHost;
     private String scanMode = "any";
     private FlxStrings strings;
     private final AtomicBoolean delivered = new AtomicBoolean(false);
@@ -66,7 +68,10 @@ public final class FlxQrScannerActivity extends Activity {
             w.setNavigationBarColor(Color.BLACK);
         }
         swipeBack = new FlxEdgeSwipeBack(this);
-        setContentView(buildContentView());
+        if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::dismissAnimated);
+        navHost = new FlxNavTransitionHost(this, null, buildContentView(), Color.BLACK);
+        setContentView(navHost);
+        navHost.animatePush();
         cameraController = new FlxQrCameraController(this, previewView,
             payload -> runOnUiThread(() -> deliverScanResult(payload)));
 
@@ -129,17 +134,13 @@ public final class FlxQrScannerActivity extends Activity {
         return root;
     }
 
-    @Override
-    public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (swipeBack != null && swipeBack.onTouchEvent(ev, getResources().getDisplayMetrics().widthPixels, true, this::finish)) {
-            MotionEvent cancel = MotionEvent.obtain(ev);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
-            super.dispatchTouchEvent(cancel);
-            cancel.recycle();
-            return true;
-        }
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (swipeBack != null && swipeBack.dispatchActivityTouch(ev, getResources().getDisplayMetrics().widthPixels, true, navHost, this::finishWithoutTransition, super::dispatchTouchEvent)) return true;
         return super.dispatchTouchEvent(ev);
     }
+    @SuppressWarnings("deprecation") @Override public void onBackPressed() { dismissAnimated(); }
+    private void dismissAnimated() { if (navHost != null) navHost.animatePop(this::finishWithoutTransition); else finishWithoutTransition(); }
+    @SuppressWarnings("deprecation") private void finishWithoutTransition() { finish(); overridePendingTransition(0, 0); }
 
     private LinearLayout buildTopBar() {
         LinearLayout topBar = new LinearLayout(this);
@@ -155,7 +156,7 @@ public final class FlxQrScannerActivity extends Activity {
         backBtn.setGravity(Gravity.CENTER_VERTICAL);
         backBtn.setBackground(FlxUiKit.roundedRect(this, 0x66000000, 0x33FFFFFF, 16));
         backBtn.setPadding(FlxUiKit.dp(this, 10), FlxUiKit.dp(this, 6), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 6));
-        backBtn.setOnClickListener(v -> finish());
+        backBtn.setOnClickListener(v -> dismissAnimated());
         ImageView bIc = new ImageView(this);
         bIc.setImageDrawable(FlxIcons.create(FlxIcons.Kind.BACK, Color.WHITE, FlxUiKit.dp(this, 16)));
         bIc.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(this, 16), FlxUiKit.dp(this, 16)));
@@ -382,18 +383,13 @@ public final class FlxQrScannerActivity extends Activity {
         out.putExtra(EXTRA_RESULT, payload);
         out.putExtra(EXTRA_MODE, scanMode);
         setResult(RESULT_OK, out);
-        finish();
+        dismissAnimated();
     }
 
     private final TextureView.SurfaceTextureListener surfaceListener = new TextureView.SurfaceTextureListener() {
-        @Override public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) {
-            if (hasCameraPermission() && cameraController != null) cameraController.openCamera();
-        }
+        @Override public void onSurfaceTextureAvailable(SurfaceTexture st, int w, int h) { if (hasCameraPermission() && cameraController != null) cameraController.openCamera(); }
         @Override public void onSurfaceTextureSizeChanged(SurfaceTexture st, int w, int h) { }
-        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) {
-            if (cameraController != null) cameraController.closeCamera();
-            return true;
-        }
+        @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture st) { if (cameraController != null) cameraController.closeCamera(); return true; }
         @Override public void onSurfaceTextureUpdated(SurfaceTexture st) { }
     };
 }

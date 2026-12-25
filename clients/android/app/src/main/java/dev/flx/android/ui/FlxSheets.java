@@ -26,15 +26,15 @@ public final class FlxSheets {
         void onAddRule();
         void onPingAll();
         void onRefreshAll();
-        void onProxyMore();
+        void onProxyMore(View anchor);
         void onToggleRuleProbe();
-        void onRulesGlobalMore();
+        void onRulesGlobalMore(View anchor);
         void onOpenPairSheet();
         void onSelectProxySub(String sub);
         void onSettingsBack();
         void onRefreshPermissions();
         void onExportLogs();
-        void onLogsMore();
+        void onLogsMore(View anchor);
         void onOpenAiLogs();
         void onSelectOpenAccessTab(String tab);
         void onLogFilterSelect(String filter);
@@ -46,7 +46,7 @@ public final class FlxSheets {
 
     private FlxSheets() { }
 
-    public static boolean isShowing() { return (activeDialog != null && activeDialog.isShowing()) || FlxHomePopovers.isShowing(); }
+    public static boolean isShowing() { return (activeDialog != null && activeDialog.isShowing()) || FlxPopoverBubble.isShowing(); }
 
     public static void bindFabView(View fab) {
         boundFab = fab;
@@ -54,7 +54,7 @@ public final class FlxSheets {
     }
 
     public static void dismissActive() {
-        FlxHomePopovers.dismissActive();
+        FlxPopoverBubble.dismissActive();
         Dialog d = activeDialog;
         activeDialog = null;
         if (boundFab != null) boundFab.setVisibility(View.VISIBLE);
@@ -202,12 +202,12 @@ public final class FlxSheets {
     }
 
     public static void showRulesGlobalMoreSheet(
-        Activity act, FlxPalette p, FlxStrings s, boolean probeActive, boolean allExpanded,
+        View anchor, FlxPalette p, FlxStrings s, boolean probeActive, boolean allExpanded,
         Runnable onToggleProbe, Runnable onToggleExpandAll, Runnable onDuplicateGroup, Runnable onBatchDelete
     ) {
         dismissActive();
-        track(FlxRuleSheets.showRulesGlobalMoreSheet(act, p, s, probeActive, allExpanded,
-            onToggleProbe, onToggleExpandAll, onDuplicateGroup, onBatchDelete));
+        FlxRuleSheets.showRulesGlobalMoreSheet(anchor, p, s, probeActive, allExpanded,
+            onToggleProbe, onToggleExpandAll, onDuplicateGroup, onBatchDelete);
     }
 
     public static void showRuleDbSheet(Activity act, FlxPalette p, FlxStrings s, V1RuntimeState v1, Runnable onChanged) {
@@ -350,10 +350,10 @@ public final class FlxSheets {
     }
 
     public static void showRuleMenu(
-        Activity act, FlxPalette p, FlxStrings s, UserRule r, int idx, int total, ProxyRulesView.Callbacks cb
+        View anchor, FlxPalette p, FlxStrings s, UserRule r, int idx, int total, ProxyRulesView.Callbacks cb
     ) {
         dismissActive();
-        track(FlxRuleSheets.showRuleRowMenu(act, p, s, r, idx, total, cb));
+        FlxRuleSheets.showRuleRowMenu(anchor, p, s, r, idx, total, cb);
     }
 
     static View pickRow(

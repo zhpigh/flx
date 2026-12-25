@@ -10,6 +10,7 @@ import dev.flx.android.model.FlxNode;
 import dev.flx.android.qr.FlxQrDecoder;
 import dev.flx.android.qr.FlxQrEncoder;
 import dev.flx.android.ui.FlxEdgeSwipeBack;
+import dev.flx.android.ui.FlxPopoverBubble;
 import dev.flx.android.ui.FlxOpenAccessCatalog;
 import dev.flx.android.ui.FlxStrings;
 import dev.flx.android.ui.FlxStringsExtra;
@@ -306,7 +307,22 @@ public final class JvmSelfTest {
             || FlxEdgeSwipeBack.shouldTriggerForTest(18f, 220f, 900f, 1300f, 1080, 96, 192)) {
             throw new AssertionError("Edge swipe-back gesture detector failed geometry check");
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + 1px OK");
+        if (Math.abs(FlxEdgeSwipeBack.computeProgress(540f, 1080) - 0.5f) > 0.001f
+            || Math.abs(FlxEdgeSwipeBack.computeUnderlayTranslationX(0f, 1000) - (-280f)) > 0.5f
+            || Math.abs(FlxEdgeSwipeBack.computeUnderlayTranslationX(1f, 1000)) > 0.001f
+            || Math.abs(FlxEdgeSwipeBack.computeScrimAlpha(0f) - 0.22f) > 0.001f
+            || Math.abs(FlxEdgeSwipeBack.computeScrimAlpha(1f)) > 0.001f
+            || !FlxEdgeSwipeBack.shouldCommitPop(0.35f, 0f)
+            || !FlxEdgeSwipeBack.shouldCommitPop(0.10f, 1100f)
+            || FlxEdgeSwipeBack.shouldCommitPop(0.20f, 600f)) {
+            throw new AssertionError("Interactive swipe-back physics/commit threshold failed");
+        }
+        if (FlxPopoverBubble.computeArrowTipX(900, 108, 400, 640, 48) != 554
+            || FlxPopoverBubble.computeArrowTipX(0, 40, 36, 400, 48) != 48
+            || FlxPopoverBubble.computeArrowTipX(1020, 60, 600, 444, 48) != 396) {
+            throw new AssertionError("Popover arrow tip X alignment/clamping failed");
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + PopoverArrow + 1px OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

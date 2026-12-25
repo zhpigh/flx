@@ -185,75 +185,39 @@ final class FlxRuleSheets {
         return dlg[0];
     }
 
-    static Dialog showRuleRowMenu(
-        Activity act, FlxPalette p, FlxStrings s, UserRule r, int idx, int total, ProxyRulesView.Callbacks cb
+    static void showRuleRowMenu(
+        View anchor, FlxPalette p, FlxStrings s, UserRule r, int idx, int total, ProxyRulesView.Callbacks cb
     ) {
-        final Dialog[] dlg = new Dialog[1];
         boolean zh = s.isZh();
-        LinearLayout card = FlxUiKit.mobCard(act, p);
-        card.addView(menuRow(act, p, zh ? "\u7F16\u8F91" : "Edit", false, v -> {
-            if (dlg[0] != null) dlg[0].dismiss();
-            cb.onOpenEditRuleSheet(r);
-        }));
-        if (idx > 0) {
-            card.addView(FlxUiKit.hairline(act, p, 0));
-            card.addView(menuRow(act, p, zh ? "\u4E0A\u79FB" : "Move Up", false, v -> {
-                if (dlg[0] != null) dlg[0].dismiss();
-                cb.onMoveRule(r.id, -1);
-            }));
-        }
-        if (idx < total - 1) {
-            card.addView(FlxUiKit.hairline(act, p, 0));
-            card.addView(menuRow(act, p, zh ? "\u4E0B\u79FB" : "Move Down", false, v -> {
-                if (dlg[0] != null) dlg[0].dismiss();
-                cb.onMoveRule(r.id, 1);
-            }));
-        }
-        card.addView(FlxUiKit.hairline(act, p, 0));
-        card.addView(menuRow(act, p, s.t("common.delete"), true, v -> {
-            if (dlg[0] != null) dlg[0].dismiss();
-            cb.onDeleteRule(r.id);
-        }));
-        dlg[0] = FlxUiBars.showBottomSheet(act, p, ProxyRulesView.humanRuleTitle(s, r), card, false);
-        return dlg[0];
+        List<String> lbls = new ArrayList<>();
+        List<Boolean> dngs = new ArrayList<>();
+        List<Runnable> acts = new ArrayList<>();
+        lbls.add(zh ? "\u7F16\u8F91" : "Edit"); dngs.add(false); acts.add(() -> cb.onOpenEditRuleSheet(r));
+        if (idx > 0) { lbls.add(zh ? "\u4E0A\u79FB" : "Move Up"); dngs.add(false); acts.add(() -> cb.onMoveRule(r.id, -1)); }
+        if (idx < total - 1) { lbls.add(zh ? "\u4E0B\u79FB" : "Move Down"); dngs.add(false); acts.add(() -> cb.onMoveRule(r.id, 1)); }
+        lbls.add(s.t("common.delete")); dngs.add(true); acts.add(() -> cb.onDeleteRule(r.id));
+        boolean[] dArr = new boolean[dngs.size()];
+        for (int i = 0; i < dArr.length; i++) dArr[i] = dngs.get(i);
+        FlxDropdownPopup.showActions(anchor, p, lbls.toArray(new String[0]), dArr, acts.toArray(new Runnable[0]));
     }
 
-    static Dialog showRulesGlobalMoreSheet(
-        Activity act, FlxPalette p, FlxStrings s, boolean probeActive, boolean allExpanded,
+    static void showRulesGlobalMoreSheet(
+        View anchor, FlxPalette p, FlxStrings s, boolean probeActive, boolean allExpanded,
         Runnable onToggleProbe, Runnable onToggleExpandAll, Runnable onDuplicateGroup, Runnable onBatchDelete
     ) {
-        final Dialog[] dlg = new Dialog[1];
         boolean zh = s.isZh();
-        LinearLayout card = FlxUiKit.mobCard(act, p);
-        card.addView(menuRow(act, p,
+        String[] lbls = {
             probeActive ? (zh ? "\u53D6\u6D88\u6D4B\u8BD5" : "Close Hit Test") : (zh ? "\u6D4B\u8BD5\u547D\u4E2D" : "Test Rule Hit"),
-            false, v -> { if (dlg[0] != null) dlg[0].dismiss(); onToggleProbe.run(); }));
-        card.addView(FlxUiKit.hairline(act, p, 0));
-        card.addView(menuRow(act, p,
             allExpanded ? (zh ? "\u5168\u90E8\u6536\u8D77" : "Collapse All") : (zh ? "\u5168\u90E8\u5C55\u5F00" : "Expand All"),
-            false, v -> { if (dlg[0] != null) dlg[0].dismiss(); onToggleExpandAll.run(); }));
-        card.addView(FlxUiKit.hairline(act, p, 0));
-        card.addView(menuRow(act, p, zh ? "\u590D\u5236\u672C\u7EC4" : "Duplicate Group", false, v -> {
-            if (dlg[0] != null) dlg[0].dismiss(); onDuplicateGroup.run();
-        }));
-        card.addView(FlxUiKit.hairline(act, p, 0));
-        card.addView(menuRow(act, p, zh ? "\u6279\u91CF\u5220\u9664" : "Clear All Rules", true, v -> {
-            if (dlg[0] != null) dlg[0].dismiss(); onBatchDelete.run();
-        }));
-        dlg[0] = FlxUiBars.showBottomSheet(act, p, s.t("proxy.sub_rules"), card, false);
-        return dlg[0];
+            zh ? "\u590D\u5236\u672C\u7EC4" : "Duplicate Group",
+            zh ? "\u6279\u91CF\u5220\u9664" : "Clear All Rules"
+        };
+        boolean[] dngs = {false, false, false, true};
+        Runnable[] acts = {onToggleProbe, onToggleExpandAll, onDuplicateGroup, onBatchDelete};
+        FlxDropdownPopup.showActions(anchor, p, lbls, dngs, acts);
     }
 
     static Dialog showRuleDbSheet(Activity act, FlxPalette p, FlxStrings s, V1RuntimeState v1, Runnable onChanged) {
         return FlxRuleDbSheet.show(act, p, s, v1, onChanged);
-    }
-
-    private static View menuRow(Activity act, FlxPalette p, String label, boolean danger, View.OnClickListener onClick) {
-        TextView tv = FlxUiKit.label(act, p, label, 14, false);
-        if (danger) tv.setTextColor(p.statusDanger);
-        tv.setPadding(FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 12), FlxUiKit.dp(act, 14), FlxUiKit.dp(act, 12));
-        tv.setBackgroundColor(p.bgCard);
-        tv.setOnClickListener(onClick);
-        return tv;
     }
 }
