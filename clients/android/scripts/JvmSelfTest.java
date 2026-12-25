@@ -8,6 +8,7 @@ import dev.flx.android.mesh.PairingCodec;
 import dev.flx.android.mesh.SovereignTransferClient;
 import dev.flx.android.model.FlxNode;
 import dev.flx.android.vpn.FlxRoutingEngine;
+import dev.flx.android.vpn.FlxVpnService;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.net.InetAddress;
@@ -176,7 +177,27 @@ public final class JvmSelfTest {
             || !l1Sum.contains("\"upnp_pcp\":true") || !l1Sum.contains("\"relay_zero_sec_p2p_upgrade\":true")) {
             throw new AssertionError("Wave 86B/88C L1 summary fallback mismatch: " + l1Sum);
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave88C L1 OK");
+        // 8. Android VpnService TUN config & /dev/tun ENOTSOCK-safe protect callback
+        String tunCfg = FlxVpnService.buildTunnelStartConfigJson("rule", 1400, "100.64.9.9");
+        if (!tunCfg.contains("\"utun_pi_header\":false") || !tunCfg.contains("\"local_mesh_ipv4\":\"100.64.9.9\"")) {
+            throw new AssertionError("FlxVpnService TUN config missing ICMP fields: " + tunCfg);
+        }
+        String tunCfgBadIp = FlxVpnService.buildTunnelStartConfigJson("global", 1400, "192.168.1.1");
+        if (tunCfgBadIp.contains("local_mesh_ipv4") || !tunCfgBadIp.contains("\"mode\":\"global\"")) {
+            throw new AssertionError("FlxVpnService TUN config accepted non-CGNAT IP: " + tunCfgBadIp);
+        }
+        int[] lastProtected = new int[] { -1 };
+        FlxFfiBridge.ProtectSocketCallback cb = FlxVpnService.createSocketProtectCallback(42, fd -> {
+            lastProtected[0] = fd;
+            return fd == 77;
+        });
+        if (!cb.protectSocket(42) || lastProtected[0] != -1) {
+            throw new AssertionError("TUN fd must bypass VpnService.protect ENOTSOCK check");
+        }
+        if (!cb.protectSocket(77) || lastProtected[0] != 77 || cb.protectSocket(88)) {
+            throw new AssertionError("Outbound socket must delegate to VpnService.protect");
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave88C L1 + Android ICMP TUN OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

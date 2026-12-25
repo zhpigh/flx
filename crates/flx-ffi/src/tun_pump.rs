@@ -8,18 +8,19 @@ use std::sync::{Arc, Mutex};
 #[cfg(unix)]
 use std::time::Duration;
 
-use flx_capture::{TunPacketPipeline, TunPumpConfig, TunPumpStats};
 #[cfg(unix)]
-use flx_capture::{TunPumpDecision, build_udp_reply_packet, wrap_utun_pi_header};
+use flx_capture::{L3TunnelKind, TunPumpDecision};
+use flx_capture::{TunPacketPipeline, TunPumpConfig, TunPumpStats};
 use flx_core::RoutingEngine;
 use flx_daemon::DaemonRuntime;
-#[cfg(unix)]
-use tokio::net::UdpSocket;
 use tokio::runtime::Handle as TokioHandle;
 
+#[cfg(unix)]
+use crate::engine::FLX_ERR_TUN_FAILED;
 use crate::engine::{FLX_ERR_INVALID_ARG, ProtectFn};
 #[cfg(unix)]
-use crate::engine::{FLX_ERR_TUN_FAILED, FLX_OK};
+use crate::tun_mesh_icmp::{forward_mesh_icmp_over_udp, forward_udp_datagram};
+use crate::tun_mesh_icmp::{parse_mesh_icmp_udp_target, sync_runtime_mesh_to_pipeline};
 
 #[cfg(unix)]
 mod unix_io {
@@ -114,9 +115,17 @@ impl TunFdPump {
     ) -> Result<Self, i32> {
         let pump_cfg =
             TunPumpConfig::from_json_str(config_json).map_err(|_| FLX_ERR_INVALID_ARG)?;
+        let mesh_icmp_udp_target = parse_mesh_icmp_udp_target(config_json)?;
         let routing = RoutingEngine::compile(&[], &pump_cfg.primary_outbound);
-        let pipeline =
+        let mut pipeline =
             TunPacketPipeline::new(pump_cfg.clone(), runtime.kill_switch.clone(), routing);
+        sync_runtime_mesh_to_pipeline(
+            runtime,
+            tokio_handle.as_ref(),
+            pump_cfg.local_mesh_ipv4,
+            &pump_cfg.mesh_subnets,
+            &mut pipeline,
+        );
         let stop_flag = Arc::new(AtomicBool::new(false));
         let stats = Arc::new(Mutex::new(TunPumpStats::default()));
 
@@ -152,6 +161,7 @@ impl TunFdPump {
                             protect_user_data,
                             tokio_handle,
                             timeout,
+                            mesh_icmp_udp_target,
                         );
                     }));
                     unix_io::close_fd(dup_fd);
@@ -174,7 +184,13 @@ impl TunFdPump {
 
         #[cfg(not(unix))]
         {
-            let _ = (pipeline, protect_cb, protect_user_data, tokio_handle);
+            let _ = (
+                pipeline,
+                protect_cb,
+                protect_user_data,
+                tokio_handle,
+                mesh_icmp_udp_target,
+            );
             Ok(Self {
                 stop_flag,
                 stats,
@@ -232,6 +248,7 @@ fn run_unix_pump_loop(
     protect_user_data: usize,
     tokio_handle: Option<TokioHandle>,
     udp_timeout: Duration,
+    mesh_icmp_udp_target: Option<SocketAddr>,
 ) {
     let mut buf = vec![0u8; usize::from(pipeline.config.mtu).max(2048) + 64];
 
@@ -307,6 +324,27 @@ fn run_unix_pump_loop(
                         let _ = unix_io::write_frame(tun_fd, &reply_frame);
                     }
                 }
+                TunPumpDecision::L3FastPath {
+                    tunnel_kind: L3TunnelKind::Mesh,
+                    raw_packet,
+                    utun_pi,
+                    ..
+                } => {
+                    if let (Some(target), Some(handle)) =
+                        (mesh_icmp_udp_target, tokio_handle.as_ref())
+                        && let Some(reply_frame) = handle.block_on(forward_mesh_icmp_over_udp(
+                            &raw_packet,
+                            target,
+                            utun_pi,
+                            udp_timeout,
+                            protect_cb,
+                            protect_user_data,
+                        ))
+                    {
+                        pipeline.stats.packets_tx = pipeline.stats.packets_tx.saturating_add(1);
+                        let _ = unix_io::write_frame(tun_fd, &reply_frame);
+                    }
+                }
                 TunPumpDecision::L3FastPath { .. }
                 | TunPumpDecision::NoReply
                 | TunPumpDecision::Dropped => {}
@@ -321,41 +359,4 @@ fn run_unix_pump_loop(
     if let Ok(mut g) = stats_out.lock() {
         *g = pipeline.stats;
     }
-}
-
-#[cfg(unix)]
-#[allow(clippy::too_many_arguments)]
-async fn forward_udp_datagram(
-    src: SocketAddr,
-    dst: SocketAddr,
-    target: SocketAddr,
-    payload: &[u8],
-    utun_pi: Option<[u8; 4]>,
-    timeout: Duration,
-    protect_cb: Option<ProtectFn>,
-    protect_user_data: usize,
-) -> Option<Vec<u8>> {
-    use std::os::fd::AsRawFd;
-
-    let bind_addr: SocketAddr = if target.is_ipv6() {
-        "[::]:0".parse().ok()?
-    } else {
-        "0.0.0.0:0".parse().ok()?
-    };
-    let sock = UdpSocket::bind(bind_addr).await.ok()?;
-    if let Some(cb) = protect_cb {
-        // SAFETY: `cb` and `protect_user_data` remain valid until `flx_tunnel_stop` returns.
-        let rc = unsafe { cb(sock.as_raw_fd(), protect_user_data as *mut std::ffi::c_void) };
-        if rc != FLX_OK {
-            return None;
-        }
-    }
-    sock.send_to(payload, target).await.ok()?;
-    let mut rx = [0u8; 2048];
-    let (n, _) = tokio::time::timeout(timeout, sock.recv_from(&mut rx))
-        .await
-        .ok()?
-        .ok()?;
-    let l3_reply = build_udp_reply_packet(src, dst, &rx[..n])?;
-    Some(wrap_utun_pi_header(utun_pi, l3_reply))
 }
