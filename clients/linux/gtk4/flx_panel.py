@@ -1,16 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Lightweight native Linux GTK4 panel & headless UDS RPC client for flx V1.
-
-- Connects to the 0600/0700 Unix Domain Socket (`/run/flx/flx.sock`).
-- Implements V1 pure-neutral R===G===B mirrored dual-theme (`system`, `light`, `dark`)
-  aligned byte-for-byte with `design/tokens/tokens.json` (zero shadows, 0.5px Retina hairline).
-- Full-bleed 3-nav desktop sidebar (`home | proxy | mesh` + footer `feedback | settings`),
-  pushed 6-tab Settings (`general | open_access | permissions | logs | advanced | about`),
-  Home 4-column 3-line summary, Desktop `System Proxy | Virtual NIC (/dev/net/tun)` toggle,
-  Zero-Tab Feedback modal, `.flxbackup`, Rule DB / Remote Rule-Sets, Mesh Stealth/Exit/Subnet,
-  and StatusNotifierItem tray menu. V1 scope hides built-in AI and Live Connections.
-"""
+"""Native Linux GTK4 panel & headless UDS RPC orchestrator for flx V1 (modular views)."""
 
 from __future__ import annotations
 
@@ -20,13 +10,24 @@ import os
 import sys
 from typing import Any, Dict, List
 
+from flx_feedback_modal import build_gtk_feedback_view
+from flx_home_view import build_gtk_home_view
+from flx_i18n_ui import apply_gtk_rtl, is_rtl, translate
+from flx_mesh_view import build_gtk_mesh_view, open_gtk_device_edit_modal
+from flx_pair_modal import open_gtk_pair_modal
+from flx_proxy_view import build_gtk_proxy_view, open_gtk_add_universal_modal
+from flx_qr_modal import open_gtk_qr_scanner_modal
 from flx_rpc_client import FlxLinuxRpcClient
+from flx_settings_view import build_gtk_settings_view
+from flx_toast import FlxGtkToastOverlay
+from flx_tray import build_gtk_tray_popover
 from flx_v1_models import (
     DESKTOP_FOOTER_NAV, DESKTOP_PRIMARY_NAV, LINUX_SYSTEM_PERMISSIONS, THEME_LABELS_ZH,
     V1_RELEASE_SCOPE, V1_SETTINGS_TABS, YOUKUN_MOTION_DURATION_MS, YOUKUN_MOTION_THROTTLE_S,
     YoukunLinuxMotionController, build_home_summary_cells, build_sidebar_theme_switcher_model,
     build_tray_menu_model, next_theme_id, theme_tooltip,
 )
+from flx_v1_state import FlxDesktopState
 from flx_wave18_models import AUTO_FASTEST_OUTBOUND, LinuxFirewallGuide, UI_ROUTING_MODES, normalize_foreground_mode
 from flx_wave3031_models import (
     Circle, FEEDBACK_SCHEMA_VERSION, FeedbackPreview, OutboundGroup,
@@ -38,6 +39,14 @@ THEME_IDS = ("system", "light", "dark")
 BRAND_ICON_NAME = "dev.flx.linux.panel"
 SYMBOLIC_ICON_NAME = "flx-symbolic"
 
+NAV_ICON_NAMES: Dict[str, str] = {
+    "home": "go-home-symbolic",
+    "proxy": "network-workgroup-symbolic",
+    "mesh": "network-wired-symbolic",
+    "feedback": "mail-send-symbolic",
+    "settings": "emblem-system-symbolic",
+    "collapse": "sidebar-show-symbolic",
+}
 
 PALETTES: Dict[str, Dict[str, str]] = {
     "light": {
@@ -82,17 +91,20 @@ def build_gtk_css(theme_id: str, system_dark: bool = True, scale_factor: float =
     return (
         f"window {{ background-color: {p['bgCanvas']}; color: {p['textPrimary']}; box-shadow: none; }}\n"
         f".flx-sidebar {{ background-color: {p['bgSidebar']}; border-right: {bw} solid {hb}; }}\n"
+        f".flx-sidebar:dir(rtl) {{ border-right: none; border-left: {bw} solid {hb}; }}\n"
         f".flx-nav-item {{ background: transparent; color: {p['textSecondary']}; border-radius: 7px; padding: 6px 10px; box-shadow: none; }}\n"
         f".flx-nav-active {{ background-color: {p['bgSidebarActive']}; color: {p['textPrimary']}; font-weight: 500; }}\n"
-        f".flx-card {{ background-color: {p['bgElevated']}; border: {bw} solid {hb}; border-radius: 10px; box-shadow: none; }}\n"
-        f".flx-expand {{ background-color: {p['bgExpand']}; border: {bw} solid {hb}; border-radius: 8px; }}\n"
-        f".flx-input {{ background-color: {p['bgInput']}; border: {bw} solid {sb}; color: {p['textPrimary']}; border-radius: 7px; }}\n"
+        f".flx-card {{ background-color: {p['bgElevated']}; border: {bw} solid {hb}; border-radius: 10px; padding: 12px; box-shadow: none; }}\n"
+        f".flx-expand {{ background-color: {p['bgExpand']}; border: {bw} solid {hb}; border-radius: 8px; padding: 10px; }}\n"
+        f".flx-input {{ background-color: {p['bgInput']}; border: {bw} solid {sb}; color: {p['textPrimary']}; border-radius: 7px; padding: 4px 8px; }}\n"
         f".flx-track {{ background-color: {p['bgTrack']}; border-radius: 8px; padding: 3px; }}\n"
         f".flx-theme-seg {{ background-color: {p['bgTrack']}; border: {bw} solid {hb}; border-radius: 7px; padding: 2px; margin-top: 6px; }}\n"
         f".flx-seg-active {{ background-color: {p['bgSegActive']}; color: {p['textPrimary']}; border-radius: 6px; font-weight: 500; }}\n"
         f".flx-cta {{ background-color: {p['accent']}; color: {p['accentContrast']}; border-radius: 8px; font-weight: 600; padding: 8px 14px; box-shadow: none; }}\n"
-        f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; border-radius: 8px; padding: 6px 10px; }}\n"
-        f".flx-active {{ background-color: {p['bgRaised']}; color: {p['textPrimary']}; }}\n"
+        f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; border-radius: 8px; padding: 5px 10px; }}\n"
+        f".flx-toast {{ background-color: #1A1A1A; color: #F5F5F5; padding: 8px 14px; font-size: 12.5px; }}\n"
+        f".flx-toast-capsule {{ border-radius: 999px; }}\n"
+        f".flx-toast-multiline {{ border-radius: 14px; }}\n"
         f".flx-amber {{ color: {p['statusAmber']}; font-weight: 600; }}\n"
         f".flx-success {{ color: {p['statusSuccess']}; }}\n"
         f".flx-danger {{ color: {p['statusDanger']}; }}\n"
@@ -101,27 +113,19 @@ def build_gtk_css(theme_id: str, system_dark: bool = True, scale_factor: float =
     )
 
 
-def call_uds_rpc(
-    socket_path: str,
-    method: str,
-    params: Dict[str, Any] | None = None,
-    token: str | None = None,
-    locale: str | None = None,
-) -> Dict[str, Any]:
+def call_uds_rpc(socket_path: str, method: str, params: Dict[str, Any] | None = None, token: str | None = None, locale: str | None = None) -> Dict[str, Any]:
     return FlxLinuxRpcClient(socket_path=socket_path, token=token).call(method, params, locale=locale)
 
 
-def build_node_context_actions() -> List[Dict[str, Any]]:
-    """Desktop node row overflow (`...`) and right-click menu (zero bare trash icons)."""
+def build_node_context_actions(locale: str = "en") -> List[Dict[str, Any]]:
     return [
-        {"id": "node_policy", "label": "Node Exclusive Rules", "destructive": False},
-        {"id": "probe_latency", "label": "Test Latency", "destructive": False},
-        {"id": "remove_node", "label": "Remove Node", "destructive": True},
+        {"id": "node_policy", "label": translate("编辑节点", "Edit Node", locale), "destructive": False},
+        {"id": "probe_latency", "label": translate("单独测速", "Test Latency", locale), "destructive": False},
+        {"id": "remove_node", "label": translate("删除节点", "Remove Node", locale), "destructive": True},
     ]
 
 
 def build_circle_switcher_model(circles: List[Circle], selected_circle_id: str) -> Dict[str, Any]:
-    """Progressive disclosure: hide circle switcher when only 1 circle exists."""
     items = circles if circles else [Circle.default_personal()]
     active = next((c for c in items if c.circle_id == selected_circle_id), items[0])
     return {
@@ -134,12 +138,11 @@ def build_circle_switcher_model(circles: List[Circle], selected_circle_id: str) 
     }
 
 
-def build_outbound_group_actions(group: OutboundGroup) -> List[Dict[str, Any]]:
-    """Zero bare trash icons for custom outbound groups."""
+def build_outbound_group_actions(group: OutboundGroup, locale: str = "en") -> List[Dict[str, Any]]:
     return [
-        {"id": "toggle_strict_hold", "label": "Toggle StrictHold", "destructive": False, "strict_hold": group.is_strict_hold},
-        {"id": "toggle_enabled", "label": "Toggle Enabled", "destructive": False, "enabled": group.enabled},
-        {"id": "delete_group", "label": "Remove Group", "destructive": True},
+        {"id": "toggle_strict_hold", "label": translate("切换 StrictHold", "Toggle StrictHold", locale), "destructive": False, "strict_hold": group.is_strict_hold},
+        {"id": "toggle_enabled", "label": translate("启用/停用", "Toggle Enabled", locale), "destructive": False, "enabled": group.enabled},
+        {"id": "delete_group", "label": translate("删除分组", "Remove Group", locale), "destructive": True},
     ]
 
 
@@ -159,7 +162,6 @@ def build_feedback_panel_model(locale: str, preview: FeedbackPreview | None, use
 
 
 def build_l1_summary_panel_model(summary: L1Summary | None, sample_rtt_ms: int | None = None) -> Dict[str, Any]:
-    """Builds read-only Wave 83-88 capability & zero-fake-0ms latency summary model for GTK4."""
     return {
         "compliant": bool(summary and summary.is_wave86_compliant),
         "wave88_compliant": bool(summary and summary.is_wave88_compliant),
@@ -174,35 +176,23 @@ def build_l1_summary_panel_model(summary: L1Summary | None, sample_rtt_ms: int |
 
 
 def build_desktop_shell_model(
-    active_nav: str = "home",
-    settings_open: bool = False,
-    settings_tab: str = "general",
-    proxy_enabled: bool = False,
-    routing_mode: str = "rule",
-    virtual_nic_enabled: bool = True,
-    theme_id: str = "system",
-    sidebar_collapsed: bool = False,
-    locale: str = "en",
+    active_nav: str = "home", settings_open: bool = False, settings_tab: str = "general",
+    proxy_enabled: bool = False, routing_mode: str = "rule", virtual_nic_enabled: bool = True,
+    theme_id: str = "system", sidebar_collapsed: bool = False, locale: str = "en",
 ) -> Dict[str, Any]:
-    """Declarative V1 GTK4 desktop shell model (3-nav sidebar + pushed 6-tab Settings + theme switcher)."""
     return {
-        "scope": dict(V1_RELEASE_SCOPE),
-        "primary_nav": list(DESKTOP_PRIMARY_NAV),
-        "footer_nav": list(DESKTOP_FOOTER_NAV),
-        "active_nav": active_nav,
-        "sidebar_collapsed": bool(sidebar_collapsed),
-        "theme_labels": dict(THEME_LABELS_ZH),
+        "scope": dict(V1_RELEASE_SCOPE), "primary_nav": list(DESKTOP_PRIMARY_NAV), "footer_nav": list(DESKTOP_FOOTER_NAV),
+        "nav_icons": dict(NAV_ICON_NAMES), "active_nav": active_nav, "sidebar_collapsed": bool(sidebar_collapsed),
+        "is_rtl": is_rtl(locale), "theme_labels": dict(THEME_LABELS_ZH),
         "theme_switcher": build_sidebar_theme_switcher_model(theme_id, sidebar_collapsed, locale),
-        "settings_open": settings_open,
-        "settings_tabs": list(V1_SETTINGS_TABS),
-        "settings_tab": settings_tab,
+        "settings_open": settings_open, "settings_tabs": list(V1_SETTINGS_TABS), "settings_tab": settings_tab,
         "takeover_mode": "tun" if virtual_nic_enabled else "sysproxy",
         "home_summary": [
             {"id": c.cell_id, "l1": c.line1_label, "l2": c.line2_value, "l3": c.line3_detail}
-            for c in build_home_summary_cells(proxy_enabled, routing_mode, AUTO_FASTEST_OUTBOUND, None, 0, 1)
+            for c in build_home_summary_cells(proxy_enabled, routing_mode, AUTO_FASTEST_OUTBOUND, None, 0, 1, locale=locale)
         ],
         "permissions": list(LINUX_SYSTEM_PERMISSIONS),
-        "tray_menu": build_tray_menu_model(proxy_enabled, routing_mode, virtual_nic_enabled, AUTO_FASTEST_OUTBOUND),
+        "tray_menu": build_tray_menu_model(proxy_enabled, routing_mode, virtual_nic_enabled, AUTO_FASTEST_OUTBOUND, locale=locale),
     }
 
 
@@ -211,12 +201,12 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         import gi  # type: ignore
 
         gi.require_version("Gtk", "4.0")
-        from gi.repository import Gdk, Gtk, Pango  # type: ignore
+        from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore
     except Exception as exc:
         print(f"GTK4 runtime unavailable ({exc}); use --headless for CLI mode.", file=sys.stderr)
         return 1
 
-    rpc = FlxLinuxRpcClient(socket_path=socket_path)
+    state = FlxDesktopState(FlxLinuxRpcClient(socket_path=socket_path), locale=locale, theme_id=theme_id)
     app = Gtk.Application(application_id="dev.flx.linux.panel")
 
     def on_activate(application: Any) -> None:
@@ -224,112 +214,133 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
         monitors = display.get_monitors() if display else None
         scale_factor = float(monitors.get_item(0).get_scale_factor()) if (monitors and monitors.get_n_items() > 0) else 1.0
         provider = Gtk.CssProvider()
-        provider.load_from_data(build_gtk_css(theme_id, scale_factor=scale_factor).encode("utf-8"))
-        Gtk.StyleContext.add_provider_for_display(
-            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        provider.load_from_data(build_gtk_css(state.theme_id, scale_factor=scale_factor).encode("utf-8"))
+        Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        apply_gtk_rtl(state.locale, Gtk)
 
         win = Gtk.ApplicationWindow(application=application, title="flx")
         win.set_icon_name(BRAND_ICON_NAME)
-        win.set_default_size(860, 600)
+        win.set_default_size(900, 620)
         win.set_size_request(780, 520)
 
-        shell = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        sidebar.add_css_class("flx-sidebar")
-        sidebar.set_size_request(156, -1)
-        for edge, px in (("top", 10), ("bottom", 10), ("start", 8), ("end", 8)):
-            getattr(sidebar, f"set_margin_{edge}")(px)
-
-        stack = Gtk.Stack()
-        stack.set_hexpand(True)
-        stack.set_vexpand(True)
-        collapsed, nav_labels = [False], []
-
-        def _make_nav_button(target: str, text: str) -> Any:
-            lbl = Gtk.Label(label=text, xalign=0.0, hexpand=True)
-            lbl.set_ellipsize(Pango.EllipsizeMode.END)
-            nav_labels.append((lbl, text))
-            btn = Gtk.Button(child=lbl)
-            btn.add_css_class("flx-nav-item")
-            btn.connect("clicked", lambda _b, n=target: stack.set_visible_child_name(n))
-            return btn
-
-        collapse_btn = Gtk.Button(label="‹")
-        collapse_btn.add_css_class("flx-nav-item")
-        collapse_btn.set_tooltip_text("Collapse Sidebar")
-        sidebar.append(collapse_btn)
-        for nav_id, label in (("home", "Home"), ("proxy", "Proxy"), ("mesh", "Mesh")):
-            sidebar.append(_make_nav_button(nav_id, label))
-        sidebar.append(Gtk.Box(vexpand=True))
-        for foot_id, label in (("feedback", "Feedback"), ("settings", "Settings")):
-            sidebar.append(_make_nav_button(foot_id, label))
-
-        icon_map = {"system": "video-display-symbolic", "light": "weather-clear-symbolic", "dark": "weather-clear-night-symbolic"}
-        active_theme = [theme_id]
-        theme_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
-        theme_row.add_css_class("flx-theme-seg")
-        cycle_btn = Gtk.Button.new_from_icon_name(icon_map.get(theme_id, "video-display-symbolic"))
-        cycle_btn.set_tooltip_text(theme_tooltip(theme_id, locale))
-        cycle_btn.set_visible(False)
-
-        def _toggle_sidebar(_btn: Any) -> None:
-            collapsed[0] = not collapsed[0]
-            sidebar.set_size_request(72 if collapsed[0] else 156, -1)
-            collapse_btn.set_label("›" if collapsed[0] else "‹")
-            theme_row.set_visible(not collapsed[0])
-            cycle_btn.set_visible(collapsed[0])
-            for lbl, full_txt in nav_labels:
-                lbl.set_label(full_txt[:1] if collapsed[0] else full_txt)
-
-        collapse_btn.connect("clicked", _toggle_sidebar)
+        root_container = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0, hexpand=True, vexpand=True)
+        toast_overlay = FlxGtkToastOverlay(Gtk, GLib, root_container)
 
         def _apply_theme(tid: str) -> None:
-            active_theme[0] = tid
+            state.theme_id = tid
             provider.load_from_data(build_gtk_css(tid, scale_factor=scale_factor).encode("utf-8"))
-            cycle_btn.set_icon_name(icon_map.get(tid, "video-display-symbolic"))
-            cycle_btn.set_tooltip_text(theme_tooltip(tid, locale))
-        for tid in THEME_IDS:
-            tb = Gtk.Button.new_from_icon_name(icon_map[tid])
-            tb.set_hexpand(True)
-            tb.set_tooltip_text(theme_tooltip(tid, locale))
-            tb.connect("clicked", lambda _b, t=tid: _apply_theme(t))
-            theme_row.append(tb)
-        cycle_btn.connect("clicked", lambda _b: _apply_theme(next_theme_id(active_theme[0])))
-        sidebar.append(theme_row)
-        sidebar.append(cycle_btn)
+            _rebuild_ui()
 
-        home_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, hexpand=True, margin_top=18, margin_bottom=18, margin_start=22, margin_end=22)
+        def _on_locale_changed(code: str) -> None:
+            state.locale = code; apply_gtk_rtl(code, Gtk); _rebuild_ui()
 
-        def _flow_box() -> Any:
-            return Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, column_spacing=6, row_spacing=6)
+        _open_qr = lambda: open_gtk_qr_scanner_modal(Gtk, win, state, lambda tab: _open_pair(tab))
+        _open_add = lambda: open_gtk_add_universal_modal(Gtk, win, state, _open_qr)
+        _open_dev_edit = lambda did: open_gtk_device_edit_modal(Gtk, win, state, did)
+        _open_pair = lambda tab="connect": open_gtk_pair_modal(Gtk, win, state, tab, _open_qr, _open_dev_edit)
 
-        mode_row = _flow_box()
-        mode_row.add_css_class("flx-track")
-        for m in UI_ROUTING_MODES:
-            b = Gtk.Button(label="Rule" if m == "rule" else "Global")
-            b.connect("clicked", lambda _b, mv=m: rpc.set_routing_mode(mv, locale=locale))
-            mode_row.append(b)
-        home_box.append(mode_row)
-        takeover_row = _flow_box()
-        takeover_row.append(Gtk.Button(label="System Proxy"))
-        takeover_row.append(Gtk.Button(label="Virtual NIC (/dev/net/tun)"))
-        home_box.append(takeover_row)
-        stack.add_named(home_box, "home")
+        def _clear(box: Any) -> None:
+            c = box.get_first_child()
+            while c is not None:
+                n = c.get_next_sibling(); box.remove(c); c = n
 
-        for pid, txt in (
-            ("proxy", "Proxy · Nodes, Subs & Rules (Rule DB / Remote Rule-Sets)"),
-            ("mesh", "Mesh · Private Circles, Stealth Mode, Exit Node & Local Subnets"),
-            ("feedback", "Feedback · Zero-Tab Modal (Diagnostics Preview & Redaction)"),
-            ("settings", "Settings · General / Open Access / Permissions / Logs / Advanced / About"),
-        ):
-            stack.add_named(Gtk.Label(label=txt, wrap=True, xalign=0.0, margin_top=18, margin_start=22, margin_end=22), pid)
+        def _rebuild_ui() -> None:
+            _clear(root_container)
+            if state.last_toast is not None:
+                toast_overlay.show(state.last_toast.message)
+                state.last_toast = None
 
-        scrolled = Gtk.ScrolledWindow(hexpand=True, vexpand=True, child=stack)
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        shell.append(sidebar)
-        shell.append(scrolled)
-        win.set_child(shell)
+            if state.settings_open:
+                root_container.append(build_gtk_settings_view(
+                    Gtk, state,
+                    on_back=lambda: (setattr(state, "settings_open", False), _rebuild_ui()),
+                    on_apply_theme=_apply_theme,
+                    on_locale_changed=_on_locale_changed,
+                ))
+                return
+
+            sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            sidebar.add_css_class("flx-sidebar")
+            sidebar.set_size_request(72 if state.sidebar_collapsed else state.sidebar_width, -1)
+            for edge, px in (("top", 10), ("bottom", 10), ("start", 8), ("end", 8)):
+                getattr(sidebar, f"set_margin_{edge}")(px)
+
+            gtk_orient_h = Gtk.Orientation.HORIZONTAL
+            hdr = Gtk.Box(orientation=gtk_orient_h, spacing=6)
+            if not state.sidebar_collapsed:
+                hdr.append(Gtk.Label(label="flx", xalign=0.0, hexpand=True))
+            tray_btn = Gtk.MenuButton(icon_name=SYMBOLIC_ICON_NAME)
+            tray_btn.set_popover(build_gtk_tray_popover(Gtk, state, _open_add, lambda: _open_pair("connect"), lambda: win.present(), _apply_theme))
+            hdr.append(tray_btn)
+            col_b = Gtk.Button.new_from_icon_name(NAV_ICON_NAMES["collapse"])
+            col_b.add_css_class("flx-nav-item")
+            col_b.connect("clicked", lambda _b: (setattr(state, "sidebar_collapsed", not state.sidebar_collapsed), _rebuild_ui()))
+            hdr.append(col_b)
+            sidebar.append(hdr)
+
+            def _nav_btn(nid: str, zh: str, en: str) -> Any:
+                bx = Gtk.Box(orientation=gtk_orient_h, spacing=8)
+                bx.append(Gtk.Image.new_from_icon_name(NAV_ICON_NAMES[nid]))
+                if not state.sidebar_collapsed:
+                    lbl = Gtk.Label(label=state.t(zh, en), xalign=0.0, hexpand=True)
+                    lbl.set_ellipsize(Pango.EllipsizeMode.END)
+                    bx.append(lbl)
+                btn = Gtk.Button(child=bx)
+                btn.add_css_class("flx-nav-item")
+                if state.active_nav == nid:
+                    btn.add_css_class("flx-nav-active")
+                btn.connect("clicked", lambda _b, x=nid: (
+                    setattr(state, "settings_open", True) if x == "settings" else setattr(state, "active_nav", x),
+                    _rebuild_ui(),
+                ))
+                return btn
+
+            for nid, zh, en in (("home", "首页", "Home"), ("proxy", "代理", "Proxy"), ("mesh", "组网", "Mesh")):
+                sidebar.append(_nav_btn(nid, zh, en))
+            sidebar.append(Gtk.Box(vexpand=True))
+            for fid, zh, en in (("feedback", "反馈", "Feedback"), ("settings", "设置", "Settings")):
+                sidebar.append(_nav_btn(fid, zh, en))
+
+            icon_map = {"system": "video-display-symbolic", "light": "weather-clear-symbolic", "dark": "weather-clear-night-symbolic"}
+            if state.sidebar_collapsed:
+                cb = Gtk.Button.new_from_icon_name(icon_map.get(state.theme_id, "video-display-symbolic"))
+                cb.set_tooltip_text(theme_tooltip(state.theme_id, state.locale))
+                cb.connect("clicked", lambda _b: _apply_theme(next_theme_id(state.theme_id)))
+                sidebar.append(cb)
+            else:
+                t_row = Gtk.Box(orientation=gtk_orient_h, spacing=2)
+                t_row.add_css_class("flx-theme-seg")
+                for tid in THEME_IDS:
+                    tb = Gtk.Button.new_from_icon_name(icon_map[tid])
+                    tb.set_hexpand(True)
+                    tb.set_tooltip_text(theme_tooltip(tid, state.locale))
+                    if state.theme_id == tid:
+                        tb.add_css_class("flx-seg-active")
+                    tb.connect("clicked", lambda _b, t_id=tid: _apply_theme(t_id))
+                    t_row.append(tb)
+                sidebar.append(t_row)
+
+            if state.active_nav == "proxy":
+                page = build_gtk_proxy_view(Gtk, win, state, _open_qr)
+            elif state.active_nav == "mesh":
+                page = build_gtk_mesh_view(Gtk, win, state, _open_pair, _open_qr)
+            elif state.active_nav == "feedback":
+                page = build_gtk_feedback_view(Gtk, state)
+            else:
+                page = build_gtk_home_view(
+                    Gtk, state, _open_add, _open_pair,
+                    on_goto_proxy=lambda: (setattr(state, "active_nav", "proxy"), _rebuild_ui()),
+                    on_goto_mesh=lambda: (setattr(state, "active_nav", "mesh"), _rebuild_ui()),
+                )
+
+            scroll = Gtk.ScrolledWindow(hexpand=True, vexpand=True, child=page)
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            root_container.append(sidebar)
+            root_container.append(scroll)
+
+        state.subscribe(_rebuild_ui)
+        _rebuild_ui()
+        win.set_child(toast_overlay.overlay)
         win.present()
 
     app.connect("activate", on_activate)
@@ -341,47 +352,37 @@ def main() -> int:
     parser.add_argument("--socket", default=os.environ.get("FLX_SOCKET", "/run/flx/flx.sock"))
     parser.add_argument("--theme", default="system", choices=THEME_IDS)
     parser.add_argument("--locale", default="system")
-    parser.add_argument("--headless", action="store_true", help="Print status envelope to stdout")
-    parser.add_argument("--dump-css", action="store_true", help="Emit resolved GTK4 CSS tokens")
-    parser.add_argument("--firewall-guide", choices=("ufw", "firewalld", "nftables", "pf"), help="Print OS firewall guide")
-    parser.add_argument("--set-mode", choices=UI_ROUTING_MODES, help="Switch foreground routing mode (rule|global)")
-    parser.add_argument("--circles", action="store_true", help="Query isolated circles over UDS RPC")
-    parser.add_argument("--groups", action="store_true", help="Query custom outbound groups over UDS RPC")
-    parser.add_argument("--active-exits", action="store_true", help="Query concurrent active exits over UDS RPC")
-    parser.add_argument("--feedback-preview", help="Generate local sanitized sovereign.feedback.v1 preview (zero outbound)")
+    parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--dump-css", action="store_true")
+    parser.add_argument("--firewall-guide", choices=("ufw", "firewalld", "nftables", "pf"))
+    parser.add_argument("--set-mode", choices=UI_ROUTING_MODES)
+    parser.add_argument("--circles", action="store_true")
+    parser.add_argument("--groups", action="store_true")
+    parser.add_argument("--active-exits", action="store_true")
+    parser.add_argument("--feedback-preview")
     args = parser.parse_args()
 
     if args.dump_css:
-        print(build_gtk_css(args.theme))
-        return 0
+        print(build_gtk_css(args.theme)); return 0
     if args.feedback_preview:
         prev = build_feedback_preview("bug", args.feedback_preview, locale=args.locale, theme=args.theme)
         if prev is None:
-            print(json.dumps({"ok": False, "code": "INVALID_ARGUMENT", "error": "EmptySummary"}))
-            return 1
-        print(prev.json_plaintext)
-        return 0
+            print(json.dumps({"ok": False, "code": "INVALID_ARGUMENT", "error": "EmptySummary"})); return 1
+        print(prev.json_plaintext); return 0
+    rpc = FlxLinuxRpcClient(args.socket)
     if args.circles:
-        print(json.dumps(FlxLinuxRpcClient(args.socket).circle_list(locale=args.locale), ensure_ascii=False, indent=2))
-        return 0
+        print(json.dumps(rpc.circle_list(locale=args.locale), ensure_ascii=False, indent=2)); return 0
     if args.groups:
-        print(json.dumps(FlxLinuxRpcClient(args.socket).group_list(locale=args.locale), ensure_ascii=False, indent=2))
-        return 0
+        print(json.dumps(rpc.group_list(locale=args.locale), ensure_ascii=False, indent=2)); return 0
     if args.active_exits:
-        print(json.dumps(FlxLinuxRpcClient(args.socket).route_active_exits(locale=args.locale), ensure_ascii=False, indent=2))
-        return 0
+        print(json.dumps(rpc.route_active_exits(locale=args.locale), ensure_ascii=False, indent=2)); return 0
     if args.firewall_guide:
-        guide = LinuxFirewallGuide.for_backend(args.firewall_guide)
-        print(json.dumps({"backend": guide.backend, "steps": list(guide.steps)}, ensure_ascii=False, indent=2))
-        return 0
+        g = LinuxFirewallGuide.for_backend(args.firewall_guide)
+        print(json.dumps({"backend": g.backend, "steps": list(g.steps)}, ensure_ascii=False, indent=2)); return 0
     if args.set_mode:
-        resp = FlxLinuxRpcClient(args.socket).set_routing_mode(normalize_foreground_mode(args.set_mode), locale=args.locale)
-        print(json.dumps(resp, ensure_ascii=False, indent=2))
-        return 0
+        print(json.dumps(rpc.set_routing_mode(normalize_foreground_mode(args.set_mode), locale=args.locale), ensure_ascii=False, indent=2)); return 0
     if args.headless:
-        resp = call_uds_rpc(args.socket, "status", locale=args.locale)
-        print(json.dumps(resp, ensure_ascii=False, indent=2))
-        return 0
+        print(json.dumps(call_uds_rpc(args.socket, "status", locale=args.locale), ensure_ascii=False, indent=2)); return 0
     return launch_gtk4_window(args.socket, args.theme, args.locale)
 
 

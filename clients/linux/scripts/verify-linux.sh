@@ -14,7 +14,7 @@ bash -n "${LINUX_DIR}/scripts/verify-linux.sh"
 sh -n "${LINUX_DIR}/freebsd/flx_daemon.rc"
 
 export PYTHONDONTWRITEBYTECODE=1
-python3 -O - <<'PY' "${LINUX_DIR}/gtk4/flx_wave18_models.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_kv.py" "${LINUX_DIR}/gtk4/flx_feedback_sanitizer_tokens.py" "${LINUX_DIR}/gtk4/flx_wave3031_models.py" "${LINUX_DIR}/gtk4/flx_wave86_l1_models.py" "${LINUX_DIR}/gtk4/flx_v1_models.py" "${LINUX_DIR}/gtk4/flx_rpc_client.py" "${LINUX_DIR}/gtk4/flx_panel.py"
+python3 -O - <<'PY' "${LINUX_DIR}"/gtk4/*.py "${LINUX_DIR}/scripts/test_linux_wave2d.py"
 import ast, pathlib, sys
 for p in sys.argv[1:]:
     ast.parse(pathlib.Path(p).read_text(encoding="utf-8"), filename=p)
@@ -66,8 +66,8 @@ def require(cond: bool, msg: str) -> None:
     if not cond:
         raise SystemExit(f"FAIL: {msg}")
 
-require(UI_ROUTING_MODES == ("rule", "global"), "UI_ROUTING_MODES mismatch")
-require(normalize_foreground_mode("direct") == "rule", "direct must normalize to rule")
+require(UI_ROUTING_MODES == ("rule", "global", "direct"), "UI_ROUTING_MODES mismatch")
+require(normalize_foreground_mode("direct") == "direct", "direct must normalize to direct")
 require(normalize_foreground_mode("global") == "global", "global mode mismatch")
 
 nodes = [
@@ -272,6 +272,8 @@ require(v1_rpc.build_backup_export("pw", "/tmp/a.flxbackup")["method"] == "backu
 require(v1_rpc.build_open_access_set(OpenAccessDesktopConfig(stdio_enabled=True, http_enabled=True))["method"] == "open_access.set", "open_access.set mismatch")
 print("PASS clients/linux Python unit assertions (Wave 18B + Wave 30 + Wave 31 + Wave 38 + Wave 86B + Wave 88C + V1 + Brand)")
 PY
+
+python3 -O "${LINUX_DIR}/scripts/test_linux_wave2d.py"
 
 bash "${LINUX_DIR}/scripts/build-linux-packages.sh" --check-only
 

@@ -18,7 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-UI_ROUTING_MODES: Tuple[str, ...] = ("rule", "global")
+UI_ROUTING_MODES: Tuple[str, ...] = ("rule", "global", "direct")
+NODE_STRATEGIES: Tuple[str, ...] = ("fastest", "failover", "random")
 AUTO_FASTEST_OUTBOUND = "auto:fastest"
 RULE_CONDITION_TYPES: Tuple[str, ...] = (
     "service_pack",
@@ -47,7 +48,10 @@ _PLACEHOLDER_KEYWORDS: Tuple[str, ...] = (
 
 
 def normalize_foreground_mode(raw: Optional[str]) -> str:
-    return "global" if (raw or "").strip().lower() == "global" else "rule"
+    val = (raw or "").strip().lower()
+    if val in UI_ROUTING_MODES:
+        return val
+    return "rule"
 
 
 def is_placeholder_server(server: str) -> bool:

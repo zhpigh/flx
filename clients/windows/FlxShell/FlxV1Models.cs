@@ -34,6 +34,96 @@ namespace Flx.Windows.Shell
 
     public sealed record FlxHomeSummaryCell(string Id, string Line1Label, string Line2Value, string Line3Detail);
 
+    public sealed record FlxToastSpec(string Message, bool IsMultiline, int CornerRadiusPx, bool HasLogo = false, int DurationMs = 2400)
+    {
+        public static FlxToastSpec Create(string message, int durationMs = 2400)
+        {
+            string trimmed = (message ?? string.Empty).Trim();
+            bool multi = trimmed.Contains('\n') || trimmed.Length > 34;
+            return new FlxToastSpec(trimmed, multi, multi ? 14 : 999, HasLogo: false, DurationMs: durationMs);
+        }
+    }
+
+    public sealed record FlxGeneralDesktopPrefs(
+        bool LaunchAtLogin = false,
+        bool SilentToTray = false,
+        string OnCloseAction = "tray",
+        bool TrayShowSpeed = true
+    );
+
+    public sealed record FlxAdvancedDesktopPrefs(
+        string DnsMode = "fakeip",
+        int ProxyPort = 7890,
+        bool LanShare = false,
+        string CustomRelayUrl = ""
+    );
+
+    public sealed record FlxSubscriptionRecord(
+        string SubId,
+        string Name,
+        string Url,
+        IReadOnlyList<string> NodeNames,
+        string FetchVia = "auto",
+        string UserAgent = "flx",
+        double UsedGb = 0.0,
+        double TotalGb = 100.0,
+        int ExpiresDays = 30,
+        string? SyncError = null,
+        bool Expanded = true
+    );
+
+    public sealed record FlxRuleEntryRecord(
+        string RuleId,
+        string Name,
+        IReadOnlyList<string> Addresses,
+        IReadOnlyList<string> Apps,
+        string Action = "proxy",
+        string ExitTarget = FlxRoutingModes.AutoFastestOutbound,
+        string Strategy = FlxNodeStrategies.Fastest,
+        bool Enabled = true,
+        bool Expanded = false
+    );
+
+    public sealed record FlxRuleGroupRecord(
+        string GroupId,
+        string Name,
+        string Kind,
+        IReadOnlyList<FlxRuleEntryRecord> Rules
+    );
+
+    public sealed record FlxNearbyDeviceRecord(string DeviceId, string Name, string Ip, string Kind = "laptop");
+
+    public sealed record FlxAuditLogEntry(
+        string EntryId,
+        string Timestamp,
+        string Actor,
+        string Action,
+        string Detail,
+        string Status = "ok",
+        bool Undoable = true
+    );
+
+    public sealed record FlxPairSessionRecord(
+        string ActiveTab,
+        string TargetLanId,
+        string PairLink,
+        string ShortCode,
+        string SasCode,
+        string SasState,
+        string SasPeerName
+    )
+    {
+        public static FlxPairSessionRecord CreateDefault() => new(
+            ActiveTab: "connect",
+            TargetLanId: "personal",
+            PairLink: "flx://pair?k=win-pub-ed25519&t=AB12CD34",
+            ShortCode: "AB12-CD34",
+            SasCode: string.Empty,
+            SasState: "idle",
+            SasPeerName: string.Empty
+        );
+    }
+
     public sealed record FlxRemoteRuleSetRecord(
         string Id,
         string Name,
@@ -164,36 +254,44 @@ namespace Flx.Windows.Shell
             string selectedOutbound,
             OutboundNodeRecord? activeNode,
             int totalNodes,
-            int totalRules
+            int totalRules,
+            string nodeStrategy = FlxNodeStrategies.Fastest,
+            string locale = "en"
         )
         {
+            string T(string zh, string en) => FlxDynamicI18n.Translate(zh, en, locale);
             bool isAuto = string.Equals(selectedOutbound, FlxRoutingModes.AutoFastestOutbound, StringComparison.OrdinalIgnoreCase);
             string rtt = FlxLatencyFormatter.FormatMs(activeNode?.LastRttMs);
+            (string mVal, string mSub) = FlxRoutingModes.NormalizeForegroundMode(routingMode) switch
+            {
+                FlxRoutingModes.Global => (T("全局", "Global"), T("全部流量走代理", "All traffic via proxy")),
+                FlxRoutingModes.Direct => (T("直连", "Direct"), T("全部流量直接连接", "All traffic direct")),
+                _ => (T("规则", "Rule"), T("{0} 条规则", "{0} routing rules").Replace("{0}", totalRules.ToString()))
+            };
+            (string sVal, string sSub) = isAuto
+                ? FlxNodeStrategies.Normalize(nodeStrategy) switch
+                {
+                    FlxNodeStrategies.Failover => (T("故障转移", "Failover"), T("主节点异常时自动顺延切换", "Auto fail over on error")),
+                    FlxNodeStrategies.Random => (T("随机均衡", "Load Balance"), T("在可用节点间随机分摊流量", "Distribute randomly")),
+                    _ => (T("速度优先", "Fastest"), T("自动选择延迟最低节点", "Auto pick lowest RTT"))
+                }
+                : (T("手动固定", "Pinned"), T("固定单一节点", "Fixed single node"));
+
             return new[]
             {
-                new FlxHomeSummaryCell(
-                    "mode",
-                    "Proxy Mode",
-                    routingMode == FlxRoutingModes.Global ? "Global" : "Rule",
-                    routingMode == FlxRoutingModes.Global ? "All traffic via proxy" : $"{totalRules} routing rules"
-                ),
+                new FlxHomeSummaryCell("mode", T("代理模式", "Proxy Mode"), mVal, mSub),
                 new FlxHomeSummaryCell(
                     "scope",
-                    "Exit Scope",
-                    isAuto ? "All Nodes" : (activeNode?.RegionIso ?? "Manual"),
-                    $"{totalNodes} available nodes"
+                    T("出口范围", "Exit Scope"),
+                    isAuto ? T("全部节点", "All Nodes") : (activeNode?.RegionIso ?? T("手动", "Manual")),
+                    T("{0} 个可用节点", "{0} available nodes").Replace("{0}", totalNodes.ToString())
                 ),
-                new FlxHomeSummaryCell(
-                    "strategy",
-                    "Node Strategy",
-                    isAuto ? "Fastest" : "Pinned",
-                    isAuto ? "Auto pick lowest RTT" : "Fixed single node"
-                ),
+                new FlxHomeSummaryCell("strategy", T("节点策略", "Node Strategy"), sVal, sSub),
                 new FlxHomeSummaryCell(
                     "exit",
-                    "Active Exit",
-                    connected ? (activeNode?.Name ?? "Auto") : "Off",
-                    connected ? $"{rtt} · {activeNode?.Protocol ?? "VLESS"}" : "Enable proxy to route"
+                    T("当前出口", "Active Exit"),
+                    connected ? (activeNode?.Name ?? T("自动", "Auto")) : T("未开启", "Off"),
+                    connected ? $"{rtt} · {activeNode?.Protocol ?? "VLESS"}" : T("当前不经过 flx 代理，全部流量直接连接", "Direct connection without flx proxy")
                 )
             };
         }

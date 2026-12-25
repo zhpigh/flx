@@ -15,8 +15,10 @@ required_files=(
     "FlxShell/App.xaml"
     "FlxShell/App.xaml.cs"
     "FlxShell/MainWindow.xaml"
+    "FlxShell/FlxDynamicI18n.cs"
     "FlxShell/FlxThemeTokens.cs"
     "FlxShell/FlxV1Models.cs"
+    "FlxShell/FlxV1DesktopState.cs"
     "FlxShell/FlxWave18Models.cs"
     "FlxShell/FlxWave3031Models.cs"
     "FlxShell/FlxWave86L1Models.cs"
@@ -28,11 +30,14 @@ required_files=(
     "FlxShell/FlxRpcClientV1.cs"
     "FlxShell/FlxTrayIconHelper.cs"
     "FlxShell/FlxWindowsViews.cs"
+    "FlxShell/FlxWindowsV1Views.cs"
+    "FlxShell/FlxWinUiModalHost.cs"
     "FlxShell/FlxWindowsWave3031Views.cs"
     "FlxShell/MainWindow.xaml.cs"
     "FlxShell/FlxWindows.csproj"
     "Scripts/allow-windows-defender.ps1"
     "Scripts/build-windows-package.ps1"
+    "Scripts/test_windows_wave2d.py"
     "Scripts/verify-windows.sh"
     "Installer/AppxManifest.xml"
     "Installer/flx-setup.iss"
@@ -173,6 +178,8 @@ for cs_file in sorted((win_dir / "FlxShell").glob("*.cs")):
     src = cs_file.read_text(encoding="utf-8")
     require("redaction_verified\":true" not in src, f"Hardcoded redaction_verified:true found in {cs_file.name}")
 PY
+
+python3 -O "${WIN_DIR}/Scripts/test_windows_wave2d.py"
 
 if command -v pwsh >/dev/null 2>&1; then
     pwsh -NoProfile -NonInteractive -File "${WIN_DIR}/Scripts/build-windows-package.ps1" -CheckOnly >/dev/null

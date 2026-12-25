@@ -20,8 +20,10 @@
     <ApplicationDefinition Include="App.xaml" />
     <Page Include="MainWindow.xaml" />
     <Compile Include="App.xaml.cs" />
+    <Compile Include="FlxDynamicI18n.cs" />
     <Compile Include="FlxThemeTokens.cs" />
     <Compile Include="FlxV1Models.cs" />
+    <Compile Include="FlxV1DesktopState.cs" />
     <Compile Include="FlxWave18Models.cs" />
     <Compile Include="FlxWave3031Models.cs" />
     <Compile Include="FlxWave86L1Models.cs" />
@@ -33,6 +35,8 @@
     <Compile Include="FlxRpcClientV1.cs" />
     <Compile Include="FlxTrayIconHelper.cs" />
     <Compile Include="FlxWindowsViews.cs" />
+    <Compile Include="FlxWindowsV1Views.cs" />
+    <Compile Include="FlxWinUiModalHost.cs" />
     <Compile Include="FlxWindowsWave3031Views.cs" />
     <Compile Include="FlxYoukunMotion.cs" />
     <Compile Include="MainWindow.xaml.cs" />
