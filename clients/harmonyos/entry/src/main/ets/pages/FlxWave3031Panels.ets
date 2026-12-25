@@ -13,6 +13,8 @@ import {
   buildFeedbackPreview,
   canSubmitFeedback,
   clearCirclesForDeletedGroup,
+  cloneCircleWithVpnShare,
+  cloneGroupWithPolicy,
   createIsolatedCircle,
   makeSafeSlug,
   resolveVpnShareTargetGroup,
@@ -42,13 +44,34 @@ export struct FlxCirclesSection {
     return 'disabled';
   }
 
+  private activeCircle(): FlxCircle {
+    return this.circles.find((c) => c.circleId === this.selectedCircleId) ?? this.circles[0];
+  }
+
+  private cycleActiveVpnShare(): void {
+    const active = this.activeCircle();
+    const nextMode = this.nextVpnShareMode(active.vpnShareMode);
+    if (nextMode === 'disabled') {
+      this.circles = this.circles.map((c) =>
+        c.circleId === active.circleId ? cloneCircleWithVpnShare(c, 'disabled', '') : c
+      );
+      return;
+    }
+    const targetGid = resolveVpnShareTargetGroup(this.groups, active.vpnShareTargetGroupId);
+    if (targetGid === null) {
+      return;
+    }
+    this.circles = this.circles.map((c) =>
+      c.circleId === active.circleId ? cloneCircleWithVpnShare(c, nextMode, targetGid) : c
+    );
+  }
+
   build() {
-    const active = this.circles.find((c) => c.circleId === this.selectedCircleId) ?? this.circles[0];
     Column({ space: 10 }) {
       Row() {
         Text(this.copy.circleTitle).fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
         Blank()
-        Text(`${active.subnetCidr} · ${active.dnsSuffix}`).fontSize(11).fontColor(this.palette.textSecondary)
+        Text(`${this.activeCircle().subnetCidr} · ${this.activeCircle().dnsSuffix}`).fontSize(11).fontColor(this.palette.textSecondary)
       }.width('100%')
 
       // Progressive disclosure: hide circle switcher when only 1 circle exists
@@ -57,36 +80,21 @@ export struct FlxCirclesSection {
           ForEach(this.circles, (c: FlxCircle) => {
             Button(c.displayName)
               .height(40)
-              .fontColor(c.circleId === active.circleId ? this.palette.accentContrast : this.palette.textSecondary)
-              .backgroundColor(c.circleId === active.circleId ? this.palette.accent : this.palette.bgRaised)
+              .fontColor(c.circleId === this.activeCircle().circleId ? this.palette.accentContrast : this.palette.textSecondary)
+              .backgroundColor(c.circleId === this.activeCircle().circleId ? this.palette.accent : this.palette.bgRaised)
               .onClick(() => { this.selectedCircleId = c.circleId; })
-          })
+          }, (c: FlxCircle) => c.circleId)
         }
       }
 
       Row() {
-        Text(`${this.copy.vpnShareLabel} (${active.displayName})`).fontSize(13).fontColor(this.palette.textSecondary)
+        Text(`${this.copy.vpnShareLabel} (${this.activeCircle().displayName})`).fontSize(13).fontColor(this.palette.textSecondary)
         Blank()
-        Button(active.vpnShareMode)
+        Button(this.activeCircle().vpnShareMode)
           .height(40)
           .fontColor(this.palette.textPrimary)
           .backgroundColor(this.palette.bgRaised)
-          .onClick(() => {
-            const nextMode = this.nextVpnShareMode(active.vpnShareMode);
-            if (nextMode === 'disabled') {
-              this.circles = this.circles.map((c) =>
-                c.circleId === active.circleId ? { ...c, vpnShareMode: 'disabled', vpnShareTargetGroupId: '' } : c
-              );
-              return;
-            }
-            const targetGid = resolveVpnShareTargetGroup(this.groups, active.vpnShareTargetGroupId);
-            if (targetGid === null) {
-              return;
-            }
-            this.circles = this.circles.map((c) =>
-              c.circleId === active.circleId ? { ...c, vpnShareMode: nextMode, vpnShareTargetGroupId: targetGid } : c
-            );
-          })
+          .onClick(() => { this.cycleActiveVpnShare(); })
       }.width('100%')
 
       Button(this.copy.newCircleLabel)
@@ -165,18 +173,24 @@ export struct FlxOutboundGroupsSection {
           Button(g.outagePolicy === 'strict_hold' ? 'HOLD' : 'FALL').height(36).onClick(() => {
             this.groups = this.groups.map((item) =>
               item.groupId === g.groupId
-                ? { ...item, outagePolicy: item.outagePolicy === 'strict_hold' ? 'fallback_default' : 'strict_hold' }
+                ? cloneGroupWithPolicy(
+                  item,
+                  item.enabled,
+                  item.outagePolicy === 'strict_hold' ? 'fallback_default' : 'strict_hold'
+                )
                 : item
             );
           })
           Button(g.enabled ? 'ON' : 'OFF').height(36).onClick(() => {
-            this.groups = this.groups.map((item) => item.groupId === g.groupId ? { ...item, enabled: !item.enabled } : item);
+            this.groups = this.groups.map((item) =>
+              item.groupId === g.groupId ? cloneGroupWithPolicy(item, !item.enabled, item.outagePolicy) : item
+            );
           })
           Button('Remove').height(36).onClick(() => {
             this.removeGroup(g.groupId);
           })
         }.width('100%').padding(8).backgroundColor(this.palette.bgElevated).borderRadius(8)
-      })
+      }, (g: FlxOutboundGroup) => g.groupId)
 
       if (this.showBuilder) {
         TextInput({ placeholder: 'AI Pool', text: this.draftName })
@@ -194,7 +208,7 @@ export struct FlxOutboundGroupsSection {
                 ? this.draftNodes.filter((id) => id !== n.name)
                 : [...this.draftNodes, n.name];
             })
-        })
+        }, (n: FlxOutboundNode) => n.name)
         Button(`${this.draftStrictHold ? '[x]' : '[ ]'} ${this.copy.strictHoldLabel}`)
           .height(40)
           .backgroundColor(Color.Transparent)

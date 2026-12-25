@@ -16,12 +16,13 @@ import {
   normalizeForegroundMode,
   resolveAutoFastest
 } from '../model/FlxWave18Models';
-import { resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
+import { HarmonyCopyBundle, resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
 import { FlxNodesPanel } from './FlxNodesPanel';
 import { FlxRulesPanel } from './FlxRulesPanel';
 import { FlxMeshPanel } from './FlxMeshPanel';
 import { FlxV1SettingsPanel, FlxV1ZeroTabFeedbackPanel } from './FlxV1Panels';
 import {
+  FlxActiveExitSummary,
   FlxCircle,
   FlxOutboundGroup,
   computeActiveExitSummary,
@@ -30,6 +31,7 @@ import {
 import {
   DESKTOP_FOOTER_NAV,
   DESKTOP_PRIMARY_NAV,
+  FlxHarmonyReleaseScope,
   FlxHomeSummaryCell,
   FlxMeshSelfDeviceConfig,
   FlxOpenAccessConfig,
@@ -44,6 +46,21 @@ import {
   buildHomeSummaryCells,
   resolveHarmonyV1Scope
 } from '../model/FlxV1Models';
+
+function createDefaultMeshSelfConfig(): FlxMeshSelfDeviceConfig {
+  const lanIps: Record<string, string> = {};
+  lanIps['personal'] = '100.64.1.3';
+  return {
+    deviceName: 'My HarmonyOS Device',
+    shieldsUp: false,
+    allowExitNode: false,
+    subnetSharingEnabled: false,
+    subnetRoutes: ['192.168.1.0/24'],
+    customRelayUrl: '',
+    circleIds: ['personal'],
+    lanIps: lanIps
+  };
+}
 
 interface DistributedProfilePayload {
   schemaVersion: number;
@@ -92,16 +109,7 @@ struct FlxMainPage {
     httpLanCircles: [],
     cliInstalled: false
   };
-  @State meshSelf: FlxMeshSelfDeviceConfig = {
-    deviceName: 'My HarmonyOS Device',
-    shieldsUp: false,
-    allowExitNode: false,
-    subnetSharingEnabled: false,
-    subnetRoutes: ['192.168.1.0/24'],
-    customRelayUrl: '',
-    circleIds: ['personal'],
-    lanIps: { personal: '100.64.1.3' }
-  };
+  @State meshSelf: FlxMeshSelfDeviceConfig = createDefaultMeshSelfConfig();
   @State feedbackDraft: FlxZeroTabFeedbackDraft = {
     text: '',
     screenshots: [],
@@ -142,6 +150,30 @@ struct FlxMainPage {
     return resolveHarmonyPalette(this.themePreference, this.systemDark);
   }
 
+  private currentCopy(): HarmonyCopyBundle {
+    return resolveHarmonyCopy(this.locale);
+  }
+
+  private currentScope(): FlxHarmonyReleaseScope {
+    return resolveHarmonyV1Scope(this.formFactor);
+  }
+
+  private homeSummaryCells(): FlxHomeSummaryCell[] {
+    const fastest = resolveAutoFastest(this.nodes, this.policies);
+    return buildHomeSummaryCells(
+      this.connected,
+      this.routingMode,
+      this.selectedOutbound,
+      fastest,
+      this.nodes.length,
+      this.rules.length
+    );
+  }
+
+  private activeExitSummary(): FlxActiveExitSummary {
+    return computeActiveExitSummary(this.outboundGroups, this.circles);
+  }
+
   exportDistributedPayload(): string {
     const payload: DistributedProfilePayload = {
       schemaVersion: 2,
@@ -172,13 +204,13 @@ struct FlxMainPage {
   }
 
   @Builder
-  stageContent(palette: FlxHarmonyPalette) {
-    const copy = resolveHarmonyCopy(this.locale);
-    const scope = resolveHarmonyV1Scope(this.formFactor);
-    const fastest = resolveAutoFastest(this.nodes, this.policies);
-    const cells = buildHomeSummaryCells(this.connected, this.routingMode, this.selectedOutbound, fastest, this.nodes.length, this.rules.length);
-    const activeExits = computeActiveExitSummary(this.outboundGroups, this.circles);
-
+  stageContent(
+    palette: FlxHarmonyPalette,
+    copy: HarmonyCopyBundle,
+    scope: FlxHarmonyReleaseScope,
+    cells: FlxHomeSummaryCell[],
+    activeExits: FlxActiveExitSummary
+  ) {
     if (this.activeTab === 'home') {
       Column({ space: 14 }) {
         Row() {
@@ -202,7 +234,7 @@ struct FlxMainPage {
         Column() {
           if (scope.usesDesktopSidebar) {
             Row() {
-              ForEach(cells, (c: FlxHomeSummaryCell) => { this.summaryCell(c, palette); })
+              ForEach(cells, (c: FlxHomeSummaryCell) => { this.summaryCell(c, palette); }, (c: FlxHomeSummaryCell) => c.id)
             }.width('100%')
           } else {
             Row() {
@@ -229,7 +261,7 @@ struct FlxMainPage {
               .backgroundColor(this.routingMode === mode ? palette.bgSegActive : palette.bgTrack)
               .borderRadius(8)
               .onClick(() => { this.routingMode = mode; })
-          })
+          }, (mode: FlxForegroundMode) => mode)
         }.width('100%')
 
         if (activeExits.capsuleVisible) {
@@ -276,60 +308,75 @@ struct FlxMainPage {
   }
 
   build() {
-    const palette = this.currentPalette();
-    const scope = resolveHarmonyV1Scope(this.formFactor);
-
-    if (scope.usesDesktopSidebar) {
-      if (this.settingsOpen) {
-        Column() {
-          FlxV1SettingsPanel({
-            palette: palette, scope: scope, themePreference: $themePreference, settingsTab: $settingsTab,
-            virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
-            openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets,
-            onBack: () => { this.settingsOpen = false; }
-          })
-        }.width('100%').height('100%').backgroundColor(palette.bgCanvas)
-      } else {
-        Row() {
-          Column({ space: 4 }) {
-            Text('flx').fontSize(15).fontWeight(FontWeight.Medium).fontColor(palette.textPrimary).padding(10)
-            ForEach(DESKTOP_PRIMARY_NAV as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-              Button(tab).width('100%').height(36)
-                .fontColor(this.activeTab === tab ? palette.textPrimary : palette.textSecondary)
-                .backgroundColor(this.activeTab === tab ? palette.bgSidebarActive : Color.Transparent)
-                .borderRadius(7)
-                .onClick(() => { this.activeTab = tab; })
+    Column() {
+      if (this.currentScope().usesDesktopSidebar) {
+        if (this.settingsOpen) {
+          Column() {
+            FlxV1SettingsPanel({
+              palette: this.currentPalette(), scope: this.currentScope(), themePreference: $themePreference, settingsTab: $settingsTab,
+              virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
+              openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets,
+              onBack: () => { this.settingsOpen = false; }
             })
-            Blank()
-            ForEach(DESKTOP_FOOTER_NAV as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-              Button(tab).width('100%').height(36)
-                .fontColor(palette.textSecondary).backgroundColor(Color.Transparent).borderRadius(7)
-                .onClick(() => {
-                  if (tab === 'settings') { this.settingsOpen = true; } else { this.activeTab = tab; }
-                })
-            })
-          }
-          .width(156).height('100%').padding(8).backgroundColor(palette.bgSidebar)
-          .borderWidth({ right: palette.hairlineVp }).borderColor(palette.borderHairline)
+          }.width('100%').height('100%').backgroundColor(this.currentPalette().bgCanvas)
+        } else {
+          Row() {
+            Column({ space: 4 }) {
+              Text('flx').fontSize(15).fontWeight(FontWeight.Medium).fontColor(this.currentPalette().textPrimary).padding(10)
+              ForEach(DESKTOP_PRIMARY_NAV as FlxV1NavTab[], (tab: FlxV1NavTab) => {
+                Button(tab).width('100%').height(36)
+                  .fontColor(this.activeTab === tab ? this.currentPalette().textPrimary : this.currentPalette().textSecondary)
+                  .backgroundColor(this.activeTab === tab ? this.currentPalette().bgSidebarActive : Color.Transparent)
+                  .borderRadius(7)
+                  .onClick(() => { this.activeTab = tab; })
+              }, (tab: FlxV1NavTab) => tab)
+              Blank()
+              ForEach(DESKTOP_FOOTER_NAV as FlxV1NavTab[], (tab: FlxV1NavTab) => {
+                Button(tab).width('100%').height(36)
+                  .fontColor(this.currentPalette().textSecondary).backgroundColor(Color.Transparent).borderRadius(7)
+                  .onClick(() => {
+                    if (tab === 'settings') { this.settingsOpen = true; } else { this.activeTab = tab; }
+                  })
+              }, (tab: FlxV1NavTab) => tab)
+            }
+            .width(156).height('100%').padding(8).backgroundColor(this.currentPalette().bgSidebar)
+            .borderWidth({ right: this.currentPalette().hairlineVp }).borderColor(this.currentPalette().borderHairline)
 
-          Column() { this.stageContent(palette); }
-            .layoutWeight(1).height('100%').backgroundColor(palette.bgCanvas)
-        }.width('100%').height('100%')
-      }
-    } else {
-      Column() {
-        Column() { this.stageContent(palette); }.layoutWeight(1).width('100%')
-        Row({ space: 4 }) {
-          ForEach(MOBILE_BOTTOM_TABS as FlxV1NavTab[], (tab: FlxV1NavTab) => {
-            Button(tab).layoutWeight(1).height(44).fontSize(11)
-              .fontColor(this.activeTab === tab ? palette.textPrimary : palette.textSecondary)
-              .backgroundColor(this.activeTab === tab ? palette.bgSidebarActive : Color.Transparent)
-              .onClick(() => { this.activeTab = tab; })
-          })
+            Column() {
+              this.stageContent(
+                this.currentPalette(),
+                this.currentCopy(),
+                this.currentScope(),
+                this.homeSummaryCells(),
+                this.activeExitSummary()
+              );
+            }
+              .layoutWeight(1).height('100%').backgroundColor(this.currentPalette().bgCanvas)
+          }.width('100%').height('100%')
         }
-        .width('100%').padding(6).backgroundColor(palette.bgSidebar)
-        .borderWidth({ top: palette.hairlineVp }).borderColor(palette.borderHairline)
-      }.width('100%').height('100%').backgroundColor(palette.bgCanvas)
-    }
+      } else {
+        Column() {
+          Column() {
+            this.stageContent(
+              this.currentPalette(),
+              this.currentCopy(),
+              this.currentScope(),
+              this.homeSummaryCells(),
+              this.activeExitSummary()
+            );
+          }.layoutWeight(1).width('100%')
+          Row({ space: 4 }) {
+            ForEach(MOBILE_BOTTOM_TABS as FlxV1NavTab[], (tab: FlxV1NavTab) => {
+              Button(tab).layoutWeight(1).height(44).fontSize(11)
+                .fontColor(this.activeTab === tab ? this.currentPalette().textPrimary : this.currentPalette().textSecondary)
+                .backgroundColor(this.activeTab === tab ? this.currentPalette().bgSidebarActive : Color.Transparent)
+                .onClick(() => { this.activeTab = tab; })
+            }, (tab: FlxV1NavTab) => tab)
+          }
+          .width('100%').padding(6).backgroundColor(this.currentPalette().bgSidebar)
+          .borderWidth({ top: this.currentPalette().hairlineVp }).borderColor(this.currentPalette().borderHairline)
+        }.width('100%').height('100%').backgroundColor(this.currentPalette().bgCanvas)
+      }
+    }.width('100%').height('100%')
   }
 }

@@ -81,57 +81,115 @@ export function formatLatencyMs(rttMs: number | null | undefined): string {
   return `${Math.round(rttMs)} ms`;
 }
 
+interface FlxProtocolLadderWire {
+  tiers?: string[];
+  default_tier?: string;
+  strict_hold_supported?: boolean;
+}
+
+interface FlxL1ObservabilityWire {
+  active_tunnels?: boolean;
+  split_dns?: boolean;
+  zero_fake_0ms_probe?: boolean;
+}
+
+interface FlxMultipathDtnWire {
+  enabled?: boolean;
+  roam_target_ms?: number;
+  bounded_outage_queue?: boolean;
+}
+
+interface FlxCaptureHarWire {
+  fail_closed_privacy_bypass?: boolean;
+  har_version?: string;
+}
+
+interface FlxRouting5dWire {
+  mn_multi_exit?: boolean;
+  geo_hot_reload?: boolean;
+  magicdns_flx_isolated?: boolean;
+}
+
+interface FlxAntiDpiMorphWire {
+  enabled?: boolean;
+  max_overhead_pct?: number;
+}
+
+interface FlxUtunSelfHealWire {
+  anti_loopback_tcp_udp_quic?: boolean;
+  roam_target_ms?: number;
+}
+
+interface FlxNatTraversalWire {
+  multi_stun?: boolean;
+  upnp_pcp?: boolean;
+  relay_zero_sec_p2p_upgrade?: boolean;
+}
+
+interface FlxL1SummaryWire {
+  schema?: string;
+  abi_version?: number;
+  protocol_ladder?: FlxProtocolLadderWire;
+  l1_observability?: FlxL1ObservabilityWire;
+  multipath_dtn?: FlxMultipathDtnWire;
+  capture_har?: FlxCaptureHarWire;
+  routing_5d?: FlxRouting5dWire;
+  anti_dpi_morph?: FlxAntiDpiMorphWire;
+  utun_self_heal?: FlxUtunSelfHealWire;
+  nat_traversal?: FlxNatTraversalWire;
+}
+
 export function parseFlxL1Summary(rawJson: string): FlxL1Summary | null {
   try {
-    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
-    const ladder = (parsed.protocol_ladder ?? {}) as Record<string, unknown>;
-    const obs = (parsed.l1_observability ?? {}) as Record<string, unknown>;
-    const dtn = (parsed.multipath_dtn ?? {}) as Record<string, unknown>;
-    const cap = (parsed.capture_har ?? {}) as Record<string, unknown>;
-    const r5d = (parsed.routing_5d ?? {}) as Record<string, unknown>;
-    const dpi = (parsed.anti_dpi_morph ?? {}) as Record<string, unknown>;
-    const utun = (parsed.utun_self_heal ?? {}) as Record<string, unknown>;
-    const nat = (parsed.nat_traversal ?? {}) as Record<string, unknown>;
-    const tiers = Array.isArray(ladder.tiers) ? ladder.tiers.map(String) : [];
+    const parsed = JSON.parse(rawJson) as FlxL1SummaryWire;
+    const ladder = parsed.protocol_ladder;
+    const obs = parsed.l1_observability;
+    const dtn = parsed.multipath_dtn;
+    const cap = parsed.capture_har;
+    const r5d = parsed.routing_5d;
+    const dpi = parsed.anti_dpi_morph;
+    const utun = parsed.utun_self_heal;
+    const nat = parsed.nat_traversal;
+    const tiers = ladder && Array.isArray(ladder.tiers) ? ladder.tiers.map((t: string) => String(t)) : [];
     return {
       schema: String(parsed.schema ?? ''),
       abiVersion: Number(parsed.abi_version ?? 0),
       protocolLadder: {
         tiers,
-        defaultTier: String(ladder.default_tier ?? ''),
-        strictHoldSupported: ladder.strict_hold_supported === true
+        defaultTier: String(ladder?.default_tier ?? ''),
+        strictHoldSupported: ladder?.strict_hold_supported === true
       },
       l1Observability: {
-        activeTunnels: obs.active_tunnels === true,
-        splitDns: obs.split_dns === true,
-        zeroFake0msProbe: obs.zero_fake_0ms_probe === true
+        activeTunnels: obs?.active_tunnels === true,
+        splitDns: obs?.split_dns === true,
+        zeroFake0msProbe: obs?.zero_fake_0ms_probe === true
       },
       multipathDtn: {
-        enabled: dtn.enabled === true,
-        roamTargetMs: Number(dtn.roam_target_ms ?? 0),
-        boundedOutageQueue: dtn.bounded_outage_queue === true
+        enabled: dtn?.enabled === true,
+        roamTargetMs: Number(dtn?.roam_target_ms ?? 0),
+        boundedOutageQueue: dtn?.bounded_outage_queue === true
       },
       captureHar: {
-        failClosedPrivacyBypass: cap.fail_closed_privacy_bypass === true,
-        harVersion: String(cap.har_version ?? '')
+        failClosedPrivacyBypass: cap?.fail_closed_privacy_bypass === true,
+        harVersion: String(cap?.har_version ?? '')
       },
       routing5d: {
-        mnMultiExit: r5d.mn_multi_exit === true,
-        geoHotReload: r5d.geo_hot_reload === true,
-        magicdnsFlxIsolated: r5d.magicdns_flx_isolated === true
+        mnMultiExit: r5d?.mn_multi_exit === true,
+        geoHotReload: r5d?.geo_hot_reload === true,
+        magicdnsFlxIsolated: r5d?.magicdns_flx_isolated === true
       },
       antiDpiMorph: {
-        enabled: dpi.enabled === true,
-        maxOverheadPct: Number(dpi.max_overhead_pct ?? 0)
+        enabled: dpi?.enabled === true,
+        maxOverheadPct: Number(dpi?.max_overhead_pct ?? 0)
       },
       utunSelfHeal: {
-        antiLoopbackTcpUdpQuic: utun.anti_loopback_tcp_udp_quic === true,
-        roamTargetMs: Number(utun.roam_target_ms ?? 0)
+        antiLoopbackTcpUdpQuic: utun?.anti_loopback_tcp_udp_quic === true,
+        roamTargetMs: Number(utun?.roam_target_ms ?? 0)
       },
       natTraversal: {
-        multiStun: nat.multi_stun === true,
-        upnpPcp: nat.upnp_pcp === true,
-        relayZeroSecP2pUpgrade: nat.relay_zero_sec_p2p_upgrade === true
+        multiStun: nat?.multi_stun === true,
+        upnpPcp: nat?.upnp_pcp === true,
+        relayZeroSecP2pUpgrade: nat?.relay_zero_sec_p2p_upgrade === true
       }
     };
   } catch {
