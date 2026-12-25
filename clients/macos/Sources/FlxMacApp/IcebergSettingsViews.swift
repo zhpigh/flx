@@ -127,10 +127,62 @@ enum IcebergSettingsUI {
                 rows.append(auditEntryRow(entry: slice[idx], vm: viewModel, loc: localeStore, p: p))
             }
             listContainer = flxScroll(.vertical, indicators: true, flxVL(0, rows))
-                .flxFlexFrame(maxWidth: .infinity, minHeight: 280, maxHeight: 390)
+                .flxFlexFrame(maxWidth: .infinity, minHeight: 240, maxHeight: 372)
                 .craftElevatedCard(palette: p, cornerRadius: 10)
         }
-        return flxV2(12, topBar, listContainer)
+        return flxV2(12, topBar, listContainer).flxPad(.bottom, 18)
+    }
+
+    /// Strips raw daemon risk codes (`R0`/`R2`), `ops_hash=...`, and internal English error strings
+    /// into clean, jargon-free human summaries; full raw details remain inside the expandable drawer.
+    private static func humanizeAuditSummary(_ raw: String) -> String {
+        let low = raw.lowercased()
+        if low.contains("human local confirmation required") || low.contains("拒绝配置变更") {
+            return "高危变更已拦截 · 需本机确认"
+        }
+        if low.contains("instant theme auto-save") || low.contains("prefs.theme") {
+            return "更新外观主题偏好"
+        }
+        if low.contains("instant language") || low.contains("prefs.locale") || low.contains("language") {
+            return "更新界面语言偏好"
+        }
+        if low.contains("inbound.mixed_port") || low.contains("mixed port") {
+            return "修改本机代理端口"
+        }
+        if low.contains("inbound.allow_lan") || low.contains("allow lan") {
+            return "修改局域网共享代理"
+        }
+        if low.contains("safety.kill_switch") || low.contains("kill switch") {
+            return "修改断网保护开关"
+        }
+        if low.contains("rollback") || low.contains("回滚") || low.contains("restore") {
+            return "恢复配置到历史快照"
+        }
+        if low.contains("reset") || low.contains("重置") {
+            return "恢复默认偏好设置"
+        }
+        if raw.hasPrefix("共 ") && raw.contains("项变更") {
+            let digits = raw.dropFirst(2).prefix(while: \.isNumber)
+            if !digits.isEmpty { return "已应用 \(digits) 项配置变更" }
+            return "已应用配置变更"
+        }
+        if let hashRange = raw.range(of: " (ops_hash=") {
+            return String(raw[..<hashRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return raw
+    }
+
+    private static func humanizeAuditSource(_ entry: IcebergAuditEntry) -> String {
+        let det = entry.actorDetail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if det == "macos" || det == "desktop" || det == "app" { return "macOS 客户端" }
+        if det == "cli" || det == "flxctl" { return "终端命令行" }
+        if det == "mcp" { return "外部 AI (MCP)" }
+        if !entry.actorDetail.isEmpty { return entry.actorDetail }
+        switch entry.actorKind {
+        case .ai: return "外部 AI (MCP)"
+        case .system: return "系统守护"
+        case .human: return "本机操作"
+        }
     }
 
     @inline(never)
@@ -142,14 +194,8 @@ enum IcebergSettingsUI {
             ? "exclamationmark.triangle"
             : (entry.actorKind == .ai ? "terminal" : (entry.actorKind == .system ? "gearshape" : "person"))
         let iconColor: Color = entry.status == .failed ? p.statusRed : (isAlert ? p.statusAmber : p.textSecondary)
-        let sourceLabel: String = {
-            if !entry.actorDetail.isEmpty { return entry.actorDetail }
-            switch entry.actorKind {
-            case .ai: return "外部 AI (MCP)"
-            case .system: return "系统守护"
-            case .human: return "本机操作"
-            }
-        }()
+        let sourceLabel = humanizeAuditSource(entry)
+        let cleanTitle = humanizeAuditSummary(entry.summary)
 
         let tsDate = Date(timeIntervalSince1970: TimeInterval(entry.ts) / 1000.0)
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss"
@@ -157,7 +203,7 @@ enum IcebergSettingsUI {
         var topRow: [AnyView] = [
             flxIcon(iconName, 12.5, .medium, iconColor).flxFrame(width: 26, height: 26).flxBox(p, 4, 5, 7),
             flxV2(2,
-                p.t(entry.summary, _fs(24, 1, 21, 1)),
+                p.t(cleanTitle, _fs(24, 1, 21, 1)),
                 flxH2(6,
                     p.m(metaLine, _fs(21, 0, 23, 1)),
                     entry.status == .failed ? p.dot(30, 5) : (isAlert ? p.dot(29, 5) : AnyView(EmptyView()))
@@ -176,7 +222,14 @@ enum IcebergSettingsUI {
         var content: [AnyView] = [flxHL(10, topRow)]
         if expanded {
             content.append(p.div())
-            content.append(flxSp2(8, flxV2(3, p.t("\(loc.ui(_Uk.iceberg_log_before)): \(vm.formatIcebergValue(entry.before))", _fs(22, 0, 22, 1)), p.t("\(loc.ui(_Uk.iceberg_log_after)): \(vm.formatIcebergValue(entry.after))", _fs(22, 0, 21, 1))), p.ubt(loc, _Uk.iceberg_log_restore_here, nil, _bf(24, 9, 24, false, false)) { await vm.restoreIcebergAuditTo(entry) }))
+            var detailLines: [AnyView] = [
+                p.t("\(loc.ui(_Uk.iceberg_log_before)): \(vm.formatIcebergValue(entry.before))", _fs(22, 0, 22, 1)),
+                p.t("\(loc.ui(_Uk.iceberg_log_after)): \(vm.formatIcebergValue(entry.after))", _fs(22, 0, 21, 1))
+            ]
+            if cleanTitle != entry.summary {
+                detailLines.append(p.t(entry.summary, _fs(20, 0, 23, 2)))
+            }
+            content.append(flxSp2(8, flxVL(3, detailLines), p.ubt(loc, _Uk.iceberg_log_restore_here, nil, _bf(24, 9, 24, false, false)) { await vm.restoreIcebergAuditTo(entry) }))
         }
         return flxVL(6, content).flxPad(14, 11)
     }

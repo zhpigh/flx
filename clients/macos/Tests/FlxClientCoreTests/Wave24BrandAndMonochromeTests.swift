@@ -135,11 +135,11 @@ final class Wave24BrandAndMonochromeTests: XCTestCase {
         let darkBlock = String(paletteSrc[darkRange.lowerBound..<lightRange.lowerBound])
         let lightBlock = String(paletteSrc[lightRange.lowerBound...])
 
-        // V1 dark monochrome primary accent: #F5F5F5 bg + #0B0B0B ink, dark tertiary ink #8C8C8C
+        // V1 dark monochrome primary accent: #F5F5F5 bg + #101010 ink, dark tertiary ink #8C8C8C
         XCTAssertTrue(darkBlock.contains("accent: Color(hex: 0xF5F5F5)"))
-        XCTAssertTrue(darkBlock.contains("textOnAccent: Color(hex: 0x0B0B0B)"))
+        XCTAssertTrue(darkBlock.contains("textOnAccent: Color(hex: 0x101010)"))
         XCTAssertTrue(darkBlock.contains("chipActiveFill: Color(hex: 0xF5F5F5)"))
-        XCTAssertTrue(darkBlock.contains("chipActiveText: Color(hex: 0x0B0B0B)"))
+        XCTAssertTrue(darkBlock.contains("chipActiveText: Color(hex: 0x101010)"))
         XCTAssertTrue(darkBlock.contains("textTertiary: Color(hex: 0x8C8C8C)"))
         XCTAssertTrue(darkBlock.contains("neutralMeta: Color(hex: 0x8C8C8C)"))
         XCTAssertTrue(darkBlock.contains("chartStroke: Color(hex: 0x8C8C8C)"))

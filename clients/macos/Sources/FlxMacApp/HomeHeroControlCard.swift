@@ -37,6 +37,7 @@ func HomeHeroControlCard(
         palette: p,
         compact: false,
         disabled: viewModel.isTogglingSysProxy,
+        modeTint: V1SharedUI.proxyModeTint(currentMode, palette: p),
         accessibilityLabel: localeStore.ui(_Uk.help_master_switch)
     ) { viewModel.requestHeroMasterSwitchFromUI($0) }
     .flxHelp(isConnected ? "关闭代理" : "开启代理")
@@ -63,9 +64,9 @@ func HomeHeroControlCard(
     }
     .flxOpacity(isConnected ? 1.0 : 0.45)
 
-    let headerGrid = flxV2(4,
-        flxH3(12, flxHL(8, row1Left).flxFillWLead(), flxSpacer(4), masterSwitch.flxFrame(width: 124, alignment: .center)),
-        flxH3(12, p.t(modeSub, _fs(23, 0, 23, 1)).flxFillWLead(), flxSpacer(4), takeoverSeg.flxFrame(width: 124, alignment: .center))
+    let headerGrid = flxV2(6,
+        flxH3(12, flxHL(8, row1Left).flxFillWLead(), flxSpacer(4), masterSwitch),
+        flxH3(12, p.t(modeSub, _fs(23, 0, 23, 1)).flxFillWLead(), flxSpacer(4), takeoverSeg)
     ).flxPad(16, 15)
 
     // Optional inline hairline banners (first-run Virtual NIC permission / missing nodes / all timed out)
@@ -110,7 +111,7 @@ func HomeHeroControlCard(
     let scopeTitle: String = isSingleNode ? "单个指定节点" : (viewModel.v1State.exitScopeKey == "all" ? "全部节点" : viewModel.v1State.exitScopeKey)
     let scopeSub: String = isSingleNode ? "已固定单节点" : "共 \(routableCount) 个可用节点"
     var scopeItems: [FlxMenuItem] = [
-        .item("全部节点 (\(routableCount))", icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
+        .item("全部节点（\(routableCount)）", icon: !isSingleNode && viewModel.v1State.exitScopeKey == "all" ? "checkmark" : nil) {
             viewModel.v1State.exitScopeKey = "all"; viewModel.v1State.notifyChange()
             flxTask { await viewModel.selectNode("auto:fastest") }
         }
@@ -186,7 +187,7 @@ func HomeHeroControlCard(
         if isConnected { viewModel.openProxySubTab(.subs) }
     }
 
-    let vSep = Rectangle().fill(p.hairline).flxFrame(width: 0.5)
+    let vSep = flxVDivider(p.hairline)
     let strip = flxHL(0, [
         menuCell(label: "代理模式", value: modeTitle, sub: modeMetaSub, items: modeMenuItems, dimmed: !isConnected),
         vSep,

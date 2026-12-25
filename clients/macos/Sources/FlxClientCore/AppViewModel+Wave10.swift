@@ -50,8 +50,9 @@ public extension AppViewModel {
     }
 
     /// Routable user proxy nodes (excludes built-ins AND airport informational placeholder nodes).
+    /// Cached in O(1) via `v1State.nodeCache` and invalidated automatically on `nodes` mutation.
     var routableUserNodes: [OutboundNode] {
-        userNodes.filter { !$0.isInfoPlaceholder }
+        v1State.nodeCache.routableNodes(from: nodes)
     }
 
     /// Grouped user nodes filtered by `nodeSearchQuery`:

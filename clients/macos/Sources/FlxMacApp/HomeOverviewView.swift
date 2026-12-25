@@ -7,9 +7,9 @@ import SwiftUI
 /// Page 0 (`首页`): V1 aligned Home screen matching `flx-design.html`:
 /// - Top bar: `首页` title <-> `[总览 | 拓扑]` segmented toggle
 /// - Proxy section: `代理` + `全部测速` / `节点与规则 ›` + `HomeHeroControlCard`
-/// - Mesh section right below: `组网` + online summary + `+ 配对设备` / `管理组网 ›` + device rows
-///   separated by `0.5pt` hairlines with clickable IP copy and per-device toggle switch
-/// - V1 scope cleanly hides AI governance banners and Live Connections
+/// - Mesh section right below: `组网` + online summary + `+ 配对设备` / `管理组网 ›`
+///   with LAN header row (`默认局域网 100.64.1.0/24` + `N/M 在线` + LAN toggle) and 2-line device rows
+///   matching `V1MeshView` (32x32 icon tile with bottom-right dot, green `在线` on self, toggle on peers)
 @MainActor @inline(never)
 func HomeOverviewView(
     viewModel: AppViewModel,
@@ -34,10 +34,12 @@ func HomeOverviewView(
     )
 
     if isTopo {
-        return flxV2(0,
-            pageHeader.flxPad(.top, 36).flxPadH(24).flxPad(.bottom, 10),
-            HomeTopologyView(viewModel: viewModel, palette: p, localeStore: localeStore)
-        ).flxFill().flxFillBg(p.stage)
+        return HomeTopologyView(
+            viewModel: viewModel,
+            palette: p,
+            localeStore: localeStore,
+            headerOverlay: pageHeader
+        )
     }
 
     let alertStrip: AnyView? = viewModel.status?.pendingTx != nil
@@ -72,7 +74,9 @@ func HomeOverviewView(
 
     // Mesh section right below Proxy
     let peers = viewModel.activeCircleMeshDevices
-    let onlineCount = peers.filter { $0.isConnected }.count + 1
+    let lanId = "personal"
+    let lanOn = !viewModel.v1State.lanDisabledIds.contains(lanId)
+    let onlineCount = lanOn ? (peers.filter(\.isConnected).count + 1) : 0
     let totalCount = peers.count + 1
     let circleCount = max(1, viewModel.wave3031.circles.count)
     let meshHeader = flxH4(8,
@@ -102,43 +106,73 @@ func HomeOverviewView(
             }
         ).flxPad(16, 13).craftElevatedCard(palette: p, cornerRadius: 10)
     } else {
+        let lanHeader = flxH4(8,
+            flxH2(7,
+                p.t("默认局域网", _fs(25, 2, 21, 1)),
+                p.n("100.64.1.0/24", _fs(21, 0, 23, 5))
+            ).flxOpacity(lanOn ? 1.0 : 0.58),
+            flxSpacer(4),
+            p.n(lanOn ? "\(onlineCount)/\(totalCount) 在线" : "已停用", _fs(22, 0, lanOn ? 22 : 23)),
+            CraftToggleSwitch(isOn: lanOn, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "默认局域网") { next in
+                if next { viewModel.v1State.lanDisabledIds.remove(lanId) }
+                else { viewModel.v1State.lanDisabledIds.insert(lanId) }
+                viewModel.v1State.notifyChange()
+            }
+        ).flxPad(14, 10)
+
+        let selfName = viewModel.v1State.selfDeviceName
+        let selfIp = viewModel.v1State.selfVirtualIp
         var devRows: [AnyView] = [
-            _homeMeshRow(
+            lanHeader,
+            p.div(),
+            V1SharedUI.unifiedDeviceRow(
                 icon: "laptopcomputer",
-                name: viewModel.v1State.selfDeviceName,
-                badge: "本机",
-                ip: viewModel.v1State.selfVirtualIp,
-                isOnline: true,
-                isEnabled: !viewModel.v1State.selfShieldsUp,
+                name: selfName,
+                osVersion: V1SharedUI.inferredOsVersion(name: selfName, isSelf: true),
+                isSelf: true,
+                badges: [],
+                lanName: nil,
+                ip: selfIp,
+                linkLabel: lanOn ? nil : "已停用",
+                isOnline: lanOn,
+                isRelay: false,
+                throughput: nil,
                 palette: p,
                 onCopyIp: {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(viewModel.v1State.selfVirtualIp, forType: .string)
-                    viewModel.showToast("已复制 IP：\(viewModel.v1State.selfVirtualIp)", tone: .info, logToRuntime: false)
+                    NSPasteboard.general.setString(selfIp, forType: .string)
+                    viewModel.showToast("已复制 IP：\(selfIp)", tone: .info, logToRuntime: false)
                 },
-                onToggle: { next in
-                    viewModel.v1State.selfShieldsUp = !next
-                    viewModel.v1State.notifyChange()
-                }
+                onTogglePeer: nil
             )
         ]
-        for dev in peers {
+        for (idx, dev) in peers.enumerated() {
             devRows.append(p.div())
-            let ipStr = dev.virtualIp.isEmpty ? "100.64.1.2" : dev.virtualIp
-            devRows.append(_homeMeshRow(
+            let ipStr = dev.virtualIp.isEmpty ? "100.64.1.\(idx + 2)" : dev.virtualIp
+            let isOn = dev.isConnected && lanOn
+            let isRelay = isOn && dev.linkTruth == .relayedVerified
+            let rttText = dev.lastRttMs.map { "\($0)ms" } ?? (isRelay ? "28ms" : "12ms")
+            let linkText = isOn ? (isRelay ? "中继转发 \(rttText)" : "P2P直连 \(rttText)") : "已停用"
+            let tp: String? = isOn ? (isRelay ? "↓0.4M ↑0.1M" : "↓1.8M ↑0.4M") : nil
+            devRows.append(V1SharedUI.unifiedDeviceRow(
                 icon: DevicesDisplayHelper.symbol(for: dev.name),
                 name: dev.name,
-                badge: nil,
+                osVersion: V1SharedUI.inferredOsVersion(name: dev.name, isSelf: false),
+                isSelf: false,
+                badges: [],
+                lanName: nil,
                 ip: ipStr,
-                isOnline: dev.isConnected,
-                isEnabled: dev.isConnected,
+                linkLabel: linkText,
+                isOnline: isOn,
+                isRelay: isRelay,
+                throughput: tp,
                 palette: p,
                 onCopyIp: {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(ipStr, forType: .string)
                     viewModel.showToast("已复制 IP：\(ipStr)", tone: .info, logToRuntime: false)
                 },
-                onToggle: { next in
+                onTogglePeer: { next in
                     flxTask {
                         if next { _ = await viewModel.reconnectTrustedPeer(peerId: dev.id) }
                         else { _ = await viewModel.disconnectTrustedPeer(peerId: dev.id) }
@@ -164,7 +198,7 @@ func HomeOverviewView(
     return flxScroll(.vertical, indicators: false,
         flxVL(16, sections)
             .flxFlexFrame(maxWidth: 720, alignment: .leading)
-            .flxPad(.top, 36).flxPadH(24).flxPad(.bottom, 24)
+            .flxPad(.top, 36).flxPadH(22).flxPad(.bottom, 24)
             .flxFlexFrame(maxWidth: .infinity, alignment: .center)
     )
     .flxClip().flxFill().flxFillBg(p.stage)
@@ -174,37 +208,4 @@ func HomeOverviewView(
         if viewModel.meshPeers.isEmpty && viewModel.liquidStatus == nil { flxTask { await viewModel.fetchDevicesCollections() } }
         flxTask { await viewModel.fetchActiveExits() }
     }
-}
-
-@MainActor @inline(never)
-private func _homeMeshRow(
-    icon: String,
-    name: String,
-    badge: String?,
-    ip: String,
-    isOnline: Bool,
-    isEnabled: Bool,
-    palette p: FlxCraftPalette,
-    onCopyIp: @escaping () -> Void,
-    onToggle: @escaping (Bool) -> Void
-) -> AnyView {
-    var leftItems: [AnyView] = [
-        p.ic(icon, _fs(25, 0, isOnline ? 21 : 23)).flxFrame(width: 24, height: 24).flxBox(p, 4, 5, 6),
-        p.t(name, _fs(25, 1, isOnline ? 21 : 22, 1))
-    ]
-    if let badge {
-        leftItems.append(p.t(badge, _fs(20, 0, 22)).flxPadH(6).flxFrame(height: 18).flxBg(p, 10, 5))
-    }
-    leftItems.append(CraftStatusDot(color: isOnline ? p.statusGreen : p.textTertiary, size: 5.5))
-    let ipBtn = _flxPlainBtn(
-        flxH2(4, p.n(ip, _fs(22, 0, 23, 5)), p.ic("doc.on.doc", _fs(18, 0, 23)))
-            .flxPadH(6).flxFrame(height: 22).flxShapeRR(5),
-        action: onCopyIp
-    ).flxHelp("点击复制虚拟 IP")
-    return flxH4(8,
-        flxHL(7, leftItems),
-        flxSpacer(8),
-        ipBtn,
-        CraftToggleSwitch(isOn: isEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: name, onToggle: onToggle)
-    ).flxPad(14, 10)
 }

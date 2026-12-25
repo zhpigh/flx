@@ -288,7 +288,9 @@ final class WaveV1AlignmentTests: XCTestCase {
         let root = macosRoot()
         let paletteSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/FlxThemePalette+SwiftUI.swift"), encoding: .utf8)
         XCTAssertFalse(paletteSrc.contains(".shadow("), "FlxThemePalette+SwiftUI.swift must have ZERO card shadows")
-        XCTAssertTrue(paletteSrc.contains("lineWidth: 0.5"), "Cards must use 0.5pt Retina hairlines")
+        let componentsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftComponents.swift"), encoding: .utf8)
+        XCTAssertTrue(componentsSrc.contains("1.0 / max(displayScale, 1.0)"), "Hairlines must scale to exact 1 physical pixel (1pt on 1x, 0.5pt on 2x Retina)")
+        XCTAssertTrue(componentsSrc.contains(".clipShape(shape)") && componentsSrc.contains(".strokeBorder(border, lineWidth: lw)"), "Surfaces must clipShape BEFORE strokeBorder overlay")
 
         let controlsSrc = try String(contentsOf: root.appendingPathComponent("Sources/FlxMacApp/CraftControls.swift"), encoding: .utf8)
         XCTAssertFalse(controlsSrc.contains(".shadow("), "CraftControls.swift must have ZERO shadows on switches, segmented controls, and buttons")
@@ -315,5 +317,56 @@ final class WaveV1AlignmentTests: XCTestCase {
         XCTAssertTrue(homeHeroSrc.contains("出口范围"))
         XCTAssertTrue(homeHeroSrc.contains("节点策略"))
         XCTAssertTrue(homeHeroSrc.contains("当前出口节点"))
+    }
+
+    // 8. P0 500-node Proxy tab O(N) perf regression guard (< 50ms total for routable filter, grouping, labels, and search)
+    @MainActor
+    func testProxyNodes500NodesGroupingAndHumanizedLabelUnder50ms() {
+        let vm = AppViewModel(transport: V1AlignmentMockTransport(), nodeOverrideDefaults: makeDefaults())
+        let regions = ["香港", "新加坡", "日本 东京", "美国 硅谷", "台湾 台北", "英国 伦敦", "德国 法兰克福"]
+        let protos = ["vless", "hysteria2", "anytls", "trojan", "wireguard"]
+        var generated: [OutboundNode] = []
+        generated.reserveCapacity(505)
+        for i in 0..<500 {
+            let grp = "主力订阅 \((i % 4) + 1)"
+            let reg = regions[i % regions.count]
+            let proto = protos[i % protos.count]
+            generated.append(OutboundNode(
+                name: "\(reg) \(String(format: "%03d", i + 1)) · 专线",
+                protocolName: proto,
+                server: "edge-\(i).flx.internal",
+                port: 443,
+                group: grp,
+                lastRttMs: UInt64(18 + (i % 180))
+            ))
+        }
+        generated.append(OutboundNode(name: "Traffic Reset: 29 Days Left", protocolName: "vless", server: "127.0.0.53", port: 443, group: "主力订阅 1", isInfoNode: true))
+        generated.append(OutboundNode(name: "剩余流量：120 GB / 200 GB", protocolName: "vless", server: "127.0.0.1", port: 443, group: "主力订阅 2"))
+        generated.append(OutboundNode(name: "direct", protocolName: "direct", server: "", port: 0))
+        vm.nodes = generated
+
+        let t0 = DispatchTime.now().uptimeNanoseconds
+        let routable = vm.routableUserNodes
+        XCTAssertEqual(routable.count, 500)
+        _ = vm.effectiveDefaultExitNode
+        var grouped: [String: [OutboundNode]] = [:]
+        var matchedCount = 0
+        for node in routable {
+            grouped[node.group ?? "", default: []].append(node)
+            let label = vm.humanizedNodeLabel(node)
+            if label.lowercased().contains("新加坡") { matchedCount += 1 }
+        }
+        // Second pass (simulating SwiftUI body re-evaluation) must hit O(1) cache cleanly
+        for node in routable {
+            _ = vm.humanizedNodeLabel(node)
+        }
+        let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1_000_000.0
+        XCTAssertEqual(grouped.count, 4)
+        XCTAssertGreaterThan(matchedCount, 60)
+        XCTAssertLessThan(elapsedMs, 50.0, "500-node routable filter + grouping + humanizedNodeLabel took \(elapsedMs) ms (>= 50ms)")
+
+        // Verify cache invalidates immediately when nodes mutate
+        vm.nodes.append(OutboundNode(name: "韩国 首尔 501", protocolName: "vless", server: "kr-501.flx.internal", port: 443, group: "主力订阅 1", lastRttMs: 35))
+        XCTAssertEqual(vm.routableUserNodes.count, 501)
     }
 }

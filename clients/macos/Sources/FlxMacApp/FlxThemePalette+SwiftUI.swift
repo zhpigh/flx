@@ -26,6 +26,10 @@ final class FlxCraftPalette {
     let stageNSColor: NSColor
     let borderStrong: Color
     let trackBorder: Color
+    let statusBlue: Color
+    let btnBg: Color
+    let btnHover: Color
+    let btnBorder: Color
     private let c: [Color]
 
     private init(
@@ -36,15 +40,20 @@ final class FlxCraftPalette {
         sidebarSelectedFill: Color, sidebarSelectedText: Color,
         tileSelectedFill: Color, tileSelectedBorder: Color,
         badgeFill: Color, badgeBorder: Color, trackFill: Color, trackBorder: Color, thumbFill: Color,
+        btnBg: Color, btnHover: Color, btnBorder: Color,
         textPrimary: Color, textSecondary: Color, textTertiary: Color, neutralMeta: Color,
         accent: Color, accentHover: Color, textOnAccent: Color,
-        statusGreen: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
+        statusGreen: Color, statusBlue: Color, statusAmber: Color, statusRed: Color, timeoutText: Color,
         chartStroke: Color, popoverSurface: Color
     ) {
         self.isDark = isDark
         self.stageNSColor = stageNSColor
         self.borderStrong = borderStrong
         self.trackBorder = trackBorder
+        self.statusBlue = statusBlue
+        self.btnBg = btnBg
+        self.btnHover = btnHover
+        self.btnBorder = btnBorder
         self.c = [
             rail, listColumn, stage, cardSurface, cardSecondary, cardBorder, hairline,
             rowSelectedFill, rowHoverFill, inputFill, chipInactiveFill, chipActiveFill, chipActiveText,
@@ -136,15 +145,15 @@ final class FlxCraftPalette {
         cardSurface: Color(hex: 0x171717),
         cardSecondary: Color(hex: 0x111111),
         cardBorder: Color.white.opacity(0.15),
-        borderStrong: Color.white.opacity(0.24),
+        borderStrong: Color.white.opacity(0.25),
         hairline: Color.white.opacity(0.15),
         rowSelectedFill: Color(hex: 0x222222),
-        rowHoverFill: Color.white.opacity(0.06),
-        inputFill: Color(hex: 0x121212),
+        rowHoverFill: Color.white.opacity(0.055),
+        inputFill: Color(hex: 0x0A0A0A),
         chipInactiveFill: Color(hex: 0x242424),
         chipActiveFill: Color(hex: 0xF5F5F5),
-        chipActiveText: Color(hex: 0x0B0B0B),
-        sidebarSelectedFill: Color(hex: 0x222222),
+        chipActiveText: Color(hex: 0x101010),
+        sidebarSelectedFill: Color(hex: 0x272727),
         sidebarSelectedText: Color(hex: 0xF5F5F5),
         tileSelectedFill: Color(hex: 0x222222),
         tileSelectedBorder: Color.white.opacity(0.15),
@@ -152,14 +161,17 @@ final class FlxCraftPalette {
         trackFill: Color(hex: 0x131313),
         trackBorder: Color.white.opacity(0.12),
         thumbFill: Color(hex: 0x2C2C2C),
+        btnBg: Color(hex: 0x242424),
+        btnHover: Color(hex: 0x2E2E2E),
+        btnBorder: Color.white.opacity(0.25),
         textPrimary: Color(hex: 0xF5F5F5),
         textSecondary: Color(hex: 0xB2B2B2),
         textTertiary: Color(hex: 0x8C8C8C),
         neutralMeta: Color(hex: 0x8C8C8C),
         accent: Color(hex: 0xF5F5F5),
         accentHover: Color(hex: 0xFFFFFF),
-        textOnAccent: Color(hex: 0x0B0B0B),
-        statusGreen: Color(hex: 0x3DD68C), statusAmber: Color(hex: 0xF5B82E), statusRed: Color(hex: 0xF56565),
+        textOnAccent: Color(hex: 0x101010),
+        statusGreen: Color(hex: 0x3DD68C), statusBlue: Color(hex: 0x52A9FF), statusAmber: Color(hex: 0xF5B82E), statusRed: Color(hex: 0xF56565),
         timeoutText: Color(hex: 0xA88484),
         chartStroke: Color(hex: 0x8C8C8C),
         popoverSurface: Color(hex: 0x171717)
@@ -190,6 +202,9 @@ final class FlxCraftPalette {
         trackFill: Color.black.opacity(0.08),
         trackBorder: Color.black.opacity(0.065),
         thumbFill: Color(hex: 0xFFFFFF),
+        btnBg: Color(hex: 0xFFFFFF),
+        btnHover: Color(hex: 0xF3F3F3),
+        btnBorder: Color.black.opacity(0.20),
         textPrimary: Color(hex: 0x111111),
         textSecondary: Color(hex: 0x474747),
         textTertiary: Color(hex: 0x666666),
@@ -197,7 +212,7 @@ final class FlxCraftPalette {
         accent: Color(hex: 0x111111),
         accentHover: Color(hex: 0x2A2A2A),
         textOnAccent: Color(hex: 0xFFFFFF),
-        statusGreen: Color(hex: 0x157A4B), statusAmber: Color(hex: 0xA85400), statusRed: Color(hex: 0xC92A2A),
+        statusGreen: Color(hex: 0x157A4B), statusBlue: Color(hex: 0x0066D6), statusAmber: Color(hex: 0xA85400), statusRed: Color(hex: 0xC92A2A),
         timeoutText: Color(hex: 0x8F6D6D),
         chartStroke: Color(hex: 0x474747),
         popoverSurface: Color(hex: 0xECECEC)
@@ -230,14 +245,7 @@ internal func _flxElevatedCard(
     palette: FlxCraftPalette,
     cornerRadius: CGFloat
 ) -> AnyView {
-    AnyView(
-        content
-            .background(palette.cardSurface, in: flxRR(cornerRadius))
-            .overlay {
-                flxRR(cornerRadius)
-                    .strokeBorder(palette.cardBorder, lineWidth: 0.5)
-            }
-    )
+    AnyView(_FlxPixelBoxSurfaceView(content: content, fill: palette.cardSurface, border: palette.cardBorder, radius: cornerRadius, requestedLineWidth: 0.5))
 }
 
 @inline(never)
@@ -248,14 +256,7 @@ internal func _flxBoxSurface(
     radius: CGFloat,
     lineWidth: CGFloat
 ) -> AnyView {
-    AnyView(
-        content
-            .background(fill, in: flxRR(radius))
-            .overlay {
-                flxRR(radius)
-                    .strokeBorder(border, lineWidth: lineWidth)
-            }
-    )
+    AnyView(_FlxPixelBoxSurfaceView(content: content, fill: fill, border: border, radius: radius, requestedLineWidth: lineWidth))
 }
 
 @inline(never)
@@ -265,15 +266,7 @@ internal func _flxCapsuleSurface(
     border: Color,
     lineWidth: CGFloat
 ) -> AnyView {
-    AnyView(
-        content
-            .background(fill)
-            .overlay {
-                Capsule(style: .circular)
-                    .stroke(border, lineWidth: lineWidth * 2)
-            }
-            .clipShape(Capsule(style: .circular))
-    )
+    AnyView(_FlxPixelCapsuleSurfaceView(content: content, fill: fill, border: border, requestedLineWidth: lineWidth))
 }
 
 @inline(never)

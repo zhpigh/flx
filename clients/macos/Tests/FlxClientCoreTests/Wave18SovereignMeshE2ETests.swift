@@ -83,7 +83,7 @@ final class Wave18SovereignMeshE2ETests: XCTestCase {
         XCTAssertEqual(parsedTokens["rail:"], 0x131313)
         XCTAssertEqual(parsedTokens["listColumn:"], 0x111111)
         XCTAssertEqual(parsedTokens["cardSurface:"], 0x171717)
-        XCTAssertEqual(parsedTokens["inputFill:"], 0x121212)
+        XCTAssertEqual(parsedTokens["inputFill:"], 0x0A0A0A)
         XCTAssertEqual(parsedTokens["popoverSurface:"], 0x171717)
 
         // Wave 20 RSI #21 WCAG AA dark secondary/tertiary ink calibration (>= #828282, >= 4.5:1 on #0A0A0A..#161616)

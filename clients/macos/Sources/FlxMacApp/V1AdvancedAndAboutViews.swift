@@ -8,6 +8,63 @@ import UniformTypeIdentifiers
 /// V1 Settings -> `高级` (2 clean sections: `网络与代理` + `备份与重置`) & `关于`.
 @MainActor
 enum V1AdvancedAndAboutViews {
+    /// V1 Settings -> `通用` (`外观与语言` + `启动与更新`, clean typography without leading row icons).
+    @inline(never)
+    static func generalSection(
+        viewModel: AppViewModel,
+        themeController: ThemeController,
+        palette p: FlxCraftPalette,
+        languagePicker: AnyView,
+        onSaved: @escaping () -> Void
+    ) -> AnyView {
+        let all = ThemePreference.allCases
+        let themeSeg = flxSegmented(
+            labels: ["跟随系统", "浅色", "深色"],
+            selected: all.firstIndex(of: themeController.preference) ?? 0,
+            palette: p
+        ) { sel in
+            flxTask { await viewModel.setThemePreference(all[sel]); onSaved() }
+        }
+        func row(_ title: String, _ sub: String, _ trailing: AnyView) -> AnyView {
+            flxH3(12,
+                flxV2(2, p.t(title, _fs(26, 1, 21, 1)), p.t(sub, _fs(23, 0, 22, 1))).flxFillWLead(),
+                flxSpacer(4),
+                trailing
+            ).flxPad(14, 11)
+        }
+        let appearanceCard = flxVL(0, [
+            row("外观", "选择系统、浅色或深色模式", themeSeg),
+            p.div(),
+            row("语言", "界面语言设置", languagePicker)
+        ]).craftElevatedCard(palette: p, cornerRadius: 10)
+        var startupRows: [AnyView] = [
+            row("开机自动启动", "登录 macOS 时自动在后台启动 flx",
+                CraftToggleSwitch(isOn: viewModel.launchAtLoginEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "开机自动启动") { next in
+                    viewModel.requestLaunchAtLoginFromUI(next)
+                    if viewModel.launchAtLoginStatusMessage == nil && viewModel.permissionCenter.activePrePrompt == nil { onSaved() }
+                }
+            )
+        ]
+        if let statusMsg = viewModel.launchAtLoginStatusMessage, !statusMsg.isEmpty {
+            startupRows.append(flxText(statusMsg, 11, .regular, p.statusAmber).flxPad(EdgeInsets(top: 0, leading: 14, bottom: 10, trailing: 14)).flxWrap())
+        }
+        startupRows.append(p.div())
+        startupRows.append(
+            row("自动检查更新", "有新版本可用时在应用内提示更新",
+                CraftToggleSwitch(isOn: viewModel.v1State.autoCheckUpdates, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "自动检查更新") { next in
+                    viewModel.v1State.autoCheckUpdates = next
+                    viewModel.v1State.notifyChange()
+                    onSaved()
+                }
+            )
+        )
+        let startupCard = flxVL(0, startupRows).craftElevatedCard(palette: p, cornerRadius: 10)
+        return flxV2(14,
+            flxV2(6, p.t("外观与语言", _fs(23, 1, 22)).flxPad(.leading, 2), appearanceCard),
+            flxV2(6, p.t("启动与更新", _fs(23, 1, 22)).flxPad(.leading, 2), startupCard)
+        )
+    }
+
     @inline(never)
     static func advancedSection(
         viewModel: AppViewModel,
@@ -21,6 +78,7 @@ enum V1AdvancedAndAboutViews {
             ?? (viewModel.icebergEffectiveValue(for: "inbound.mixed_port").uint64Value.map(String.init) ?? "7890")
         let dnsOpts = [("auto", "自动（推荐）"), ("doh", "强制加密（DoH）"), ("system", "系统")]
 
+        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF4F4F4)
         return _flxBagState(_FlxBag(s0: livePortStr, s1: viewModel.v1State.customRelayServer)) { bag in
             let portBind = Binding<String>(get: { bag.wrappedValue.s0 }, set: { bag.wrappedValue.s0 = $0.filter(\.isNumber) })
             let relayBind = Binding<String>(get: { bag.wrappedValue.s1 }, set: { bag.wrappedValue.s1 = $0 })
@@ -29,7 +87,7 @@ enum V1AdvancedAndAboutViews {
                 .item(opt.1, icon: viewModel.v1State.dnsMode == opt.0 ? "checkmark" : nil) {
                     viewModel.v1State.dnsMode = opt.0; viewModel.v1State.notifyChange(); onSaved()
                 }
-            }, label: flxH2(4, p.t(dnsLabel, _fs(23, 0, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(9).flxFrame(height: 28).flxBox(p, 9, 5, 7), fixed: true)
+            }, label: flxH2(5, p.t(dnsLabel, _fs(23, 0, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7), fixed: true)
 
             let networkCard = flxVL(0, [
                 flxH3(10,
@@ -56,7 +114,7 @@ enum V1AdvancedAndAboutViews {
                         if let portNum = Int(bag.wrappedValue.s0), portNum >= 1024 && portNum <= 65535 {
                             flxTask { await viewModel.requestIcebergSet(key: "inbound.mixed_port", value: .int(Int64(portNum)), reason: "v1 advanced mixed port"); onSaved() }
                         }
-                    }.flxPad(8, 5).flxFrame(width: 74).flxBox(p, 9, 5, 7).ltrTechnicalField(),
+                    }.flxPadH(9).flxFrame(width: 74, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField(),
                     p.b("复制", nil, _bf(28, 10, 22, false, false)) {
                         let addr = "http://127.0.0.1:\(bag.wrappedValue.s0)"
                         NSPasteboard.general.clearContents()
@@ -83,9 +141,9 @@ enum V1AdvancedAndAboutViews {
                 flxH4(8,
                     flxV2(2, p.t("备用中转服务器", _fs(25, 1, 21)), p.t("两台设备无法直接点对点连通时，改走自建中转节点，留空则自动选择", _fs(22, 0, 23, 1))).flxFillWLead(),
                     flxSpacer(4),
-                    flxTextField("留空自动", text: relayBind, size: 11.5, color: p.textPrimary) {
+                    flxTextField("留空自动", text: relayBind, size: 12, color: p.textPrimary) {
                         flxTask { await viewModel.saveCustomRelayServer(bag.wrappedValue.s1); onSaved() }
-                    }.flxPad(9, 6).flxFrame(width: 170).flxBox(p, 9, 5, 7).ltrTechnicalField(),
+                    }.flxPadH(9).flxFrame(width: 170, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField(),
                     p.bt("保存", nil, _bf(28, 9, 22, false, false)) {
                         await viewModel.saveCustomRelayServer(bag.wrappedValue.s1); onSaved()
                     }
@@ -155,7 +213,7 @@ enum V1AdvancedAndAboutViews {
             flxH4(8,
                 p.t("版本", _fs(24, 0, 22)),
                 flxSpacer(4),
-                p.m("v1.0.0 (macOS arm64)", _fs(23, 0, 22, 4)),
+                p.m("v1.0.1 (macOS arm64)", _fs(23, 0, 22, 4)),
                 p.b(verStatus, nil, _bf(26, 10, 22, false, false)) {
                     viewModel.v1State.aboutUpdateStatus = "已是最新"; viewModel.v1State.notifyChange()
                     viewModel.showToast("当前已是最新版本", tone: .info, logToRuntime: false)

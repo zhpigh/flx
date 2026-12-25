@@ -253,8 +253,13 @@ private struct _FlxBagBoxView: View {
 }
 
 @MainActor @inline(never)
-func _flxBagState(_ initial: _FlxBag = _FlxBag(), _ build: @escaping @MainActor (Binding<_FlxBag>) -> AnyView) -> AnyView {
-    AnyView(_FlxBagBoxView(initial, build))
+func _flxBagState(
+    _ initial: _FlxBag = _FlxBag(),
+    fileID: String = #fileID,
+    line: Int = #line,
+    _ build: @escaping @MainActor (Binding<_FlxBag>) -> AnyView
+) -> AnyView {
+    AnyView(_FlxBagBoxView(initial, build).id("\(fileID):\(line)"))
 }
 
 @MainActor @inline(never)

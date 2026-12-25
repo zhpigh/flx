@@ -54,7 +54,9 @@ extension NodeDisplayFormatter {
     }
 
     static func containsBracketedOrBrokenDomain(_ raw: String) -> Bool {
-        if raw.contains("[") || raw.contains("]") { return true }
+        let utf8 = raw.utf8
+        if utf8.contains(0x5B) || utf8.contains(0x5D) { return true }
+        guard utf8.contains(0x2E) else { return false }
         for piece in raw.split(whereSeparator: \.isWhitespace) {
             if isBareDomainToken(String(piece)) { return true }
         }
@@ -86,6 +88,7 @@ extension NodeDisplayFormatter {
     }
 
     static func containsProtocolPrefix(_ raw: String) -> Bool {
+        guard raw.utf8.contains(0x2D) else { return false }
         for piece in raw.split(whereSeparator: \.isWhitespace) {
             let lower = String(piece).trimmingCharacters(in: CharacterSet(charactersIn: "()[]{}（）【】")).lowercased()
             for prefix in protocolPrefixes where lower.hasPrefix(prefix) {
@@ -110,12 +113,16 @@ extension NodeDisplayFormatter {
         return current
     }
 
+    private static let isoTrimChars = CharacterSet.whitespacesAndNewlines
+        .union(CharacterSet(charactersIn: "-–—·|:/()[]（）【】_"))
+
     /// Parses a pure ISO-2 country code + optional numeric suffix (e.g. `NL-1614`, `-US-01`, `UK 07`, `JP`).
     /// Deliberately leaves multi-word human labels like `HK-Fast` or `SG-Direct-02` untouched.
     static func extractIsoRegionAndIndex(from raw: String) -> (code: String, index: Int?)? {
-        let cleaned = raw.trimmingCharacters(
-            in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—·|:/()[]（）【】_"))
-        )
+        guard raw.utf8.contains(where: { ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A) }) else {
+            return nil
+        }
+        let cleaned = raw.trimmingCharacters(in: isoTrimChars)
         guard !cleaned.isEmpty else { return nil }
         let parts = cleaned
             .split(whereSeparator: { $0 == "-" || $0 == "_" || $0 == " " || $0 == "#" || $0 == "·" })

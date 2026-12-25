@@ -12,7 +12,7 @@ import NetworkExtension
 /// - Wires embedded `.flx` MagicDNS (`100.100.100.100`) and Rule/Global split-route exclusion.
 /// - Enforces a hard `< 15 MB` (`FlxTunnelMemoryBudget.hardLimitBytes`) Jetsam memory guard
 ///   at startup and via periodic background watermark monitoring.
-public final class FlxPacketTunnelProvider: NEPacketTunnelProvider {
+open class FlxPacketTunnelProvider: NEPacketTunnelProvider {
     private static let errorDomain = "dev.flx.ios.tunnel"
     private static let memoryCheckIntervalSecs: TimeInterval = 5.0
 
@@ -21,7 +21,7 @@ public final class FlxPacketTunnelProvider: NEPacketTunnelProvider {
     private var magicDns = FlxMagicDnsTable()
     private var activeMeshPlan = FlxCgnatMeshPlan.standard
 
-    public override func startTunnel(
+    open override func startTunnel(
         options: [String: NSObject]?,
         completionHandler: @escaping (Error?) -> Void
     ) {
@@ -79,7 +79,7 @@ public final class FlxPacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    public override func stopTunnel(
+    open override func stopTunnel(
         with reason: NEProviderStopReason,
         completionHandler: @escaping () -> Void
     ) {
@@ -89,7 +89,7 @@ public final class FlxPacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler()
     }
 
-    public override func handleAppMessage(
+    open override func handleAppMessage(
         _ messageData: Data,
         completionHandler: ((Data?) -> Void)?
     ) {

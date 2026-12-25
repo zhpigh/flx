@@ -30,7 +30,14 @@ extension EvidenceScreenshotExporter {
                 EvidenceFixtures.configureRulesPage(vm)
                 vm.activePage = .connect
                 vm.v1State.proxySubTab = .rules
-                vm.v1State.ruleSearchQuery = "api.claude.ai"
+                vm.v1State.ruleSearchQuery = ""
+                vm.v1State.expandedRuleIds = ["rule-gemini"]
+            }
+            try renderMainWindow(filename: "v1-04b-proxy-rules-preview-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
+                EvidenceFixtures.configureRulesPage(vm)
+                vm.activePage = .connect
+                vm.v1State.proxySubTab = .rules
+                vm.v1State.ruleSearchQuery = "api.openai.com"
             }
             try renderMainWindow(filename: "v1-05-proxy-ruledb-modal-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
                 EvidenceFixtures.configureRulesPage(vm)
@@ -41,6 +48,10 @@ extension EvidenceScreenshotExporter {
                     RemoteRuleSetItem(id: "rs_2", name: "广告拦截精简集", url: "https://rules.flx.dev/ads.yaml", format: "yaml", ruleCount: 4120, updatedLabel: "1 小时前")
                 ]
                 vm.v1State.isRuleDbSheetPresented = true
+            }
+            try renderMainWindow(filename: "v1-06a-mesh-list-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
+                EvidenceFixtures.configureDevicesAndPairModal(vm)
+                vm.isPairSheetPresented = false
             }
             try renderMainWindow(filename: "v1-06-mesh-device-modal-\(tag).png", to: outputDir, theme: theme, locale: "zh-Hans") { vm in
                 EvidenceFixtures.configureDevicesAndPairModal(vm)
@@ -67,6 +78,15 @@ extension EvidenceScreenshotExporter {
                     if section == .openAccess {
                         vm.v1State.httpEnabled = true
                         vm.v1State.httpLanCircles = ["personal"]
+                    }
+                    if section == .permissions {
+                        vm.permissionCenter.updateProbe { kind in
+                            switch kind {
+                            case .networkTakeover, .localNetworkMesh, .launchAtLogin: return .enabled
+                            case .camera, .notifications: return .notEnabled
+                            }
+                        }
+                        vm.permissionCenter.preflight()
                     }
                 }
             }

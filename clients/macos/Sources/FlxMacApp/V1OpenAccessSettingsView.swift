@@ -41,9 +41,25 @@ enum V1OpenAccessSettingsView {
         )
     }
 
+    /// Detects the actual installed CLI binary path on this Mac instead of hardcoding `/usr/local/bin/flx`.
+    private static func detectedCliPath() -> (displayPath: String, installed: Bool) {
+        let fm = FileManager.default
+        let homeLocal = NSHomeDirectory() + "/.local/bin/flx"
+        if fm.isExecutableFile(atPath: homeLocal) { return ("~/.local/bin/flx", true) }
+        if fm.isExecutableFile(atPath: "/usr/local/bin/flx") { return ("/usr/local/bin/flx", true) }
+        if fm.isExecutableFile(atPath: "/opt/homebrew/bin/flx") { return ("/opt/homebrew/bin/flx", true) }
+        if fm.isExecutableFile(atPath: "/Applications/flx.app/Contents/Helpers/flx") {
+            return ("/Applications/flx.app/Contents/Helpers/flx", false)
+        }
+        return ("/Applications/flx.app/Contents/Helpers/flxctl", false)
+    }
+
     @inline(never)
     private static func connectTab(vm: AppViewModel, p: FlxCraftPalette, onSaved: @escaping () -> Void) -> AnyView {
         let st = vm.v1State
+        let cliProbe = detectedCliPath()
+        let cliBin = cliProbe.displayPath
+        let inputBg: Color = p.isDark ? p.inputFill : Color(hex: 0xF4F4F4)
         let portBind = Binding<String>(
             get: { vm.v1State.httpPort },
             set: { vm.v1State.httpPort = $0.filter(\.isNumber); vm.v1State.notifyChange() }
@@ -74,7 +90,7 @@ enum V1OpenAccessSettingsView {
                 flxV2(2, p.t("HTTP 接口", _fs(25, 1, 21)), p.t(st.httpEnabled ? "本机 127.0.0.1:\(st.httpPort) 与已勾选虚拟局域网可访问" : "开启后默认允许本机访问，可按虚拟局域网白名单开放", _fs(22, 0, 23, 2))).flxFillWLead(),
                 flxSpacer(4),
                 st.httpEnabled
-                    ? flxTextField("7891", text: portBind, size: 11.5, color: p.textPrimary).flxPad(8, 5).flxFrame(width: 68).flxBox(p, 9, 5, 6).ltrTechnicalField()
+                    ? flxTextField("7891", text: portBind, size: 12, color: p.textPrimary).flxPadH(9).flxFrame(width: 72, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField()
                     : AnyView(EmptyView()),
                 CraftToggleSwitch(isOn: st.httpEnabled, activeColor: p.accent, palette: p, compact: true, accessibilityLabel: "HTTP 接口") { next in
                     vm.v1State.httpEnabled = next; vm.v1State.notifyChange()
@@ -112,7 +128,7 @@ enum V1OpenAccessSettingsView {
             flxH3(10,
                 flxV2(2, p.t("单次调用超时（秒）", _fs(25, 1, 21)), p.t("防止外部 AI 测速或抓包长时间占用连接，0 表示不限时", _fs(22, 0, 23, 1))).flxFillWLead(),
                 flxSpacer(4),
-                flxTextField("30", text: timeoutBind, size: 11.5, color: p.textPrimary).flxPad(8, 5).flxFrame(width: 68).flxBox(p, 9, 5, 6).ltrTechnicalField()
+                flxTextField("30", text: timeoutBind, size: 12, color: p.textPrimary).flxPadH(9).flxFrame(width: 72, height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7).ltrTechnicalField()
             ).flxPad(14, 11)
         )
 
@@ -121,16 +137,16 @@ enum V1OpenAccessSettingsView {
             .item(pair.1, icon: st.selectedMcpClient == pair.0 ? "checkmark" : nil) {
                 vm.v1State.selectedMcpClient = pair.0; vm.v1State.notifyChange()
             }
-        }, label: flxH2(4, p.t(clients.first(where: { $0.0 == st.selectedMcpClient })?.1 ?? "Claude", _fs(23, 1, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(8).flxFrame(height: 26).flxBox(p, 9, 5, 6), fixed: true)
+        }, label: flxH2(5, p.t(clients.first(where: { $0.0 == st.selectedMcpClient })?.1 ?? "Claude", _fs(23, 1, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7), fixed: true)
 
         let snippet: String = {
             if st.httpEnabled && !st.stdioEnabled {
                 return "{\"mcpServers\":{\"flx\":{\"url\":\"http://127.0.0.1:\(st.httpPort)/mcp\"}}}"
             }
-            if st.selectedMcpClient == "claude" { return "claude mcp add flx -- /usr/local/bin/flx mcp" }
-            if st.selectedMcpClient == "gemini" { return "gemini mcp add flx /usr/local/bin/flx mcp" }
-            if st.selectedMcpClient == "orca" { return "orca bot tools add \"/usr/local/bin/flx mcp\"" }
-            return "{\"mcpServers\":{\"flx\":{\"command\":\"/usr/local/bin/flx\",\"args\":[\"mcp\"]}}}"
+            if st.selectedMcpClient == "claude" { return "claude mcp add flx -- \(cliBin) mcp" }
+            if st.selectedMcpClient == "gemini" { return "gemini mcp add flx \(cliBin) mcp" }
+            if st.selectedMcpClient == "orca" { return "orca bot tools add \"\(cliBin) mcp\"" }
+            return "{\"mcpServers\":{\"flx\":{\"command\":\"\(cliBin)\",\"args\":[\"mcp\"]}}}"
         }()
 
         let snippetCard = flxVL(0, [
@@ -161,7 +177,7 @@ enum V1OpenAccessSettingsView {
                 flxSpacer(4),
                 p.b(st.cliInstalled ? "卸载命令" : "安装到终端", nil, _bf(26, 10, 22, false, false)) {
                     vm.v1State.cliInstalled.toggle(); vm.v1State.notifyChange()
-                    vm.showToast(vm.v1State.cliInstalled ? "已启用 /usr/local/bin/flx" : "已停用终端命令 flx", tone: .info, logToRuntime: false)
+                    vm.showToast(vm.v1State.cliInstalled ? "已启用 \(cliBin)" : "已停用终端命令 flx", tone: .info, logToRuntime: false)
                 }
             ).flxPad(14, 11)
         ]

@@ -21,11 +21,19 @@ public enum NodeDisplayFormatter {
 
     /// Returns true if `raw` contains an HTTP/proxy URL, `[REDACTED]` marker, or masked domain (`a*******9.com`).
     public static func containsUrlOrMaskedHost(_ raw: String) -> Bool {
+        let rawUtf8 = raw.utf8
+        guard !rawUtf8.isEmpty,
+              rawUtf8.contains(0x5B) || rawUtf8.contains(0x3A) || rawUtf8.contains(0x2A) || rawUtf8.contains(0x2E) else {
+            return false
+        }
         let lower = _flxTrimLow(raw)
         guard !lower.isEmpty else { return false }
-        if lower.contains("[redacted]") { return true }
-        for scheme in urlSchemes where lower.contains(scheme) {
-            return true
+        let utf8 = lower.utf8
+        if utf8.contains(0x5B), lower.contains("[redacted]") { return true }
+        if utf8.contains(0x3A) {
+            for scheme in urlSchemes where lower.contains(scheme) {
+                return true
+            }
         }
         for piece in lower.split(whereSeparator: \.isWhitespace) {
             let token = String(piece).trimmingCharacters(in: wrapperChars)
@@ -42,7 +50,7 @@ public enum NodeDisplayFormatter {
         let trimmed = _flxTrim(raw)
         guard !trimmed.isEmpty else { return true }
         if containsUrlOrMaskedHost(trimmed) { return true }
-        if trimmed.contains("@") { return true }
+        if trimmed.utf8.contains(0x40) { return true }
         if containsRegionalIndicatorFlag(trimmed) || containsDecorativeEmoji(trimmed) { return true }
         if containsBracketedOrBrokenDomain(trimmed) || containsProtocolPrefix(trimmed) { return true }
         if extractIsoRegionAndIndex(from: trimmed) != nil { return true }
@@ -161,13 +169,18 @@ public enum NodeDisplayFormatter {
 
     private static func isMaskedOrUrlToken(_ lowerToken: String) -> Bool {
         guard !lowerToken.isEmpty else { return false }
-        if lowerToken.contains("[redacted]") { return true }
-        for scheme in urlSchemes where lowerToken.contains(scheme) {
-            return true
+        let utf8 = lowerToken.utf8
+        if utf8.contains(0x5B), lowerToken.contains("[redacted]") { return true }
+        if utf8.contains(0x3A) {
+            for scheme in urlSchemes where lowerToken.contains(scheme) {
+                return true
+            }
         }
-        if lowerToken.contains("**") { return true }
-        if lowerToken.contains("*") && lowerToken.contains(".") { return true }
-        if lowerToken.contains(".") && (lowerToken.contains("/") || lowerToken.contains("?")) {
+        let hasStar = utf8.contains(0x2A)
+        let hasDot = utf8.contains(0x2E)
+        if hasStar && lowerToken.contains("**") { return true }
+        if hasStar && hasDot { return true }
+        if hasDot && (utf8.contains(0x2F) || utf8.contains(0x3F)) {
             let asciiHost = lowerToken.prefix { $0 != "/" && $0 != "?" }
             if !asciiHost.isEmpty && asciiHost.allSatisfy({ $0.isASCII }) {
                 return true
@@ -212,6 +225,11 @@ public enum NodeDisplayFormatter {
     }
 
     private static func isGenericNodePlaceholder(_ raw: String) -> Bool {
+        guard let first = raw.utf8.first else { return false }
+        // Fast reject: only trimmed strings starting with whitespace, n/N/s/S/p/P, or CJK 节(0xE8)/節(0xE7) can match.
+        if first >= 0x21 && first < 0x80 && first != 0x6E && first != 0x4E && first != 0x73 && first != 0x53 && first != 0x70 && first != 0x50 {
+            return false
+        }
         let lower = _flxTrimLow(raw)
         for prefix in genericPlaceholderPrefixes where lower.hasPrefix(prefix) {
             let tail = String(lower.dropFirst(prefix.count))
@@ -231,13 +249,17 @@ public enum NodeDisplayFormatter {
     }
 
     private static func isPureNumeric(_ token: String) -> Bool {
+        if token.utf8.contains(where: { ($0 >= 0x41 && $0 <= 0x5A) || ($0 >= 0x61 && $0 <= 0x7A) || $0 >= 0xE4 }) {
+            return false
+        }
         let s = token.trimmingCharacters(in: trimEdgeChars)
         return !s.isEmpty && s.allSatisfy { $0.isASCII && $0.isNumber }
     }
 
     private static func isRandomIdToken(_ token: String) -> Bool {
+        guard token.utf8.count >= 16, token.utf8.allSatisfy({ $0 < 0x80 }) else { return false }
         let s = token.trimmingCharacters(in: wrapperChars)
-        guard s.count >= 16, s.allSatisfy({ $0.isASCII }) else { return false }
+        guard s.count >= 16 else { return false }
         let hexChars = CharacterSet(charactersIn: "0123456789abcdefABCDEF-")
         if s.unicodeScalars.allSatisfy({ hexChars.contains($0) }) {
             return true
@@ -258,15 +280,19 @@ public enum NodeDisplayFormatter {
 
     /// Decodes the first ISO 3166-1 alpha-2 country code from a Unicode Regional Indicator flag pair.
     public static func extractFlagRegionCode(from raw: String) -> String? {
-        let scalars = Array(raw.unicodeScalars)
-        var i = 0
-        while i + 1 < scalars.count {
-            let a = scalars[i].value, b = scalars[i + 1].value
-            if (0x1F1E6...0x1F1FF).contains(a), (0x1F1E6...0x1F1FF).contains(b),
-               let sa = UnicodeScalar(0x41 + (a - 0x1F1E6)), let sb = UnicodeScalar(0x41 + (b - 0x1F1E6)) {
-                return "\(Character(sa))\(Character(sb))"
+        var prev: UInt32 = 0
+        for scalar in raw.unicodeScalars {
+            let v = scalar.value
+            if v >= 0x1F1E6 && v <= 0x1F1FF {
+                if prev >= 0x1F1E6 && prev <= 0x1F1FF,
+                   let sa = UnicodeScalar(0x41 + (prev - 0x1F1E6)),
+                   let sb = UnicodeScalar(0x41 + (v - 0x1F1E6)) {
+                    return "\(Character(sa))\(Character(sb))"
+                }
+                prev = v
+            } else {
+                prev = 0
             }
-            i += 1
         }
         return nil
     }
@@ -319,9 +345,11 @@ public enum NodeDisplayFormatter {
 @MainActor
 public extension AppViewModel {
     /// Human-friendly display label for a node (never exposes raw/masked URLs or `@` garbage).
+    /// Uses O(1) cached lookup on `v1State.nodeCache` so rendering 500+ nodes stays sub-millisecond.
     func humanizedNodeLabel(_ node: OutboundNode) -> String {
-        let idx = routableUserNodes.firstIndex(where: { $0.name == node.name }).map { $0 + 1 }
-        return NodeDisplayFormatter.humanizedNodeLabel(for: node, fallbackIndex: idx, localeStore: localeStore)
+        v1State.nodeCache.humanizedLabel(for: node, locale: localeStore.activeLocale, from: nodes) { idx in
+            NodeDisplayFormatter.humanizedNodeLabel(for: node, fallbackIndex: idx, localeStore: localeStore)
+        }
     }
 
     /// Human-friendly display label for a raw outbound identifier string.

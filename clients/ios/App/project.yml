@@ -46,6 +46,10 @@ targets:
         product: FlxIosCore
       - package: FlxIos
         product: FlxIosModels
+      - framework: ../dist/FlxCore.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: libiconv.tbd
       - target: FlxPacketTunnel
         embed: true
         codeSign: true
@@ -71,6 +75,10 @@ targets:
         product: FlxIosCore
       - package: FlxIos
         product: FlxIosModels
+      - framework: ../dist/FlxCore.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: libiconv.tbd
 
 schemes:
   flx:
