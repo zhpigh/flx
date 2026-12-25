@@ -24,7 +24,7 @@ struct OutboundGroupSheetView: View {
         let p = palette
         let header = flxH4(6, p.u(localeStore, editing == nil ? "w31.new_group" : "w31.edit_group", _fs(34, 2, 21)).flxTrack(-0.25), flxSpacer(), p.m("Esc", _fs(20, 1, 23))
                 .flxPadH(5.5).flxFrame(height: 20)
-                .flxBox(p, 9, 6, 5).ltrTechnicalField(), _flxPlainBtn(p.ic("xmark", _fs(23, 2, 22)).flxFrame(width: 26, height: 26).flxBg(p, 9, 7)) {
+                .flxBox(p, 9, 6, 5).ltrTechnicalField(), _flxPlainBtn(p.ic("xmark", _fs(23, 1, 22)).flxFrame(width: 26, height: 26).flxBg(p, 9, 7)) {
                 viewModel.wave3031.isGroupSheetPresented = false
             }.flxHelp(localeStore.ui(_Uk.add_cancel)))
         let nameField = flxV2(6, p.u(localeStore, _Uk.w31_group_name_label, _fs(24, 1, 22)), flxTextField(localeStore.ui(_Uk.w31_group_name_placeholder), text: $name, size: 13, color: p.textPrimary)
@@ -32,8 +32,8 @@ struct OutboundGroupSheetView: View {
         let nodeRows = viewModel.routableUserNodes.map { node -> AnyView in
             let checked = selectedNodes.contains(node.name)
             var boxItems: [AnyView] = [
-                flxRR(4).fill(checked ? p.accent : p.inputFill).flxFrame(width: 15, height: 15)
-                    .overlay { flxRR(4).strokeBorder(checked ? p.accent : p.cardBorder, lineWidth: 1) }.flxAny()
+                Color.clear.flxFrame(width: 15, height: 15)
+                    .craftBoxSurface(fill: checked ? p.accent : p.inputFill, border: checked ? p.accent : p.cardBorder, radius: 4, lineWidth: 0.5)
             ]
             if checked { boxItems.append(p.ic("checkmark", _fs(18, 3, 27))) }
             return _flxPlainBtn(flxH4(8, flxZList(boxItems), flxText(node.name, 12.5, checked ? .semibold : .regular, p.textPrimary).flxLineLimit(1), flxSpacer(4), flxText(node.protocolShortBadge, 10, .regular, p.textTertiary.opacity(p.isDark ? 0.68 : 0.72), .monospaced).ltrTechnicalField()).flxPad(9, 6).craftBg(checked ? p.rowSelectedFill : .clear, radius: 7).flxShapeRR(7)) {

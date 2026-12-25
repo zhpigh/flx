@@ -105,7 +105,7 @@ enum V1AdvancedAndAboutViews {
                 .item(opt.1, icon: viewModel.v1State.dnsMode == opt.0 ? "checkmark" : nil) {
                     viewModel.v1State.dnsMode = opt.0; viewModel.v1State.notifyChange(); onSaved()
                 }
-            }, label: flxH2(5, p.t(dnsLabel, _fs(23, 0, 21)), p.ic("chevron.down", _fs(17, 2, 23))).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7), fixed: true)
+            }, label: flxH2(5, p.t(dnsLabel, _fs(23, 0, 21)), p.ic("chevron.down", _fs(17, 1, 23))).flxPadH(10).flxFrame(height: 28).craftBoxSurface(fill: inputBg, border: p.borderStrong, radius: 7), fixed: true)
 
             let networkCard = flxVL(0, [
                 flxH3(10,

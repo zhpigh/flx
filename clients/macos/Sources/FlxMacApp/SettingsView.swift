@@ -120,7 +120,7 @@ struct SettingsView: View {
         var hdr: [AnyView] = [flxText(sectionTitle(activeSection), 20, .semibold, p.textPrimary).flxTrack(-0.3), flxSpacer()]
         if showSavedIndicator {
             hdr.append(flxHList(spacing: 5, [
-                flxIcon("checkmark", 9.5, .semibold, p.textSecondary),
+                flxIcon("checkmark", 9.5, .medium, p.textSecondary),
                 flxUi(localeStore, "iceberg.status.applied", 11.5, .medium, p.textSecondary)
             ]).flxPadH(10).flxFrame(height: 24).craftCapsuleSurface(fill: p.cardSurface, border: p.cardBorder, lineWidth: 0.5))
         }

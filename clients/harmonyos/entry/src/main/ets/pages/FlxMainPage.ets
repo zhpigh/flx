@@ -260,7 +260,7 @@ struct FlxMainPage {
             Row() {
               this.summaryCell(cells[0], palette);
               this.summaryCell(cells[1], palette);
-            }.width('100%').borderWidth({ bottom: palette.hairlineVp }).borderColor(palette.borderHairline)
+            }.width('100%').borderWidth({ bottom: palette.hairlinePx }).borderColor(palette.borderHairline)
             Row() {
               this.summaryCell(cells[2], palette);
               this.summaryCell(cells[3], palette);
@@ -269,7 +269,7 @@ struct FlxMainPage {
         }
         .width('100%')
         .backgroundColor(palette.bgElevated)
-        .borderWidth(palette.hairlineVp)
+        .borderWidth(palette.hairlinePx)
         .borderColor(palette.borderHairline)
         .borderRadius(10)
 

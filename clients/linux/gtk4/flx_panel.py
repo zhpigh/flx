@@ -44,8 +44,9 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "bgOuter": "#E2E2E2", "bgCanvas": "#ECECEC", "bgSidebar": "#F8F8F8", "bgSidebarActive": "#E9E9E9",
         "mobileChromeBg": "#FFFFFF", "systemBarBg": "#FFFFFF", "bgSubtle": "#F5F5F5", "bgExpand": "#F5F5F5",
         "bgElevated": "#FFFFFF", "bgRaised": "#E9E9E9", "bgInput": "rgba(0, 0, 0, 0.045)",
-        "bgTrack": "rgba(0, 0, 0, 0.08)", "bgSegActive": "#FFFFFF", "borderHairline": "rgba(0, 0, 0, 0.145)",
-        "borderStrong": "rgba(0, 0, 0, 0.24)", "textPrimary": "#111111", "textSecondary": "#474747",
+        "bgTrack": "rgba(0, 0, 0, 0.08)", "bgSegActive": "#FFFFFF", "borderHairline": "rgba(0, 0, 0, 0.115)",
+        "borderHairline1x": "rgba(0, 0, 0, 0.058)", "borderStrong": "rgba(0, 0, 0, 0.19)",
+        "borderStrong1x": "rgba(0, 0, 0, 0.098)", "textPrimary": "#111111", "textSecondary": "#474747",
         "textMuted": "#666666", "accent": "#111111", "accentContrast": "#FFFFFF",
         "statusSuccess": "#157A4B", "statusDanger": "#C92A2A", "statusAmber": "#A85400",
     },
@@ -53,8 +54,9 @@ PALETTES: Dict[str, Dict[str, str]] = {
         "bgOuter": "#080808", "bgCanvas": "#0A0A0A", "bgSidebar": "#131313", "bgSidebarActive": "#222222",
         "mobileChromeBg": "#131313", "systemBarBg": "#131313", "bgSubtle": "#111111", "bgExpand": "#111111",
         "bgElevated": "#171717", "bgRaised": "#222222", "bgInput": "#121212", "bgTrack": "#131313",
-        "bgSegActive": "#2C2C2C", "borderHairline": "rgba(255, 255, 255, 0.15)",
-        "borderStrong": "rgba(255, 255, 255, 0.25)", "textPrimary": "#F5F5F5", "textSecondary": "#B2B2B2",
+        "bgSegActive": "#2C2C2C", "borderHairline": "rgba(255, 255, 255, 0.12)",
+        "borderHairline1x": "rgba(255, 255, 255, 0.062)", "borderStrong": "rgba(255, 255, 255, 0.20)",
+        "borderStrong1x": "rgba(255, 255, 255, 0.105)", "textPrimary": "#F5F5F5", "textSecondary": "#B2B2B2",
         "textMuted": "#8C8C8C", "accent": "#F5F5F5", "accentContrast": "#0B0B0B",
         "statusSuccess": "#3DD68C", "statusDanger": "#F56565", "statusAmber": "#F5B82E",
     },
@@ -67,18 +69,26 @@ def resolve_palette(theme_id: str, system_dark: bool = True) -> Dict[str, str]:
     return PALETTES.get(theme_id, PALETTES["dark"])
 
 
-def build_gtk_css(theme_id: str, system_dark: bool = True) -> str:
+def optical_border_alpha_scale(scale_factor: float) -> float:
+    return 0.415 if scale_factor < 1.5 else 0.80
+
+
+def build_gtk_css(theme_id: str, system_dark: bool = True, scale_factor: float = 2.0) -> str:
     p = resolve_palette(theme_id, system_dark=system_dark)
+    is_1x = scale_factor < 1.5
+    bw = "1px" if is_1x else "0.5px"
+    hb = p["borderHairline1x"] if is_1x else p["borderHairline"]
+    sb = p["borderStrong1x"] if is_1x else p["borderStrong"]
     return (
         f"window {{ background-color: {p['bgCanvas']}; color: {p['textPrimary']}; box-shadow: none; }}\n"
-        f".flx-sidebar {{ background-color: {p['bgSidebar']}; border-right: 0.5px solid {p['borderHairline']}; }}\n"
+        f".flx-sidebar {{ background-color: {p['bgSidebar']}; border-right: {bw} solid {hb}; }}\n"
         f".flx-nav-item {{ background: transparent; color: {p['textSecondary']}; border-radius: 7px; padding: 6px 10px; box-shadow: none; }}\n"
         f".flx-nav-active {{ background-color: {p['bgSidebarActive']}; color: {p['textPrimary']}; font-weight: 500; }}\n"
-        f".flx-card {{ background-color: {p['bgElevated']}; border: 0.5px solid {p['borderHairline']}; border-radius: 10px; box-shadow: none; }}\n"
-        f".flx-expand {{ background-color: {p['bgExpand']}; border: 0.5px solid {p['borderHairline']}; border-radius: 8px; }}\n"
-        f".flx-input {{ background-color: {p['bgInput']}; border: 0.5px solid {p['borderHairline']}; color: {p['textPrimary']}; border-radius: 7px; }}\n"
+        f".flx-card {{ background-color: {p['bgElevated']}; border: {bw} solid {hb}; border-radius: 10px; box-shadow: none; }}\n"
+        f".flx-expand {{ background-color: {p['bgExpand']}; border: {bw} solid {hb}; border-radius: 8px; }}\n"
+        f".flx-input {{ background-color: {p['bgInput']}; border: {bw} solid {sb}; color: {p['textPrimary']}; border-radius: 7px; }}\n"
         f".flx-track {{ background-color: {p['bgTrack']}; border-radius: 8px; padding: 3px; }}\n"
-        f".flx-theme-seg {{ background-color: {p['bgTrack']}; border: 0.5px solid {p['borderHairline']}; border-radius: 7px; padding: 2px; margin-top: 6px; }}\n"
+        f".flx-theme-seg {{ background-color: {p['bgTrack']}; border: {bw} solid {hb}; border-radius: 7px; padding: 2px; margin-top: 6px; }}\n"
         f".flx-seg-active {{ background-color: {p['bgSegActive']}; color: {p['textPrimary']}; border-radius: 6px; font-weight: 500; }}\n"
         f".flx-cta {{ background-color: {p['accent']}; color: {p['accentContrast']}; border-radius: 8px; font-weight: 600; padding: 8px 14px; box-shadow: none; }}\n"
         f".flx-pill {{ background-color: {p['bgSubtle']}; color: {p['textSecondary']}; border-radius: 8px; padding: 6px 10px; }}\n"
@@ -210,10 +220,13 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
     app = Gtk.Application(application_id="dev.flx.linux.panel")
 
     def on_activate(application: Any) -> None:
+        display = Gdk.Display.get_default()
+        monitors = display.get_monitors() if display else None
+        scale_factor = float(monitors.get_item(0).get_scale_factor()) if (monitors and monitors.get_n_items() > 0) else 1.0
         provider = Gtk.CssProvider()
-        provider.load_from_data(build_gtk_css(theme_id).encode("utf-8"))
+        provider.load_from_data(build_gtk_css(theme_id, scale_factor=scale_factor).encode("utf-8"))
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
         win = Gtk.ApplicationWindow(application=application, title="flx")
@@ -273,7 +286,7 @@ def launch_gtk4_window(socket_path: str, theme_id: str, locale: str) -> int:
 
         def _apply_theme(tid: str) -> None:
             active_theme[0] = tid
-            provider.load_from_data(build_gtk_css(tid).encode("utf-8"))
+            provider.load_from_data(build_gtk_css(tid, scale_factor=scale_factor).encode("utf-8"))
             cycle_btn.set_icon_name(icon_map.get(tid, "video-display-symbolic"))
             cycle_btn.set_tooltip_text(theme_tooltip(tid, locale))
         for tid in THEME_IDS:

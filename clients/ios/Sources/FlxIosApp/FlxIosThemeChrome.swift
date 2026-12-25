@@ -14,7 +14,7 @@ public struct FlxIosThemeModeIcon: View {
     public let strokeWidth: CGFloat
     public let color: Color
 
-    public init(mode: FlxThemeId, size: CGFloat = 13.5, strokeWidth: CGFloat = 1.65, color: Color) {
+    public init(mode: FlxThemeId, size: CGFloat = 13.5, strokeWidth: CGFloat = 1.30, color: Color) {
         self.mode = mode
         self.size = size
         self.strokeWidth = strokeWidth
@@ -74,6 +74,7 @@ public struct FlxIosThemeModeIcon: View {
 /// - Expanded: compact 3-segment pill (`主题：系统 / 浅色 / 深色`), zero horizontal divider line above it.
 /// - Collapsed: single cycle button cycling `系统 -> 浅色 -> 深色 -> 系统`.
 public struct FlxIosSidebarThemeSwitcher: View {
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject private var themeStore: FlxIosThemeStore
     private let palette: FlxIosPalette
     private let isCollapsed: Bool
@@ -96,7 +97,7 @@ public struct FlxIosSidebarThemeSwitcher: View {
         let currentTip = current.tooltip(locale: locale)
         if isCollapsed {
             Button(action: { themeStore.cycleTheme() }) {
-                FlxIosThemeModeIcon(mode: current, size: 17, strokeWidth: 1.4, color: palette.textSecondary.color)
+                FlxIosThemeModeIcon(mode: current, size: 17, strokeWidth: 1.30, color: palette.textSecondary.color)
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
                     .contentShape(RoundedRectangle(cornerRadius: 7))
@@ -105,6 +106,7 @@ public struct FlxIosSidebarThemeSwitcher: View {
             .accessibilityLabel(Text(currentTip))
             .help(currentTip)
         } else {
+            let px = FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale)
             let activeBorder = palette.isDark ? Color.white.opacity(0.12) : Color.black.opacity(0.09)
             HStack(spacing: 2) {
                 ForEach(FlxThemeId.allCases) { mode in
@@ -112,7 +114,7 @@ public struct FlxIosSidebarThemeSwitcher: View {
                     let fg = isSelected ? palette.textPrimary.color : palette.textSecondary.color
                     let tip = mode.tooltip(locale: locale)
                     Button(action: { themeStore.select(mode) }) {
-                        FlxIosThemeModeIcon(mode: mode, size: 13.5, strokeWidth: 1.65, color: fg)
+                        FlxIosThemeModeIcon(mode: mode, size: 13.5, strokeWidth: 1.30, color: fg)
                             .frame(maxWidth: .infinity)
                             .frame(height: 24)
                             .background(
@@ -121,7 +123,7 @@ public struct FlxIosSidebarThemeSwitcher: View {
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 5)
-                                    .stroke(isSelected ? activeBorder : Color.clear, lineWidth: FlxMobileMetrics.hairlinePt)
+                                    .stroke(isSelected ? activeBorder : Color.clear, lineWidth: px)
                             )
                     }
                     .buttonStyle(.plain)
@@ -133,7 +135,7 @@ public struct FlxIosSidebarThemeSwitcher: View {
             .background(RoundedRectangle(cornerRadius: 7).fill(palette.bgTrack.color))
             .overlay(
                 RoundedRectangle(cornerRadius: 7)
-                    .stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt)
+                    .stroke(palette.borderHairline.color, lineWidth: px)
             )
             .padding(.top, 6)
         }
@@ -143,6 +145,7 @@ public struct FlxIosSidebarThemeSwitcher: View {
 /// Top status bar + navigation bar chrome for iPhone (Light `#FFFFFF` / Dark `#131313`)
 /// separated cleanly from `#ECECEC` / `#0A0A0A` content canvas by a crisp hairline border.
 public struct FlxIosMobileTopChromeBar<Trailing: View>: View {
+    @Environment(\.displayScale) private var displayScale
     private let title: String
     private let showBrand: Bool
     private let palette: FlxIosPalette
@@ -178,7 +181,7 @@ public struct FlxIosMobileTopChromeBar<Trailing: View>: View {
 
             Rectangle()
                 .fill(palette.borderHairline.color)
-                .frame(height: FlxMobileMetrics.hairlinePt)
+                .frame(height: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
         }
         .background(palette.mobileChromeBg.color.ignoresSafeArea(edges: .top))
     }
@@ -187,6 +190,7 @@ public struct FlxIosMobileTopChromeBar<Trailing: View>: View {
 /// iPadOS top status bar chrome strip (Light `#FFFFFF` / Dark `#131313`) separated cleanly
 /// by a hairline border from the `#ECECEC` / `#0A0A0A` canvas.
 public struct FlxIosIpadTopStatusChrome: View {
+    @Environment(\.displayScale) private var displayScale
     private let palette: FlxIosPalette
 
     public init(palette: FlxIosPalette) {
@@ -199,7 +203,7 @@ public struct FlxIosIpadTopStatusChrome: View {
                 .frame(height: 0)
             Rectangle()
                 .fill(palette.borderHairline.color)
-                .frame(height: FlxMobileMetrics.hairlinePt)
+                .frame(height: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
         }
         .background(palette.systemBarBg.color.ignoresSafeArea(edges: .top))
     }
@@ -208,6 +212,7 @@ public struct FlxIosIpadTopStatusChrome: View {
 /// Bottom 5-tab bar chrome for iPhone (Light `#FFFFFF` / Dark `#131313`)
 /// separated cleanly from `#ECECEC` / `#0A0A0A` content canvas by a crisp top hairline border.
 public struct FlxIosMobileBottomTabBar: View {
+    @Environment(\.displayScale) private var displayScale
     @Binding private var selectedTab: FlxIosTab
     private let palette: FlxIosPalette
 
@@ -220,7 +225,7 @@ public struct FlxIosMobileBottomTabBar: View {
         VStack(spacing: 0) {
             Rectangle()
                 .fill(palette.borderHairline.color)
-                .frame(height: FlxMobileMetrics.hairlinePt)
+                .frame(height: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
 
             HStack(spacing: 4) {
                 ForEach(FlxIosTab.allCases) { tab in
@@ -228,7 +233,7 @@ public struct FlxIosMobileBottomTabBar: View {
                     Button(action: { selectedTab = tab }) {
                         VStack(spacing: 3) {
                             Image(systemName: iconName(for: tab))
-                                .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
+                                .font(.system(size: 16, weight: isSelected ? .medium : .regular))
                             Text(tabTitle(for: tab))
                                 .font(.system(size: 10.5, weight: isSelected ? .semibold : .regular))
                                 .lineLimit(1)

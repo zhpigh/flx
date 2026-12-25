@@ -131,7 +131,7 @@ func IcebergCommandPaletteView(
                 let panel = flxVL(0, cardParts)
                     .flxFrame(width: panelW)
                     .flxFlexFrame(maxHeight: panelMaxH)
-                    .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.cardBorder, radius: 16, lineWidth: 1)
+                    .craftBoxSurface(fill: p.isDark ? Color(hex: 0x212121) : Color.white, border: p.cardBorder, radius: 16, lineWidth: 0.5)
                     .flxShadow(color: Color.black.opacity(p.isDark ? 0.45 : 0.14), radius: 24, y: 12)
                 return flxZList(alignment: .top, [
                     AnyView(Color.black.opacity(p.isDark ? 0.38 : 0.12).flxFill().onTapGesture { viewModel.closeCommandPalette() }),

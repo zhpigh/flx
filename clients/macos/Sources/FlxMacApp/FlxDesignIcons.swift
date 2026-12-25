@@ -85,7 +85,7 @@ private enum FlxDesignIconDraw {
         var p = Path()
         p.addRoundedRect(in: CGRect(x: 3.5, y: 4.5, width: 17, height: 15), cornerSize: CGSize(width: 2.5, height: 2.5))
         p.move(to: CGPoint(x: 9.5, y: 4.5)); p.addLine(to: CGPoint(x: 9.5, y: 19.5))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.3))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.25))
     }
 
     @inline(__always) private static func drawNavHome(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -104,7 +104,7 @@ private enum FlxDesignIconDraw {
         p.addLine(to: CGPoint(x: 12.8, y: 14.2))
         p.addCurve(to: CGPoint(x: 14, y: 15.4), control1: CGPoint(x: 12.8 + c2, y: 14.2), control2: CGPoint(x: 14, y: 15.4 - c2))
         p.addLine(to: CGPoint(x: 14, y: 20.2))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.3))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.25))
     }
 
     @inline(__always) private static func drawNavProxy(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -117,7 +117,7 @@ private enum FlxDesignIconDraw {
         p.addCurve(to: CGPoint(x: 8.5, y: 12), control1: CGPoint(x: 9.7, y: 17.7), control2: CGPoint(x: 8.5, y: 15))
         p.addCurve(to: CGPoint(x: 12, y: 4), control1: CGPoint(x: 8.5, y: 9), control2: CGPoint(x: 9.7, y: 6.3))
         p.closeSubpath()
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.3))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.25))
     }
 
     @inline(__always) private static func drawNavMesh(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -128,7 +128,7 @@ private enum FlxDesignIconDraw {
         p.move(to: CGPoint(x: 10.8, y: 8.1)); p.addLine(to: CGPoint(x: 7.2, y: 15.1))
         p.move(to: CGPoint(x: 13.2, y: 8.1)); p.addLine(to: CGPoint(x: 16.8, y: 15.1))
         p.move(to: CGPoint(x: 8.4, y: 17.2)); p.addLine(to: CGPoint(x: 15.6, y: 17.2))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.3))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.25))
     }
 
     @inline(__always) private static func drawNavFeedback(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -146,7 +146,7 @@ private enum FlxDesignIconDraw {
         p.closeSubpath()
         p.move(to: CGPoint(x: 8.8, y: 9.2)); p.addLine(to: CGPoint(x: 15.2, y: 9.2))
         p.move(to: CGPoint(x: 8.8, y: 12.4)); p.addLine(to: CGPoint(x: 12.8, y: 12.4))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.3))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.25))
     }
 
     @inline(__always) private static func drawNavSettings(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -164,7 +164,7 @@ private enum FlxDesignIconDraw {
             p.addCurve(to: rot(4.95, -7.78), control1: rot(3.75, -7.1), control2: rot(4.4, -7.2))
         }
         p.closeSubpath()
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.62))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.56))
     }
 
     // MARK: - Settings Sidebar (`settingsTabIcon`, 16×16, stroke-width 1.45)
@@ -177,14 +177,14 @@ private enum FlxDesignIconDraw {
         p.move(to: CGPoint(x: 4, y: 17)); p.addLine(to: CGPoint(x: 13, y: 17))
         p.move(to: CGPoint(x: 17, y: 17)); p.addLine(to: CGPoint(x: 20, y: 17))
         p.addEllipse(in: CGRect(x: 13, y: 15, width: 4, height: 4))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
 
     @inline(__always) private static func drawSettingsCliMcp(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.move(to: CGPoint(x: 4, y: 17)); p.addLine(to: CGPoint(x: 10, y: 11)); p.addLine(to: CGPoint(x: 4, y: 5))
         p.move(to: CGPoint(x: 12, y: 19)); p.addLine(to: CGPoint(x: 20, y: 19))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
 
     @inline(__always) private static func drawSettingsPermissions(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -193,7 +193,7 @@ private enum FlxDesignIconDraw {
         p.addCurve(to: CGPoint(x: 12, y: 21), control1: CGPoint(x: 19, y: 16), control2: CGPoint(x: 16, y: 19.3))
         p.addCurve(to: CGPoint(x: 5, y: 11.5), control1: CGPoint(x: 8, y: 19.3), control2: CGPoint(x: 5, y: 16))
         p.addLine(to: CGPoint(x: 5, y: 6)); p.closeSubpath()
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
 
     @inline(__always) private static func drawSettingsLogs(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -201,21 +201,21 @@ private enum FlxDesignIconDraw {
         p.move(to: CGPoint(x: 4, y: 6)); p.addLine(to: CGPoint(x: 20, y: 6))
         p.move(to: CGPoint(x: 4, y: 12)); p.addLine(to: CGPoint(x: 20, y: 12))
         p.move(to: CGPoint(x: 4, y: 18)); p.addLine(to: CGPoint(x: 14, y: 18))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
 
     @inline(__always) private static func drawSettingsAdvanced(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.move(to: CGPoint(x: 16, y: 18)); p.addLine(to: CGPoint(x: 22, y: 12)); p.addLine(to: CGPoint(x: 16, y: 6))
         p.move(to: CGPoint(x: 8, y: 6)); p.addLine(to: CGPoint(x: 2, y: 12)); p.addLine(to: CGPoint(x: 8, y: 18))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
 
     @inline(__always) private static func drawSettingsAbout(_ ctx: inout GraphicsContext, _ color: Color) {
         var p = Path()
         p.addEllipse(in: CGRect(x: 3, y: 3, width: 18, height: 18))
         p.move(to: CGPoint(x: 12, y: 11)); p.addLine(to: CGPoint(x: 12, y: 16))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
         ctx.fill(Path(ellipseIn: CGRect(x: 10.85, y: 6.85, width: 2.3, height: 2.3)), with: .color(color))
     }
 
@@ -228,7 +228,7 @@ private enum FlxDesignIconDraw {
         p.addLine(to: CGPoint(x: 2.5, y: 12)); p.addLine(to: CGPoint(x: 8.8, y: 9.7)); p.closeSubpath()
         p.move(to: CGPoint(x: 19, y: 3)); p.addLine(to: CGPoint(x: 19, y: 7))
         p.move(to: CGPoint(x: 17, y: 5)); p.addLine(to: CGPoint(x: 21, y: 5))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
 
     private static func drawSettingsRules(_ ctx: inout GraphicsContext, _ color: Color) {
@@ -243,7 +243,7 @@ private enum FlxDesignIconDraw {
         p.addCurve(to: CGPoint(x: 18, y: 10.5), control1: CGPoint(x: 15 + k, y: 13.5), control2: CGPoint(x: 18, y: 10.5 + k))
         p.addLine(to: CGPoint(x: 18, y: 8.2))
         p.move(to: CGPoint(x: 12, y: 13.5)); p.addLine(to: CGPoint(x: 12, y: 15.8))
-        ctx.stroke(p, with: .color(color), style: strokeStyle(1.45))
+        ctx.stroke(p, with: .color(color), style: strokeStyle(1.30))
     }
     #endif
 }

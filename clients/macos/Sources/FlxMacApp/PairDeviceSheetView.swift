@@ -80,12 +80,12 @@ struct PairDeviceSheetView: View {
                 }, p.u(localeStore, _Uk.pair_permanent_hint, _fs(22, 0, 23, 2))).flxFillWLead())
 
             var advItems: [AnyView] = [
-                _flxPlainBtn(flxH2(5, p.ic(showAdvancedRelay ? "chevron.down" : "chevron.right", _fs(19, 2, 23)), p.u(localeStore, _Uk.pair_advanced_relay, _fs(22, 0, 23)))) { showAdvancedRelay.toggle() }
+                _flxPlainBtn(flxH2(5, p.ic(showAdvancedRelay ? "chevron.down" : "chevron.right", _fs(19, 1, 23)), p.u(localeStore, _Uk.pair_advanced_relay, _fs(22, 0, 23)))) { showAdvancedRelay.toggle() }
             ]
             if showAdvancedRelay {
                 let relayPlaceholder: String = "https://relay.flx.example"
                 advItems.append(flxTextField(relayPlaceholder, text: $viewModel.pairRelayInput, size: 11.5, design: .monospaced, color: p.textPrimary)
-                    .flxPad(9, 6).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7, lineWidth: 0.75).ltrTechnicalField())
+                    .flxPad(9, 6).craftBoxSurface(fill: p.inputFill, border: p.cardBorder, radius: 7, lineWidth: 0.5).ltrTechnicalField())
             }
             return flxV4(14, flxHList(alignment: .top, spacing: 14, topItems), p.u(localeStore, _Uk.pair_scan_hint, _fs(23, 0, 22)), flxVL(6, advItems), flxH4(8, p.ub(localeStore, _Uk.pair_regenerate, "arrow.clockwise", _bf(30, 12, 24, false, viewModel.isCreatingPair)) {
                         copiedShortCode = false; flxTask { await viewModel.regeneratePairingCredential() }
@@ -107,7 +107,7 @@ struct PairDeviceSheetView: View {
     @inline(never)
     private func copyableCredentialBlock(label: String, value: String, buttonTitle: String, isCopied: Bool, p: FlxCraftPalette, onCopy: @escaping () -> Void) -> AnyView {
         let copyFg = isCopied ? p.statusGreen : p.accent
-        return flxV2(4, flxSp2(6, p.t(label, _fs(22, 1, 22)), _flxPlainBtn(flxH2(3, flxIcon(isCopied ? "checkmark" : "doc.on.doc", 10, .semibold, copyFg), flxText(buttonTitle, 10.5, .medium, copyFg)), action: onCopy)), p.m(value, _fs(22, 0, 21))
+        return flxV2(4, flxSp2(6, p.t(label, _fs(22, 1, 22)), _flxPlainBtn(flxH2(3, flxIcon(isCopied ? "checkmark" : "doc.on.doc", 10, .medium, copyFg), flxText(buttonTitle, 10.5, .medium, copyFg)), action: onCopy)), p.m(value, _fs(22, 0, 21))
                 .flxLineLimit(1, trunc: .tail).textSelection(.enabled).ltrTechnicalField()
                 .flxFillWLead().flxPadH(8).flxFrame(height: 28)
                 .flxBox(p, 9, 6, 7))

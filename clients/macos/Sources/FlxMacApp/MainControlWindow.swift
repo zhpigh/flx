@@ -184,7 +184,7 @@ struct MainControlWindow: View {
                 let tip = flxThemeTooltip(cur, localeStore: localeStore)
                 let isHov = hoveredItem == "theme_cycle"
                 return _flxPlainBtn(
-                    flxThemeModeIcon(cur, size: 17, strokeWidth: 1.4, color: isHov ? palette.textPrimary : palette.textSecondary)
+                    flxThemeModeIcon(cur, size: 17, strokeWidth: 1.30, color: isHov ? palette.textPrimary : palette.textSecondary)
                         .flxFlexFrame(maxWidth: .infinity, alignment: .center)
                         .flxFrame(height: 36)
                         .craftBg(isHov ? palette.rowHoverFill : .clear, radius: 7)

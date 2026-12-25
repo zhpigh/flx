@@ -8,6 +8,7 @@ import SwiftUI
 
 /// Pushed Full-Window Settings for iPadOS (6 V1 tabs: General / Open Access / Permissions / Logs / Advanced / About).
 public struct FlxIosPushedSettingsView: View {
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject private var themeStore: FlxIosThemeStore
     @ObservedObject private var wave3031Store: FlxIosWave3031Store
     @ObservedObject private var v1Store: FlxIosV1Store
@@ -60,7 +61,7 @@ public struct FlxIosPushedSettingsView: View {
 
             Rectangle()
                 .fill(palette.borderHairline.color)
-                .frame(width: FlxMobileMetrics.hairlinePt)
+                .frame(width: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
 
             FlxIosSettingsTabDetail(
                 themeStore: themeStore,
@@ -142,6 +143,7 @@ public struct FlxIosSettingsMobileList: View {
 }
 
 public struct FlxIosSettingsTabDetail: View {
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject private var themeStore: FlxIosThemeStore
     @ObservedObject private var wave3031Store: FlxIosWave3031Store
     @ObservedObject private var v1Store: FlxIosV1Store
@@ -249,7 +251,7 @@ public struct FlxIosSettingsTabDetail: View {
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(palette.bgElevated.color)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.borderHairline.color, lineWidth: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale)))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
 
@@ -279,7 +281,7 @@ public struct FlxIosSettingsTabDetail: View {
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(palette.bgElevated.color)
                         .foregroundColor(palette.textPrimary.color)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.borderHairline.color, lineWidth: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale)))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
                     Text("Traffic takeover always uses NEPacketTunnelProvider VPN on iOS/iPadOS.")

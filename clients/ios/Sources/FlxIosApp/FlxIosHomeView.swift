@@ -47,6 +47,7 @@ public struct FlxIosHomeView: View {
     @ObservedObject private var wave3031Store: FlxIosWave3031Store
     @ObservedObject private var v1Store: FlxIosV1Store
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.displayScale) private var displayScale
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     #endif
@@ -74,6 +75,10 @@ public struct FlxIosHomeView: View {
 
     private var palette: FlxIosPalette {
         themeStore.palette(systemIsDark: systemScheme == .dark)
+    }
+
+    private var hairlinePx: CGFloat {
+        FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale)
     }
 
     private var isIpadRegular: Bool {
@@ -136,7 +141,7 @@ public struct FlxIosHomeView: View {
                     )
                     Rectangle()
                         .fill(palette.borderHairline.color)
-                        .frame(width: FlxMobileMetrics.hairlinePt)
+                        .frame(width: hairlinePx)
                     detailContent
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(palette.bgCanvas.color)
@@ -250,31 +255,31 @@ public struct FlxIosHomeView: View {
                     if isIpadRegular {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 0) {
-                                ForEach(cells) { cell in
-                                    summaryCellView(cell)
+                                ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                                    summaryCellView(cell, leadingDivider: idx > 0, topDivider: false)
                                 }
                             }
                             .frame(minWidth: 680)
                             LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
-                                ForEach(cells) { cell in
-                                    summaryCellView(cell)
+                                ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                                    summaryCellView(cell, leadingDivider: idx % 2 == 1, topDivider: idx >= 2)
                                 }
                             }
                         }
                     } else {
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
-                            ForEach(cells) { cell in
-                                summaryCellView(cell)
+                            ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
+                                summaryCellView(cell, leadingDivider: idx % 2 == 1, topDivider: idx >= 2)
                             }
                         }
                     }
                 }
                 .background(palette.bgElevated.color)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt)
+                        .strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 10))
 
                 FlxIosActiveExitsCapsule(summary: wave3031Store.activeExitSummary, palette: palette)
             }
@@ -283,7 +288,7 @@ public struct FlxIosHomeView: View {
         .background(palette.bgCanvas.color)
     }
 
-    private func summaryCellView(_ cell: FlxHomeSummaryCell) -> some View {
+    private func summaryCellView(_ cell: FlxHomeSummaryCell, leadingDivider: Bool, topDivider: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(cell.line1Label)
                 .font(.system(size: 10.5))
@@ -303,10 +308,12 @@ public struct FlxIosHomeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .overlay(
-            Rectangle()
-                .stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt)
-        )
+        .overlay(alignment: .leading) {
+            if leadingDivider { Rectangle().fill(palette.borderHairline.color).frame(width: hairlinePx) }
+        }
+        .overlay(alignment: .top) {
+            if topDivider { Rectangle().fill(palette.borderHairline.color).frame(height: hairlinePx) }
+        }
     }
 
     // MARK: - Proxy (Subs+Nodes & Rules; Live Conns hidden in V1)
@@ -323,7 +330,7 @@ public struct FlxIosHomeView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 32)
                     .background(palette.bgElevated.color)
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
                     .clipShape(RoundedRectangle(cornerRadius: 7))
             }
             .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)
@@ -351,7 +358,7 @@ public struct FlxIosHomeView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 32)
                     .background(palette.bgElevated.color)
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
                     .clipShape(RoundedRectangle(cornerRadius: 7))
             }
             .padding(.horizontal, FlxMobileMetrics.stagePaddingPt)

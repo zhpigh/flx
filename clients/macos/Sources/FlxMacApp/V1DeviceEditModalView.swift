@@ -122,7 +122,7 @@ func V1DeviceEditModalView(
     })
 
     return flxVL(12, [
-        flxSp2(8, p.t(V1Copy.t(localeStore, draft.isSelf ? "本机设置" : "编辑设备"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 2, 22)).flxFrame(width: 26, height: 26)) {
+        flxSp2(8, p.t(V1Copy.t(localeStore, draft.isSelf ? "本机设置" : "编辑设备"), _fs(30, 2, 21)), _flxPlainBtn(p.ic("xmark", _fs(22, 1, 22)).flxFrame(width: 26, height: 26)) {
             viewModel.v1State.isDeviceEditSheetPresented = false; viewModel.v1State.notifyChange()
         }),
         flxV2(5, p.t(V1Copy.t(localeStore, "设备名称"), _fs(22, 1, 22)), flxTextField(V1Copy.t(localeStore, "例如：MacBook Pro"), text: nameBind, color: p.textPrimary).flxPad(10, 7).flxBox(p, 9, 5, 7)),

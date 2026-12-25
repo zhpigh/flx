@@ -116,7 +116,7 @@ func SpeedSparklineView(
             )
             line.stroke(
                 palette.chartStroke,
-                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
+                style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round)
             )
         }
     })
@@ -215,6 +215,14 @@ func flxIcon(
     )
 }
 
+/// Optical-thinning multiplier for ultra-delicate jewelry-refined hairlines matching `flx-design.html`:
+/// - 1× (`displayScale < 1.5`): `0.415` -> Dark `0.062` / `0.104`, Light `0.060` / `0.100` on continuous `1.0pt` physical lines
+/// - 2×/3× Retina (`displayScale >= 1.5`): `0.80` -> Dark `0.12` / `0.20`, Light `0.116` / `0.192` on exact `0.5pt`/`0.333pt` lines
+@inline(__always)
+func flxHairlineOpticalScale(_ displayScale: CGFloat) -> Double {
+    displayScale < 1.5 ? 0.415 : 0.80
+}
+
 struct _FlxPixelBoxSurfaceView: View {
     @Environment(\.displayScale) private var displayScale
     let content: AnyView
@@ -225,7 +233,9 @@ struct _FlxPixelBoxSurfaceView: View {
 
     var body: some View {
         let px: CGFloat = 1.0 / max(displayScale, 1.0)
-        let lw: CGFloat = requestedLineWidth <= 0.5 ? px : max(requestedLineWidth, px)
+        let isHairline = requestedLineWidth <= 0.5
+        let lw: CGFloat = isHairline ? px : max(requestedLineWidth, px)
+        let border = isHairline ? self.border.opacity(flxHairlineOpticalScale(displayScale)) : self.border
         let shape = flxRR(radius)
         content
             .background(fill, in: shape)
@@ -245,7 +255,9 @@ struct _FlxPixelCapsuleSurfaceView: View {
 
     var body: some View {
         let px: CGFloat = 1.0 / max(displayScale, 1.0)
-        let lw: CGFloat = requestedLineWidth <= 0.5 ? px : max(requestedLineWidth, px)
+        let isHairline = requestedLineWidth <= 0.5
+        let lw: CGFloat = isHairline ? px : max(requestedLineWidth, px)
+        let border = isHairline ? self.border.opacity(flxHairlineOpticalScale(displayScale)) : self.border
         let shape = Capsule(style: .circular)
         content
             .background(fill, in: shape)
@@ -264,14 +276,15 @@ private struct _FlxPixelDividerView: View {
 
     var body: some View {
         let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        let ink = color.opacity(flxHairlineOpticalScale(displayScale))
         if vertical {
             if let length {
-                Rectangle().fill(color).frame(width: px, height: length)
+                Rectangle().fill(ink).frame(width: px, height: length)
             } else {
-                Rectangle().fill(color).frame(width: px).frame(maxHeight: .infinity)
+                Rectangle().fill(ink).frame(width: px).frame(maxHeight: .infinity)
             }
         } else {
-            Rectangle().fill(color).frame(height: px)
+            Rectangle().fill(ink).frame(height: px)
         }
     }
 }

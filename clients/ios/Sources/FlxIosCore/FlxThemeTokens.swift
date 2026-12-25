@@ -112,8 +112,8 @@ public struct FlxIosPalette: Equatable, Sendable {
         bgInput: FlxColorToken("#000000", alpha: 0.045),
         bgTrack: FlxColorToken("#000000", alpha: 0.08),
         bgSegActive: FlxColorToken("#FFFFFF"),
-        borderHairline: FlxColorToken("#000000", alpha: 0.145),
-        borderStrong: FlxColorToken("#000000", alpha: 0.24),
+        borderHairline: FlxColorToken("#000000", alpha: 0.115),
+        borderStrong: FlxColorToken("#000000", alpha: 0.19),
         textPrimary: FlxColorToken("#111111"),
         textSecondary: FlxColorToken("#474747"),
         textMuted: FlxColorToken("#666666"),
@@ -141,8 +141,8 @@ public struct FlxIosPalette: Equatable, Sendable {
         bgInput: FlxColorToken("#121212"),
         bgTrack: FlxColorToken("#131313"),
         bgSegActive: FlxColorToken("#2C2C2C"),
-        borderHairline: FlxColorToken("#FFFFFF", alpha: 0.15),
-        borderStrong: FlxColorToken("#FFFFFF", alpha: 0.25),
+        borderHairline: FlxColorToken("#FFFFFF", alpha: 0.12),
+        borderStrong: FlxColorToken("#FFFFFF", alpha: 0.20),
         textPrimary: FlxColorToken("#F5F5F5"),
         textSecondary: FlxColorToken("#B2B2B2"),
         textMuted: FlxColorToken("#8C8C8C"),
@@ -170,12 +170,22 @@ public enum FlxMobileMetrics {
     public static let headingFontPt: CGFloat = 22
     public static let stagePaddingPt: CGFloat = 16
     public static let hairlinePt: CGFloat = 0.5
-    public static let chromeHairlinePt: CGFloat = 1.0
+    public static let chromeHairlinePt: CGFloat = 0.5
     public static let shadowRadiusPt: CGFloat = 0
     public static let ipadSidebarWidthPt: CGFloat = 168
     public static let ipadSidebarCollapsedWidthPt: CGFloat = 72
     public static let ipadSettingsSidebarWidthPt: CGFloat = 184
-    public static let iconStrokeWidthPt: CGFloat = 1.5
+    public static let iconStrokeWidthPt: CGFloat = 1.3
+
+    /// Exact 1 physical pixel in points (`0.5pt` on 2x, `0.333pt` on 3x, `1.0pt` on 1x).
+    public static func physicalHairlinePt(displayScale: CGFloat) -> CGFloat {
+        1.0 / max(displayScale, 1.0)
+    }
+
+    /// Optical-thinning multiplier (`0.415` on 1x, `0.80` on 2x/3x Retina).
+    public static func opticalAlphaScale(displayScale: CGFloat) -> Double {
+        displayScale < 1.5 ? 0.415 : 0.80
+    }
     public static let extensionMemorySoftWatermarkBytes: UInt64 = 12 * 1024 * 1024
     public static let extensionMemoryBudgetBytes: UInt64 = 15 * 1024 * 1024
 }

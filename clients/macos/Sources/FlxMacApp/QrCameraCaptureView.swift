@@ -46,9 +46,8 @@ func QrCameraCaptureView(
             }))
         } else if authState == .authorized {
             rows.append(flxZList([
-                CameraPreviewRepresentable(onDetected: onDetected, onCaptureError: { _flxSetBit(st, 16, true) }).flxFrame(height: 240).clipShape(flxRR(10)).flxAny(),
-                flxRR(10).strokeBorder(palette.cardBorder, lineWidth: 0.75).flxFrame(height: 240),
-                flxRR(12).strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.5).flxFrame(width: 156, height: 156)
+                CameraPreviewRepresentable(onDetected: onDetected, onCaptureError: { _flxSetBit(st, 16, true) }).flxFrame(height: 240).craftBoxSurface(fill: .clear, border: palette.cardBorder, radius: 10, lineWidth: 0.5),
+                flxRR(12).strokeBorder(palette.accent.opacity(0.85), lineWidth: 1.4).flxFrame(width: 156, height: 156)
             ]))
             rows.append(palette.u(localeStore, _Uk.add_qr_camera_hint, _fs(24, 0, 22)))
         } else {

@@ -30,9 +30,11 @@
   --motion-slow: 180ms;
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 
-  /* Layer 1 — Shared Overlays & Hairline */
+  /* Layer 1 — Shared Overlays & Hairline (1x optical-thinning matches 2x 0.5px subpixel coverage) */
   --modal-max-height: min(82vh, 680px);
   --hairline-width: 1px;
+  --hairline-optical-scale-1x: 0.415;
+  --icon-stroke-width: 1.3px;
 
   /* Layer 1 — Pure-Neutral Mirrored Light Theme (R === G === B) */
   --color-bg-outer: #E2E2E2;
@@ -51,9 +53,11 @@
   --color-bg-seg-active: #FFFFFF;
   --color-bg-popover: #FFFFFF;
 
-  --color-border-hairline: rgba(0, 0, 0, 0.145);
-  --color-border-input: rgba(0, 0, 0, 0.145);
-  --color-border-strong: rgba(0, 0, 0, 0.24);
+  --color-border-hairline: rgba(0, 0, 0, 0.058);
+  --color-border-input: rgba(0, 0, 0, 0.058);
+  --color-border-strong: rgba(0, 0, 0, 0.098);
+  --color-border-hairline-2x: rgba(0, 0, 0, 0.115);
+  --color-border-strong-2x: rgba(0, 0, 0, 0.19);
 
   --color-text-primary: #111111;
   --color-text-secondary: #474747;
@@ -102,6 +106,9 @@
 @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 2dppx) {
   :root {
     --hairline-width: 0.5px;
+    --color-border-hairline: var(--color-border-hairline-2x);
+    --color-border-input: var(--color-border-hairline-2x);
+    --color-border-strong: var(--color-border-strong-2x);
   }
 }
 
@@ -123,9 +130,11 @@
   --color-bg-seg-active: #2C2C2C;
   --color-bg-popover: #171717;
 
-  --color-border-hairline: rgba(255, 255, 255, 0.15);
-  --color-border-input: rgba(255, 255, 255, 0.15);
-  --color-border-strong: rgba(255, 255, 255, 0.25);
+  --color-border-hairline: rgba(255, 255, 255, 0.062);
+  --color-border-input: rgba(255, 255, 255, 0.062);
+  --color-border-strong: rgba(255, 255, 255, 0.105);
+  --color-border-hairline-2x: rgba(255, 255, 255, 0.12);
+  --color-border-strong-2x: rgba(255, 255, 255, 0.20);
 
   --color-text-primary: #F5F5F5;
   --color-text-secondary: #B2B2B2;

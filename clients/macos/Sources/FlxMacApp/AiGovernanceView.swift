@@ -26,7 +26,7 @@ func AiGovernanceView(
         valRow.append(palette.m(value, _fs(30, 2, 21, 1)))
         return flxV2(4, palette.t(label, _fs(23, 0, 22)), flxHL(6, valRow)).flxFillWLead().flxPadH(10)
     }
-    let vSep = AnyView(Rectangle().fill(palette.hairline)).flxFrame(width: 0.5, height: 34)
+    let vSep = flxVDivider(palette.hairline, height: 34)
     let statusBody: AnyView
     if viewModel.leases.isEmpty && viewModel.isolatedProxies.isEmpty {
         statusBody = flxH3(8, CraftStatusDot(color: mcp.dot), palette.t(viewModel.connectionPhase == .connected ? localeStore.ui(_Uk.ai_idle_summary) : localeStore.ui(_Uk.status_offline), _fs(25, 0, 22)), flxSpacer())

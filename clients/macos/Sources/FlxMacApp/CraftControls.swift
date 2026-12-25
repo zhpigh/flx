@@ -19,14 +19,15 @@ private struct _FlxSwitchVisualView: View {
 
     var body: some View {
         let px: CGFloat = 1.0 / max(displayScale, 1.0)
+        let optical = flxHairlineOpticalScale(displayScale)
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule(style: .circular)
                 .fill(resolvedTrack)
-                .overlay { Capsule(style: .circular).strokeBorder(trackStroke, lineWidth: px) }
+                .overlay { Capsule(style: .circular).strokeBorder(trackStroke.opacity(optical), lineWidth: px) }
                 .frame(width: trackW, height: trackH)
             Circle()
                 .fill(resolvedKnob)
-                .overlay { Circle().strokeBorder(knobRim, lineWidth: px) }
+                .overlay { Circle().strokeBorder(knobRim.opacity(optical), lineWidth: px) }
                 .frame(width: knob, height: knob)
                 .padding(inset)
         }
@@ -175,7 +176,7 @@ func flxThemeSegmentedPill(
             let isHovered = (hoveredIdx == idx)
             let fg: Color = isSelected ? activeFg : (isHovered ? palette.textPrimary : palette.textSecondary)
             let tip = flxThemeTooltip(pref, localeStore: localeStore)
-            let cell = flxThemeModeIcon(pref, size: 13.5, strokeWidth: 1.65, color: fg)
+            let cell = flxThemeModeIcon(pref, size: 13.5, strokeWidth: 1.30, color: fg)
                 .flxFlexFrame(maxWidth: .infinity)
                 .flxFrame(height: buttonHeight)
             let styled: AnyView = isSelected
@@ -215,10 +216,10 @@ extension FlxCraftPalette {
                     ? (palette.isDark ? Color(hex: 0x262626) : Color(hex: 0xEDEDED))
                     : (isHovered ? palette.accentHover : palette.accent)
                 let priBorder: Color = disabled
-                    ? (palette.isDark ? Color.white.opacity(0.09) : Color(hex: 0xE0E0E0))
+                    ? (palette.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.14))
                     : .clear
                 var items: [AnyView] = []
-                if let ic { items.append(flxIcon(ic, fontSize - 1, .semibold, priFg)) }
+                if let ic { items.append(flxIcon(ic, fontSize - 1, .medium, priFg)) }
                 items.append(flxText(title, fontSize, .medium, priFg).flxLineLimit(1).flxNoWrap())
                 if let badge {
                     items.append(flxText(badge, 10, .medium, priFg.opacity(0.82), .monospaced)
@@ -240,7 +241,7 @@ extension FlxCraftPalette {
                 ? (palette.isDark ? palette.cardSurface.opacity(0.75) : Color(hex: 0xF7F7F7))
                 : (isHovered ? palette.btnHover : palette.btnBg)
             let borderColor: Color = disabled
-                ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color(hex: 0xDCDCDC))
+                ? (palette.isDark ? palette.cardBorder.opacity(0.85) : Color.black.opacity(0.16))
                 : palette.btnBorder
             var items: [AnyView] = []
             if let ic { items.append(flxIcon(ic, 12, .regular, iconFg)) }
@@ -323,10 +324,7 @@ func CraftResizableSplitDivider(
     _flxIntState(0) { st in
         let isHovering = (st.wrappedValue & 1) != 0
         let dragStartEnc = st.wrappedValue >> 2
-        return Rectangle()
-            .fill(palette.hairline)
-            .flxFrame(width: 0.5)
-            .flxFlexFrame(maxHeight: .infinity)
+        return flxVDivider(palette.hairline)
             .overlay {
                 ZStack {
                     Color.clear

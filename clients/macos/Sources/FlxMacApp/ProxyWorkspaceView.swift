@@ -45,49 +45,43 @@ func ProxyWorkspaceView(
     if activeTab == .subs {
         let allSubKeys = Set(viewModel.subscriptions.map(\.group)).union(["__manual__"])
         let allCollapsed = !allSubKeys.isEmpty && allSubKeys.isSubset(of: viewModel.v1State.collapsedSubGroups)
-        let plusMenu = V1SharedUI.primaryPlusMenu(
-            items: [
-                .item(L("新增订阅"), icon: "link") { viewModel.openSubEditModal(editing: nil) },
-                .item(L("新增节点"), icon: "plus.circle") { viewModel.openNodeEditModal(editing: nil) },
-                .item(L("粘贴链接 / 扫码导入"), icon: "qrcode.viewfinder") {
-                    viewModel.lastAddError = nil
-                    viewModel.isAddSheetPresented = true
-                },
-                .divider,
-                .item(L("订阅管理与清理"), icon: "slider.horizontal.3") {
-                    viewModel.isSubManagerSheetPresented = true
-                }
-            ],
-            help: L("新增订阅或节点"),
-            palette: p
-        )
-        let moreItems: [FlxMenuItem] = [
-            .item(L("全部测速"), icon: "bolt") { flxTask { await viewModel.testLatency() } },
-            .item(L("全部刷新"), icon: "arrow.clockwise") { flxTask { await viewModel.refreshAllSubscriptions() } },
-            .divider,
-            .item(L(allCollapsed ? "全部展开" : "全部收起"), icon: allCollapsed ? "chevron.down" : "chevron.up") {
-                if allCollapsed {
-                    viewModel.v1State.collapsedSubGroups.removeAll()
-                } else {
-                    viewModel.v1State.collapsedSubGroups = allSubKeys
-                }
-                viewModel.v1State.notifyChange()
-            },
-            .divider,
-            .item(L("订阅管理与清理"), icon: "slider.horizontal.3") {
-                viewModel.isSubManagerSheetPresented = true
-            }
+        let plusBtn = V1SharedUI.primaryPlusButton(help: L("新增订阅或节点"), palette: p) {
+            viewModel.lastAddError = nil
+            viewModel.isAddSheetPresented = true
+        }
+        var moreEntries: [V1PopEntry] = [
+            .item(title: L("全部测速")) { flxTask { await viewModel.testLatency() } },
+            .item(title: L("全部刷新")) { flxTask { await viewModel.refreshAllSubscriptions() } }
         ]
+        if !allSubKeys.isEmpty {
+            if allCollapsed {
+                moreEntries.append(.item(title: L("全部展开")) {
+                    viewModel.v1State.collapsedSubGroups.removeAll()
+                    viewModel.v1State.notifyChange()
+                })
+            } else {
+                moreEntries.append(.item(title: L("全部收起")) {
+                    viewModel.v1State.collapsedSubGroups = allSubKeys
+                    viewModel.v1State.notifyChange()
+                })
+            }
+        }
+        moreEntries.append(.divider)
+        moreEntries.append(.item(title: L("新增订阅")) { viewModel.openSubEditModal(editing: nil) })
+        moreEntries.append(.item(title: L("新增节点")) { viewModel.openNodeEditModal(editing: nil) })
+        moreEntries.append(.item(title: L("订阅管理与清理"), destructive: true) {
+            viewModel.isSubManagerSheetPresented = true
+        })
         let iconGroup = V1SharedUI.compactIconGroup([
-            V1SharedUI.actionIcon(.speed, help: L("全部测速"), palette: p, disabled: viewModel.isTestingLatency) {
+            V1SharedUI.actionIcon(.speed, help: L("全部测速"), palette: p, size: 14, boxW: 34, boxH: 30, disabled: viewModel.isTestingLatency) {
                 flxTask { await viewModel.testLatency() }
             },
-            V1SharedUI.actionIcon(.refresh, help: L("全部刷新"), palette: p, disabled: viewModel.isRefreshingSubscriptions) {
+            V1SharedUI.actionIcon(.refresh, help: L("全部刷新"), palette: p, size: 14, boxW: 34, boxH: 30, disabled: viewModel.isRefreshingSubscriptions) {
                 flxTask { await viewModel.refreshAllSubscriptions() }
             },
-            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28, help: L("更多操作"))
+            V1SharedUI.morePopButton(entries: moreEntries, palette: p, boxW: 34, boxH: 30, minWidth: 144, help: L("更多操作"))
         ], palette: p)
-        rightActions = flxH2(8, plusMenu, iconGroup)
+        rightActions = flxH2(8, plusBtn, iconGroup)
     } else {
         let isTest = viewModel.v1State.rulesTestMode
         let allRuleIds = Set(viewModel.userRules.map(\.id))
@@ -95,51 +89,55 @@ func ProxyWorkspaceView(
         let plusBtn = V1SharedUI.primaryPlusButton(help: L("新增规则"), palette: p, disabled: isTest) {
             viewModel.openAddRuleSheet()
         }
-        let moreItems: [FlxMenuItem] = [
-            .item(L(isTest ? "退出命中测试" : "命中测试"), icon: "scope") {
-                viewModel.v1State.rulesTestMode.toggle()
+        var moreEntries: [V1PopEntry] = []
+        if isTest {
+            moreEntries.append(.item(title: L("取消测试")) {
+                viewModel.v1State.rulesTestMode = false
                 viewModel.v1State.notifyChange()
-            },
-            .item(L(allExpanded ? "全部收起" : "全部展开"), icon: allExpanded ? "chevron.up" : "chevron.down") {
-                if allExpanded {
-                    viewModel.v1State.expandedRuleIds.removeAll()
-                } else {
-                    viewModel.v1State.expandedRuleIds = allRuleIds
+            })
+        } else {
+            moreEntries.append(.item(title: L("测试命中")) {
+                viewModel.v1State.rulesTestMode = true
+                viewModel.v1State.notifyChange()
+            })
+            if !allRuleIds.isEmpty {
+                if !allExpanded {
+                    moreEntries.append(.item(title: L("全部展开")) {
+                        viewModel.v1State.expandedRuleIds = allRuleIds
+                        viewModel.v1State.notifyChange()
+                    })
                 }
-                viewModel.v1State.notifyChange()
-            },
-            .divider,
-            .item(L("分流规则库管理"), icon: "tray.full") {
+                if !viewModel.v1State.expandedRuleIds.isEmpty {
+                    moreEntries.append(.item(title: L("全部收起")) {
+                        viewModel.v1State.expandedRuleIds.removeAll()
+                        viewModel.v1State.notifyChange()
+                    })
+                }
+            }
+            moreEntries.append(.item(title: L("分流规则库管理")) {
                 viewModel.v1State.isRuleDbSheetPresented = true
                 viewModel.v1State.notifyChange()
                 flxTask { await viewModel.refreshRemoteRuleSets() }
-            }
-        ]
+            })
+            moreEntries.append(.divider)
+            moreEntries.append(.item(title: L("恢复默认推荐规则"), destructive: true) {
+                flxTask { _ = await viewModel.applyRecommendedSplitRules() }
+            })
+        }
         let iconGroup = V1SharedUI.compactIconGroup([
             V1SharedUI.actionIcon(
                 .probe,
-                help: L(isTest ? "退出命中测试" : "命中测试"),
+                help: L(isTest ? "取消测试" : "测试命中"),
                 palette: p,
                 size: 14.5,
+                boxW: 34,
+                boxH: 30,
                 activeTint: isTest ? p.statusBlue : nil
             ) {
                 viewModel.v1State.rulesTestMode.toggle()
                 viewModel.v1State.notifyChange()
             },
-            V1SharedUI.iconAction(
-                allExpanded ? "rectangle.compress.vertical" : "rectangle.expand.vertical",
-                help: L(allExpanded ? "全部收起" : "全部展开"),
-                palette: p,
-                disabled: viewModel.userRules.isEmpty
-            ) {
-                if allExpanded {
-                    viewModel.v1State.expandedRuleIds.removeAll()
-                } else {
-                    viewModel.v1State.expandedRuleIds = allRuleIds
-                }
-                viewModel.v1State.notifyChange()
-            },
-            V1SharedUI.moreMenuButton(items: moreItems, palette: p, boxW: 32, boxH: 28, help: L("更多操作"))
+            V1SharedUI.morePopButton(entries: moreEntries, palette: p, boxW: 34, boxH: 30, minWidth: 144, help: L("更多操作"))
         ], palette: p)
         rightActions = flxH2(8, plusBtn, iconGroup)
     }

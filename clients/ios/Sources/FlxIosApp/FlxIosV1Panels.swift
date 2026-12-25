@@ -8,6 +8,7 @@ import SwiftUI
 
 /// Zero-Tab Feedback Modal (no category tabs; textarea + up to 4 screenshots + optional contact + diagnostics preview).
 public struct FlxIosZeroTabFeedbackModal: View {
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject private var v1Store: FlxIosV1Store
     @ObservedObject private var wave3031Store: FlxIosWave3031Store
     private let knownHosts: [String]
@@ -42,7 +43,7 @@ public struct FlxIosZeroTabFeedbackModal: View {
                         .frame(minHeight: 110)
                         .padding(8)
                         .background(palette.bgInput.color)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.borderHairline.color, lineWidth: FlxMobileMetrics.hairlinePt))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.borderHairline.color, lineWidth: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale)))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
 
                     VStack(alignment: .leading, spacing: 8) {

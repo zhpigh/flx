@@ -92,6 +92,7 @@ public struct FlxIosBrandMark: View {
     public var playOnAppear: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @State private var surged: Bool = false
     @State private var lastTriggeredAt: TimeInterval = -10.0
 
@@ -125,7 +126,7 @@ public struct FlxIosBrandMark: View {
                 .fill(LinearGradient(colors: [bgTop, bgBottom], startPoint: .top, endPoint: .bottom))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(border, lineWidth: max(0.5, size * (2.0 / 512.0)))
+                        .strokeBorder(border, lineWidth: max(1.0 / max(displayScale, 1.0), size * (2.0 / 512.0)))
                 )
                 .padding(inset)
 

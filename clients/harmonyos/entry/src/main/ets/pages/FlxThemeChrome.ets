@@ -71,7 +71,7 @@ export struct FlxSidebarThemeSwitcher {
   build() {
     if (this.isCollapsed) {
       Button({ type: ButtonType.Normal }) {
-        FlxHarmonyThemeIconBuilder(this.themePreference, 17, this.palette.textSecondary, 1.4)
+        FlxHarmonyThemeIconBuilder(this.themePreference, 17, this.palette.textSecondary, 1.3)
       }
       .width('100%')
       .height(36)
@@ -89,13 +89,13 @@ export struct FlxSidebarThemeSwitcher {
               mode,
               13.5,
               this.themePreference === mode ? this.palette.textPrimary : this.palette.textSecondary,
-              1.65
+              1.3
             )
           }
           .layoutWeight(1)
           .height(24)
           .backgroundColor(this.themePreference === mode ? this.palette.bgSegActive : Color.Transparent)
-          .borderWidth(this.themePreference === mode ? this.palette.hairlineVp : 0)
+          .borderWidth(this.themePreference === mode ? this.palette.hairlinePx : 0)
           .borderColor(this.palette.borderHairline)
           .borderRadius(5)
           .accessibilityText(themeTooltip(mode, this.locale))
@@ -108,7 +108,7 @@ export struct FlxSidebarThemeSwitcher {
       .padding(2)
       .margin({ top: 6 })
       .backgroundColor(this.palette.bgTrack)
-      .borderWidth(this.palette.hairlineVp)
+      .borderWidth(this.palette.hairlinePx)
       .borderColor(this.palette.borderHairline)
       .borderRadius(7)
     }
@@ -152,7 +152,7 @@ export struct FlxMobileTopChromeHeader {
     .height(48)
     .padding({ left: 16, right: 16 })
     .backgroundColor(this.palette.mobileChromeBg)
-    .borderWidth({ bottom: this.palette.hairlineVp })
+    .borderWidth({ bottom: this.palette.hairlinePx })
     .borderColor(this.palette.borderHairline)
   }
 }
@@ -192,7 +192,7 @@ export struct FlxMobileBottomTabBar {
     .width('100%')
     .padding(6)
     .backgroundColor(this.palette.mobileChromeBg)
-    .borderWidth({ top: this.palette.hairlineVp })
+    .borderWidth({ top: this.palette.hairlinePx })
     .borderColor(this.palette.borderHairline)
   }
 }
@@ -251,6 +251,6 @@ export struct FlxDesktopSidebar {
       })
     }
     .width(this.isCollapsed ? 72 : 156).height('100%').padding(8).backgroundColor(this.palette.bgSidebar)
-    .borderWidth({ right: this.palette.hairlineVp }).borderColor(this.palette.borderHairline)
+    .borderWidth({ right: this.palette.hairlinePx }).borderColor(this.palette.borderHairline)
   }
 }
