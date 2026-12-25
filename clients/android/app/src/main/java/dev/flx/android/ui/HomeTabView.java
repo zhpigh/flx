@@ -4,29 +4,41 @@ package dev.flx.android.ui;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.os.Build;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import dev.flx.android.ffi.FlxFfiBridge;
 import dev.flx.android.model.FlxNode;
+import dev.flx.android.model.FlxRulesAuditStore;
 import dev.flx.android.model.FlxStateStore;
-import dev.flx.android.model.FlxV1Models;
 import dev.flx.android.model.FlxWave3031Models.ActiveExitSummary;
+import dev.flx.android.model.FlxWave3031Models.CircleItem;
 import dev.flx.android.vpn.FlxVpnService;
 import java.util.List;
 
 /**
- * Home tab: top global VPN toggle with VpnService authorization guidance,
- * `Rule | Global` 2-state segmented capsule, and active exit status.
+ * Pixel-faithful `flx-design.html` Mobile Home tab:
+ * - Proxy card with master pill switch + uniform 3-line 4-cell grid (2x2 on phone, 4x1 on tablet).
+ * - Mesh card with 32dp corner-dot device tiles and NO toggle switch on self (`本机`).
  */
 public final class HomeTabView {
     public interface Callbacks {
         void onToggleVpn();
-        void onSelectMode(String mode);
-        void onPingActiveNode();
-        void onOpenNodesTab();
+        void onOpenModeSheet();
+        void onOpenScopeSheet();
+        void onOpenStrategySheet();
+        void onOpenExitSheet();
+        void onPingAll();
+        void onOpenProxyTab();
+        void onOpenMeshTab();
+        void onToggleCircleEnabled();
+        void onTogglePeerConnected();
+        void onOpenPairSheet();
     }
 
     public static View build(
@@ -34,6 +46,9 @@ public final class HomeTabView {
         FlxPalette p,
         FlxStrings s,
         FlxStateStore store,
+        FlxRulesAuditStore rulesStore,
+        List<CircleItem> circles,
+        boolean circleEnabled,
         ActiveExitSummary activeExits,
         Callbacks cb
     ) {
@@ -42,169 +57,288 @@ public final class HomeTabView {
 
         boolean connected = FlxVpnService.isTunnelActive();
         String mode = store.getRoutingMode();
+        boolean autoSelect = store.isAutoSelectExit();
         FlxNode active = store.getSelectedNode();
+        List<FlxNode> allNodes = store.getNodes();
+        int ruleCount = rulesStore != null ? rulesStore.getRules().size() : 3;
 
-        // Hero Connection Card
-        LinearLayout hero = FlxUiKit.card(ctx, p, 22);
+        // Section 1 Header: Proxy + Test All + Nodes & Rules >
+        LinearLayout proxyHdr = sectionHeader(ctx, p, s.t("home.proxy_sec"));
+        proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.ping"), v -> cb.onPingAll()));
+        proxyHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.nodes_rules") + " \u203A", v -> cb.onOpenProxyTab()));
+        root.addView(proxyHdr);
 
-        LinearLayout statusRow = new LinearLayout(ctx);
-        statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Unified Proxy Card
+        LinearLayout proxyCard = FlxUiKit.mobCard(ctx, p);
+        LinearLayout masterRow = new LinearLayout(ctx);
+        masterRow.setOrientation(LinearLayout.HORIZONTAL);
+        masterRow.setGravity(Gravity.CENTER_VERTICAL);
+        masterRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14));
 
-        View dot = new View(ctx);
-        dot.setBackground(FlxUiKit.roundedRect(ctx, connected ? p.statusSuccess : p.textSecondary, 0, 6));
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 10));
-        dotLp.rightMargin = FlxUiKit.dp(ctx, 10);
-        dot.setLayoutParams(dotLp);
-        statusRow.addView(dot);
-
-        TextView statusTitle = FlxUiKit.heading(ctx, p, connected ? s.t("home.connected") : s.t("home.disconnected"), 24);
-        LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        statusTitle.setLayoutParams(stLp);
-        statusRow.addView(statusTitle);
-
-        TextView modePill = FlxUiKit.monoBadge(
-            ctx, p,
-            "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule"),
-            connected ? p.statusSuccessSoft : p.bgSubtle,
-            connected ? p.statusSuccess : p.textSecondary
-        );
-        statusRow.addView(modePill);
-        hero.addView(statusRow);
-
-        TextView subtitle = FlxUiKit.label(
-            ctx, p,
-            connected
-                ? ("198.18.0.1/15  MTU 1400  " + (active != null ? active.protocol.toUpperCase() : "TUN"))
-                : s.t("home.vpn_hint"),
-            13, true
-        );
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+        LinearLayout masterMeta = new LinearLayout(ctx);
+        masterMeta.setOrientation(LinearLayout.VERTICAL);
+        masterMeta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        masterMeta.addView(FlxUiKit.heading(ctx, p, connected ? s.t("home.proxy_on") : s.t("home.proxy_off"), 15));
+        String statusDesc = connected
+            ? ("global".equals(mode) ? s.t("home.mode_global_desc") : s.t("home.mode_rule_desc"))
+            : s.t("home.proxy_off_desc");
+        TextView descTv = FlxUiKit.muted(ctx, p, statusDesc, 11);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        subLp.topMargin = FlxUiKit.dp(ctx, 8);
-        subLp.bottomMargin = FlxUiKit.dp(ctx, 18);
-        subtitle.setLayoutParams(subLp);
-        hero.addView(subtitle);
+        dLp.topMargin = FlxUiKit.dp(ctx, 3);
+        descTv.setLayoutParams(dLp);
+        masterMeta.addView(descTv);
+        masterRow.addView(masterMeta);
 
-        // Primary Strategy B Monochrome Toggle Button
-        LinearLayout cta = new LinearLayout(ctx);
-        cta.setOrientation(LinearLayout.HORIZONTAL);
-        cta.setGravity(Gravity.CENTER);
-        cta.setMinimumHeight(FlxUiKit.dp(ctx, 56));
-        cta.setBackground(FlxUiKit.roundedRect(
-            ctx,
-            connected ? p.bgRaised : p.accent,
-            connected ? p.borderHairline : 0,
-            14
-        ));
-        cta.setPadding(FlxUiKit.dp(ctx, 18), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 18), FlxUiKit.dp(ctx, 14));
-        cta.setOnClickListener(v -> cb.onToggleVpn());
+        View sw = FlxUiKit.pillSwitch(ctx, p, connected, false, p.statusSuccess, v -> cb.onToggleVpn());
+        LinearLayout.LayoutParams swLp = (LinearLayout.LayoutParams) sw.getLayoutParams();
+        swLp.setMarginStart(FlxUiKit.dp(ctx, 10));
+        sw.setLayoutParams(swLp);
+        masterRow.addView(sw);
+        proxyCard.addView(masterRow);
 
-        ImageView powerIcon = new ImageView(ctx);
-        int iconTint = connected ? p.textPrimary : p.accentContrast;
-        powerIcon.setImageDrawable(FlxIcons.create(FlxIcons.Kind.POWER, iconTint, FlxUiKit.dp(ctx, 20)));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 20), FlxUiKit.dp(ctx, 20));
-        iconLp.rightMargin = FlxUiKit.dp(ctx, 10);
-        powerIcon.setLayoutParams(iconLp);
-        cta.addView(powerIcon);
+        proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
 
-        TextView ctaLabel = new TextView(ctx);
-        ctaLabel.setText(connected ? s.t("home.disconnect") : s.t("home.connect"));
-        ctaLabel.setTextColor(iconTint);
-        ctaLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        ctaLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        cta.addView(ctaLabel);
-        hero.addView(cta);
-
-        // Two-State Mode Switch (Rule | Global)
-        TextView modeHeading = FlxUiKit.label(ctx, p, s.t("home.mode_label"), 12, true);
-        LinearLayout.LayoutParams mhLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        mhLp.topMargin = FlxUiKit.dp(ctx, 18);
-        mhLp.bottomMargin = FlxUiKit.dp(ctx, 8);
-        modeHeading.setLayoutParams(mhLp);
-        hero.addView(modeHeading);
-
-        hero.addView(FlxUiKit.twoStateModeSwitch(
-            ctx, p, mode, s.t("home.mode_rule"), s.t("home.mode_global"), cb::onSelectMode
-        ));
-
-        root.addView(hero);
+        // 4-cell Uniform 3-Line Grid
+        String modeVal = "global".equals(mode) ? s.t("home.mode_global") : s.t("home.mode_rule");
+        String modeSub = "global".equals(mode) ? s.t("home.mode_global_desc") : (ruleCount + " " + s.t("proxy.sub_rules"));
+        String scopeVal = autoSelect ? s.t("home.all_nodes") : (active != null ? active.group : s.t("home.all_nodes"));
+        String scopeSub = allNodes.size() + " " + s.t("proxy.sub_nodes");
+        String stratVal = autoSelect ? s.t("home.strat_fastest") : s.t("home.strat_manual");
+        String stratSub = autoSelect ? s.t("home.strat_fastest_desc") : s.t("home.strat_manual_desc");
+        String exitVal = (connected && active != null) ? (active.iso + " " + active.name) : s.t("common.disabled");
+        String exitSub = (connected && active != null)
+            ? (FlxFfiBridge.formatLatencyMs(active.rttMs) + " \u00B7 " + active.protocol.toUpperCase())
+            : s.t("home.enable_to_route");
 
         boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
-        List<FlxV1Models.HomeSummaryCell> summaryCells = FlxV1Models.buildHomeSummaryCells(
-            connected, mode, store.isAutoSelectExit(), active, store.getNodes().size()
-        );
-        root.addView(FlxV1Panels.buildUniformHomeGrid(ctx, p, summaryCells, isTablet));
+        View c1 = buildGridCell(ctx, p, s.t("home.cell_mode"), modeVal, modeSub, true, connected ? 1f : 0.82f, v -> cb.onOpenModeSheet());
+        View c2 = buildGridCell(ctx, p, s.t("home.cell_scope"), scopeVal, scopeSub, true, connected ? 1f : 0.82f, v -> cb.onOpenScopeSheet());
+        View c3 = buildGridCell(ctx, p, s.t("home.cell_strategy"), stratVal, stratSub, autoSelect, connected ? 1f : 0.82f, v -> cb.onOpenStrategySheet());
+        View c4 = buildGridCell(ctx, p, s.t("home.cell_exit"), exitVal, exitSub, false, connected ? 1f : 0.56f, v -> cb.onOpenExitSheet());
 
-        // Active Exit Card
-        LinearLayout nodeCard = FlxUiKit.card(ctx, p, 18);
-        TextView nodeHeader = FlxUiKit.label(ctx, p, s.t("home.active_node"), 12, true);
-        nodeCard.addView(nodeHeader);
-
-        LinearLayout nodeRow = new LinearLayout(ctx);
-        nodeRow.setOrientation(LinearLayout.HORIZONTAL);
-        nodeRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams nrLp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        nrLp.topMargin = FlxUiKit.dp(ctx, 10);
-        nodeRow.setLayoutParams(nrLp);
-
-        if (active != null) {
-            TextView isoBadge = FlxUiKit.monoBadge(ctx, p, active.iso, p.bgSubtle, p.textPrimary);
-            LinearLayout.LayoutParams isoLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            isoLp.rightMargin = FlxUiKit.dp(ctx, 10);
-            isoBadge.setLayoutParams(isoLp);
-            nodeRow.addView(isoBadge);
-
-            LinearLayout meta = new LinearLayout(ctx);
-            meta.setOrientation(LinearLayout.VERTICAL);
-            meta.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            meta.addView(FlxUiKit.heading(ctx, p, active.name, 16));
-            String rttText = active.rttMs > 0 ? (active.rttMs + " ms") : "-- ms";
-            TextView protoLine = FlxUiKit.label(
-                ctx, p, active.protocol.toUpperCase() + "  " + active.server + ":" + active.port + "  " + rttText, 12, true
-            );
-            protoLine.setTypeface(Typeface.MONOSPACE);
-            meta.addView(protoLine);
-            meta.setOnClickListener(v -> cb.onOpenNodesTab());
-            nodeRow.addView(meta);
-
-            TextView pingBtn = FlxUiKit.secondaryButton(ctx, p, s.t("home.ping"), v -> cb.onPingActiveNode());
-            nodeRow.addView(pingBtn);
+        if (isTablet) {
+            LinearLayout r = new LinearLayout(ctx);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.addView(c1); r.addView(FlxUiKit.vHairline(ctx, p));
+            r.addView(c2); r.addView(FlxUiKit.vHairline(ctx, p));
+            r.addView(c3); r.addView(FlxUiKit.vHairline(ctx, p));
+            r.addView(c4);
+            proxyCard.addView(r);
         } else {
-            nodeRow.addView(FlxUiKit.label(ctx, p, s.t("nodes.empty"), 14, true));
+            LinearLayout r1 = new LinearLayout(ctx);
+            r1.setOrientation(LinearLayout.HORIZONTAL);
+            r1.addView(c1); r1.addView(FlxUiKit.vHairline(ctx, p)); r1.addView(c2);
+            proxyCard.addView(r1);
+            proxyCard.addView(FlxUiKit.hairline(ctx, p, 0));
+            LinearLayout r2 = new LinearLayout(ctx);
+            r2.setOrientation(LinearLayout.HORIZONTAL);
+            r2.addView(c3); r2.addView(FlxUiKit.vHairline(ctx, p)); r2.addView(c4);
+            proxyCard.addView(r2);
         }
-        nodeCard.addView(nodeRow);
+        root.addView(proxyCard);
 
-        nodeCard.addView(FlxUiKit.hairline(ctx, p, 14));
+        // Section 2 Header: Mesh + count + Manage Mesh >
+        boolean hasPeer = !store.getPeerName().isEmpty();
+        boolean peerOn = circleEnabled && "CONNECTED".equals(store.getPeerLifecycleState());
+        int totalDevs = hasPeer ? 2 : 1;
+        int onlineDevs = circleEnabled ? (peerOn && hasPeer ? 2 : 1) : 0;
+        LinearLayout meshHdr = sectionHeader(ctx, p, s.t("home.mesh_sec"));
+        TextView meshCnt = FlxUiKit.muted(ctx, p, onlineDevs + "/" + totalDevs + " " + s.t("common.online"), 11);
+        meshCnt.setTypeface(Typeface.MONOSPACE);
+        meshCnt.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
+        meshHdr.addView(meshCnt);
+        meshHdr.addView(FlxUiKit.ghostAction(ctx, p, s.t("home.manage_mesh") + " \u203A", v -> cb.onOpenMeshTab()));
+        root.addView(meshHdr);
 
-        LinearLayout tunRow = new LinearLayout(ctx);
-        tunRow.setOrientation(LinearLayout.HORIZONTAL);
-        tunRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView tunLabel = FlxUiKit.label(ctx, p, s.t("home.tunnel_detail"), 13, true);
-        tunLabel.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        tunRow.addView(tunLabel);
-        TextView tunVal = FlxUiKit.label(
-            ctx, p,
-            connected
-                ? ("198.18.0.1/15 · " + FlxVpnService.getMeshVirtualIp() + "/10 · *.flx")
-                : ("Standby · " + store.getMeshVirtualIp() + "/10"),
-            12, false
-        );
-        tunVal.setTypeface(Typeface.MONOSPACE);
-        tunRow.addView(tunVal);
-        nodeCard.addView(tunRow);
+        // Mesh Card
+        LinearLayout meshCard = FlxUiKit.mobCard(ctx, p);
+        CircleItem primaryCircle = (circles != null && !circles.isEmpty()) ? circles.get(0) : CircleItem.createDefaultPersonal();
 
-        root.addView(nodeCard);
+        LinearLayout lanHdr = new LinearLayout(ctx);
+        lanHdr.setOrientation(LinearLayout.HORIZONTAL);
+        lanHdr.setGravity(Gravity.CENTER_VERTICAL);
+        lanHdr.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
+        lanHdr.setOnClickListener(v -> cb.onOpenMeshTab());
+
+        TextView lanTitle = FlxUiKit.heading(ctx, p, s.t("mesh.default_lan"), 13);
+        lanTitle.setAlpha(circleEnabled ? 1f : 0.58f);
+        lanHdr.addView(lanTitle);
+        TextView cidrTv = FlxUiKit.muted(ctx, p, "  " + primaryCircle.subnetCidr, 11);
+        cidrTv.setTypeface(Typeface.MONOSPACE);
+        cidrTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        lanHdr.addView(cidrTv);
+
+        TextView lanStat = FlxUiKit.muted(ctx, p, circleEnabled ? (onlineDevs + "/" + totalDevs) : s.t("common.disabled"), 11);
+        lanStat.setTypeface(Typeface.MONOSPACE);
+        lanStat.setPadding(0, 0, FlxUiKit.dp(ctx, 8), 0);
+        lanHdr.addView(lanStat);
+        lanHdr.addView(FlxUiKit.pillSwitch(ctx, p, circleEnabled, true, 0, v -> cb.onToggleCircleEnabled()));
+        meshCard.addView(lanHdr);
+
+        // Self Device Row (NO toggle on self!)
+        meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
+        String selfModel = (Build.MODEL != null && !Build.MODEL.isEmpty()) ? Build.MODEL : "Android";
+        String selfOs = "Android " + Build.VERSION.RELEASE;
+        meshCard.addView(buildDeviceRow(
+            ctx, p, s, FlxIcons.Kind.PHONE, selfModel, selfOs,
+            store.getMeshVirtualIp(), true, circleEnabled, null
+        ));
+
+        // Paired Peer Row (if any) or compact Pair CTA
+        if (hasPeer) {
+            meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
+            meshCard.addView(buildDeviceRow(
+                ctx, p, s, FlxIcons.Kind.LAPTOP, store.getPeerName(), store.getPeerTag(),
+                store.getPeerEndpoint(), false, peerOn, v -> cb.onTogglePeerConnected()
+            ));
+        } else {
+            meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
+            LinearLayout pairRow = new LinearLayout(ctx);
+            pairRow.setOrientation(LinearLayout.HORIZONTAL);
+            pairRow.setGravity(Gravity.CENTER_VERTICAL);
+            pairRow.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
+            pairRow.setOnClickListener(v -> cb.onOpenPairSheet());
+
+            LinearLayout pt = new LinearLayout(ctx);
+            pt.setOrientation(LinearLayout.VERTICAL);
+            pt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            pt.addView(FlxUiKit.label(ctx, p, s.t("mesh.only_self"), 13, false));
+            pt.addView(FlxUiKit.muted(ctx, p, s.t("mesh.only_self_sub"), 11));
+            pairRow.addView(pt);
+            pairRow.addView(FlxUiKit.tagBadge(ctx, p, s.t("mesh.pair"), false));
+            meshCard.addView(pairRow);
+        }
+        root.addView(meshCard);
+
         if (activeExits != null && activeExits.capsuleVisible) {
             root.addView(FlxWave3031Views.buildActiveExitCapsule(ctx, p, s, activeExits));
         }
         return root;
+    }
+
+    public static LinearLayout sectionHeader(Context ctx, FlxPalette p, String title) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 2), FlxUiKit.dp(ctx, 6));
+        TextView tv = FlxUiKit.label(ctx, p, title, 12, true);
+        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        tv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(tv);
+        return row;
+    }
+
+    private static View buildGridCell(
+        Context ctx, FlxPalette p, String l1, String l2, String l3,
+        boolean showCaret, float alpha, View.OnClickListener onClick
+    ) {
+        LinearLayout cell = new LinearLayout(ctx);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
+        cell.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        cell.setAlpha(alpha);
+        cell.setOnClickListener(onClick);
+
+        TextView t1 = FlxUiKit.muted(ctx, p, l1, 10);
+        t1.setSingleLine(true);
+        cell.addView(t1);
+
+        LinearLayout vRow = new LinearLayout(ctx);
+        vRow.setOrientation(LinearLayout.HORIZONTAL);
+        vRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        vLp.topMargin = FlxUiKit.dp(ctx, 3);
+        vLp.bottomMargin = FlxUiKit.dp(ctx, 3);
+        vRow.setLayoutParams(vLp);
+
+        TextView t2 = FlxUiKit.heading(ctx, p, l2, 13);
+        t2.setSingleLine(true);
+        t2.setEllipsize(TextUtils.TruncateAt.END);
+        t2.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        vRow.addView(t2);
+        if (showCaret) {
+            ImageView caret = new ImageView(ctx);
+            caret.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_DOWN, p.textMuted, FlxUiKit.dp(ctx, 12)));
+            caret.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 12)));
+            vRow.addView(caret);
+        }
+        cell.addView(vRow);
+
+        TextView t3 = FlxUiKit.muted(ctx, p, l3, 10);
+        t3.setTypeface(Typeface.MONOSPACE);
+        t3.setSingleLine(true);
+        t3.setEllipsize(TextUtils.TruncateAt.END);
+        cell.addView(t3);
+        return cell;
+    }
+
+    public static View buildDeviceRow(
+        Context ctx, FlxPalette p, FlxStrings s, FlxIcons.Kind icon,
+        String name, String metaTag, String ipSub,
+        boolean isSelf, boolean online, View.OnClickListener onTogglePeer
+    ) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 10));
+
+        int dotCol = online ? p.statusSuccess : p.textMuted;
+        View tile = FlxUiKit.deviceIconTile(ctx, p, icon, online, dotCol);
+        LinearLayout.LayoutParams tLp = (LinearLayout.LayoutParams) tile.getLayoutParams();
+        tLp.setMarginEnd(FlxUiKit.dp(ctx, 10));
+        tile.setLayoutParams(tLp);
+        row.addView(tile);
+
+        LinearLayout info = new LinearLayout(ctx);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        info.setAlpha(online ? 1f : 0.55f);
+
+        LinearLayout nameLine = new LinearLayout(ctx);
+        nameLine.setOrientation(LinearLayout.HORIZONTAL);
+        nameLine.setGravity(Gravity.CENTER_VERTICAL);
+        TextView nm = FlxUiKit.heading(ctx, p, name, 13);
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.END);
+        nameLine.addView(nm);
+
+        if (metaTag != null && !metaTag.isEmpty()) {
+            TextView os = FlxUiKit.muted(ctx, p, "  " + metaTag, 10);
+            os.setTypeface(Typeface.MONOSPACE);
+            nameLine.addView(os);
+        }
+        if (isSelf) {
+            TextView selfBadge = FlxUiKit.tagBadge(ctx, p, s.t("common.self"), false);
+            LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            sbLp.setMarginStart(FlxUiKit.dp(ctx, 6));
+            selfBadge.setLayoutParams(sbLp);
+            nameLine.addView(selfBadge);
+        }
+        info.addView(nameLine);
+
+        TextView ipTv = FlxUiKit.muted(ctx, p, ipSub, 11);
+        ipTv.setTypeface(Typeface.MONOSPACE);
+        ipTv.setSingleLine(true);
+        ipTv.setEllipsize(TextUtils.TruncateAt.END);
+        info.addView(ipTv);
+        row.addView(info);
+
+        if (isSelf) {
+            TextView st = new TextView(ctx);
+            st.setText(online ? s.t("common.online") : s.t("common.disabled"));
+            st.setTextColor(online ? p.statusSuccess : p.textMuted);
+            st.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            st.setTypeface(Typeface.MONOSPACE);
+            row.addView(st);
+        } else {
+            row.addView(FlxUiKit.pillSwitch(ctx, p, online, true, 0, onTogglePeer));
+        }
+        return row;
     }
 }

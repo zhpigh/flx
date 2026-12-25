@@ -4,24 +4,26 @@ package dev.flx.android.ui;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import dev.flx.android.model.FlxV1Models;
+import dev.flx.android.model.FlxFeedbackSanitizer;
+import dev.flx.android.model.FlxFeedbackSanitizer.FeedbackPreview;
 import dev.flx.android.model.FlxV1Models.HomeSummaryCell;
-import dev.flx.android.model.FlxV1Models.PermissionItem;
 import dev.flx.android.model.FlxV1Models.V1RuntimeState;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * V1 pure-neutral Android panels:
- * - Uniform 3-line 2x2 (phone) or 4x1 (tablet) Home summary grid
- * - Zero-Tab Feedback modal view (no category tabs)
- * - Open Access HTTP-only + per-LAN whitelist (hides desktop stdio/CLI)
- * - SAF `.flxbackup` export/import + Rule DB / Remote Rule-Sets + Mesh Stealth/Exit/Subnet
- * - Android VpnService & Battery Optimization permissions panel
+ * Pixel-faithful `flx-design.html` navigation chrome & zero-tab Feedback modal view:
+ * - Phone bottom bar (`首页 / 代理 / 组网 / 反馈 / 设置`, localized, 0.5dp top hairline)
+ * - Tablet sidebar (`首页 / 代理 / 组网` + footer `反馈 / 设置`)
+ * - Zero-Tab Feedback modal with mandatory local redaction preview & explicit consent
  */
 public final class FlxV1Panels {
     public interface V1Callbacks {
@@ -51,7 +53,7 @@ public final class FlxV1Panels {
         View spacer = new View(ctx);
         spacer.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         sb.addView(spacer);
-        sb.addView(sidebarButton(ctx, p, "Feedback", currentTab == 3, v -> cb.onSelectTab(3)));
+        sb.addView(sidebarButton(ctx, p, s.t("tab.feedback"), false, v -> cb.onSelectTab(3)));
         sb.addView(sidebarButton(ctx, p, s.t("tab.settings"), currentTab == 4, v -> cb.onSelectTab(4)));
         return sb;
     }
@@ -69,23 +71,30 @@ public final class FlxV1Panels {
     public static View buildPhoneBottomNav(Context ctx, FlxPalette p, FlxStrings s, int currentTab, NavCallbacks cb) {
         LinearLayout nav = new LinearLayout(ctx);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setBackgroundColor(p.bgSidebar);
-        nav.setPadding(FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 10));
+        nav.setBackgroundColor(p.bgCanvas);
+        nav.setPadding(FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 6), FlxUiKit.dp(ctx, 4), FlxUiKit.dp(ctx, 10));
 
-        FlxIcons.Kind[] icons = {FlxIcons.Kind.HOME, FlxIcons.Kind.NODES, FlxIcons.Kind.MESH, FlxIcons.Kind.FEEDBACK, FlxIcons.Kind.SETTINGS};
-        String[] labels = {s.t("tab.home"), s.t("tab.nodes"), s.t("tab.mesh"), "Feedback", s.t("tab.settings")};
+        FlxIcons.Kind[] icons = {
+            FlxIcons.Kind.HOME, FlxIcons.Kind.NODES, FlxIcons.Kind.MESH,
+            FlxIcons.Kind.FEEDBACK, FlxIcons.Kind.SETTINGS
+        };
+        String[] labels = {
+            s.t("tab.home"), s.t("tab.nodes"), s.t("tab.mesh"),
+            s.t("tab.feedback"), s.t("tab.settings")
+        };
 
         for (int i = 0; i < 5; i++) {
             final int idx = i;
-            int color = (currentTab == i) ? p.accent : p.textSecondary;
+            boolean active = (currentTab == i && i != 3);
+            int color = active ? p.textPrimary : p.textMuted;
             LinearLayout item = new LinearLayout(ctx);
             item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setMinimumHeight(FlxUiKit.dp(ctx, 48));
+            item.setMinimumHeight(FlxUiKit.dp(ctx, 46));
             item.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             item.setOnClickListener(v -> cb.onSelectTab(idx));
 
-            android.widget.ImageView iv = new android.widget.ImageView(ctx);
+            ImageView iv = new ImageView(ctx);
             iv.setImageDrawable(FlxIcons.create(icons[i], color, FlxUiKit.dp(ctx, 20)));
             iv.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 20), FlxUiKit.dp(ctx, 20)));
             item.addView(iv);
@@ -93,7 +102,13 @@ public final class FlxV1Panels {
             TextView tv = new TextView(ctx);
             tv.setText(labels[i]);
             tv.setTextColor(color);
-            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            if (active) tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            tl.topMargin = FlxUiKit.dp(ctx, 2);
+            tv.setLayoutParams(tl);
             item.addView(tv);
             nav.addView(item);
         }
@@ -101,44 +116,28 @@ public final class FlxV1Panels {
     }
 
     public static LinearLayout buildUniformHomeGrid(
-        Context ctx,
-        FlxPalette p,
-        List<HomeSummaryCell> cells,
-        boolean isTablet
+        Context ctx, FlxPalette p, List<HomeSummaryCell> cells, boolean isTablet
     ) {
-        LinearLayout box = new LinearLayout(ctx);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(FlxUiKit.roundedRect(ctx, p.bgCard, p.borderHairline, 10));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        );
-        lp.bottomMargin = FlxUiKit.dp(ctx, 14);
-        box.setLayoutParams(lp);
-
+        LinearLayout box = FlxUiKit.mobCard(ctx, p);
         if (isTablet) {
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            for (HomeSummaryCell cell : cells) {
-                row.addView(buildSummaryCell(ctx, p, cell));
-            }
+            for (HomeSummaryCell cell : cells) row.addView(buildSummaryCell(ctx, p, cell));
             box.addView(row);
         } else {
-            LinearLayout row1 = new LinearLayout(ctx);
-            row1.setOrientation(LinearLayout.HORIZONTAL);
-            row1.addView(buildSummaryCell(ctx, p, cells.get(0)));
-            row1.addView(buildSummaryCell(ctx, p, cells.get(1)));
-            box.addView(row1);
-
-            View mid = new View(ctx);
-            mid.setBackgroundColor(p.borderHairline);
-            mid.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
-            box.addView(mid);
-
-            LinearLayout row2 = new LinearLayout(ctx);
-            row2.setOrientation(LinearLayout.HORIZONTAL);
-            row2.addView(buildSummaryCell(ctx, p, cells.get(2)));
-            row2.addView(buildSummaryCell(ctx, p, cells.get(3)));
-            box.addView(row2);
+            LinearLayout r1 = new LinearLayout(ctx);
+            r1.setOrientation(LinearLayout.HORIZONTAL);
+            r1.addView(buildSummaryCell(ctx, p, cells.get(0)));
+            r1.addView(FlxUiKit.vHairline(ctx, p));
+            r1.addView(buildSummaryCell(ctx, p, cells.get(1)));
+            box.addView(r1);
+            box.addView(FlxUiKit.hairline(ctx, p, 0));
+            LinearLayout r2 = new LinearLayout(ctx);
+            r2.setOrientation(LinearLayout.HORIZONTAL);
+            r2.addView(buildSummaryCell(ctx, p, cells.get(2)));
+            r2.addView(FlxUiKit.vHairline(ctx, p));
+            r2.addView(buildSummaryCell(ctx, p, cells.get(3)));
+            box.addView(r2);
         }
         return box;
     }
@@ -148,140 +147,89 @@ public final class FlxV1Panels {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 10));
         col.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView l1 = FlxUiKit.label(ctx, p, cell.line1Label, 11, true);
-        l1.setSingleLine(true);
-        TextView l2 = FlxUiKit.heading(ctx, p, cell.line2Value, 14);
-        l2.setSingleLine(true);
-        TextView l3 = FlxUiKit.label(ctx, p, cell.line3Detail, 11, true);
+        col.addView(FlxUiKit.muted(ctx, p, cell.line1Label, 10));
+        col.addView(FlxUiKit.heading(ctx, p, cell.line2Value, 13));
+        TextView l3 = FlxUiKit.muted(ctx, p, cell.line3Detail, 10);
         l3.setTypeface(Typeface.MONOSPACE);
-        l3.setSingleLine(true);
-
-        col.addView(l1);
-        col.addView(l2);
         col.addView(l3);
         return col;
     }
 
     public static View buildZeroTabFeedbackView(
-        Context ctx,
-        FlxPalette p,
-        V1RuntimeState st,
-        V1Callbacks cb
+        Context ctx, FlxPalette p, V1RuntimeState st, V1Callbacks cb, Runnable dismiss
     ) {
-        LinearLayout card = FlxUiKit.card(ctx, p, 16);
-        card.addView(FlxUiKit.heading(ctx, p, "Feedback", 18));
-        card.addView(FlxUiKit.label(ctx, p, "Describe an issue or suggestion. Zero category tabs; diagnostics are redacted locally.", 12, true));
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
 
-        EditText text = FlxUiKit.inputField(ctx, p, "Share details or suggestions...", st.feedbackText);
+        box.addView(FlxUiKit.muted(ctx, p, "Zero silent telemetry. Diagnostics are redacted locally before you confirm.", 11));
+
+        EditText text = FlxUiKit.inputField(ctx, p, "Describe an issue or suggestion...", st.feedbackText);
         text.setSingleLine(false);
-        text.setMinLines(4);
-        card.addView(text);
+        text.setMinLines(3);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        tLp.topMargin = FlxUiKit.dp(ctx, 10);
+        tLp.bottomMargin = FlxUiKit.dp(ctx, 8);
+        text.setLayoutParams(tLp);
+        box.addView(text);
 
         EditText contact = FlxUiKit.inputField(ctx, p, "Contact (optional)", st.feedbackContact);
-        card.addView(contact);
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        cLp.bottomMargin = FlxUiKit.dp(ctx, 10);
+        contact.setLayoutParams(cLp);
+        box.addView(contact);
 
-        TextView addShot = FlxUiKit.secondaryButton(ctx, p, "Add Screenshot (" + st.feedbackScreenshots.size() + "/4)", v -> {
-            if (st.feedbackScreenshots.size() < 4) {
-                st.feedbackScreenshots.add("shot-" + (st.feedbackScreenshots.size() + 1) + ".png");
+        LinearLayout previewBox = new LinearLayout(ctx);
+        previewBox.setOrientation(LinearLayout.VERTICAL);
+        TextView previewTv = FlxUiKit.muted(ctx, p, "", 10);
+        previewTv.setTypeface(Typeface.MONOSPACE);
+        previewBox.addView(previewTv);
+
+        CheckBox consent = new CheckBox(ctx);
+        consent.setText("I reviewed the redacted preview and consent to submit");
+        consent.setTextColor(p.textPrimary);
+        consent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        consent.setVisibility(View.GONE);
+        previewBox.addView(consent);
+        box.addView(previewBox);
+
+        final FeedbackPreview[] holder = new FeedbackPreview[1];
+        TextView sendBtn = FlxUiKit.primaryButton(ctx, p, "Preview Redacted Feedback", null);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        );
+        sLp.topMargin = FlxUiKit.dp(ctx, 10);
+        sendBtn.setLayoutParams(sLp);
+        sendBtn.setOnClickListener(v -> {
+            String raw = text.getText().toString().trim();
+            st.feedbackText = raw;
+            st.feedbackContact = contact.getText().toString().trim();
+            if (holder[0] == null) {
+                if (raw.isEmpty()) return;
+                FeedbackPreview pv = FlxFeedbackSanitizer.buildPreview("bug", raw, "zh-Hans", p.themeId, Collections.emptyList());
+                holder[0] = pv;
+                previewTv.setText("REDACTED (" + pv.redaction.totalRedactions + "): " + pv.sanitizedSummary);
+                consent.setVisibility(View.VISIBLE);
+                sendBtn.setText("Confirm & Stage Feedback");
+            } else if (consent.isChecked()) {
+                st.lastBackupStatus = "Feedback staged (" + holder[0].id + ")";
                 cb.onStateChanged();
+                if (dismiss != null) dismiss.run();
             }
         });
-        card.addView(addShot);
+        box.addView(sendBtn);
 
-        TextView diagToggle = FlxUiKit.secondaryButton(
-            ctx, p,
-            "Diagnostics: " + (st.feedbackIncludeDiag ? "Included (Redacted)" : "Excluded"),
-            v -> { st.feedbackIncludeDiag = !st.feedbackIncludeDiag; cb.onStateChanged(); }
+        TextView foot = FlxUiKit.muted(ctx, p, "GitHub: zhpigh/flx \u00B7 feedback@flx.dev", 10);
+        foot.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         );
-        card.addView(diagToggle);
-
-        TextView sendBtn = FlxUiKit.primaryButton(ctx, p, "Send Feedback", v -> {
-            st.feedbackText = text.getText().toString();
-            st.feedbackContact = contact.getText().toString();
-            cb.onStateChanged();
-        });
-        card.addView(sendBtn);
-
-        card.addView(FlxUiKit.label(ctx, p, "GitHub: zhpigh/flx · Email: feedback@flx.dev · Telegram", 11, true));
-        return card;
-    }
-
-    public static View buildV1SettingsExtras(
-        Context ctx,
-        FlxPalette p,
-        V1RuntimeState st,
-        V1Callbacks cb
-    ) {
-        LinearLayout wrap = new LinearLayout(ctx);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-
-        // Open Access (HTTP-only + per-LAN circle whitelist; hides desktop stdio/CLI)
-        LinearLayout oaCard = FlxUiKit.card(ctx, p, 16);
-        oaCard.addView(FlxUiKit.heading(ctx, p, "Open Access (HTTP MCP Only)", 15));
-        oaCard.addView(FlxUiKit.label(ctx, p, "Android sandbox hides CLI/stdio. Enable local HTTP MCP & per-LAN circle whitelist.", 12, true));
-        oaCard.addView(FlxUiKit.secondaryButton(
-            ctx, p,
-            "HTTP MCP (:" + st.openAccessHttpPort + "): " + (st.openAccessHttpEnabled ? "Enabled" : "Disabled"),
-            v -> { st.openAccessHttpEnabled = !st.openAccessHttpEnabled; cb.onStateChanged(); }
-        ));
-        wrap.addView(oaCard);
-
-        // Mesh Self-Device Stealth Mode + Exit Node + Local Subnets
-        LinearLayout meshCard = FlxUiKit.card(ctx, p, 16);
-        meshCard.addView(FlxUiKit.heading(ctx, p, "Mesh Self-Device (Stealth / Exit / Subnets)", 15));
-        meshCard.addView(FlxUiKit.secondaryButton(
-            ctx, p,
-            "Stealth Mode (shields_up): " + (st.shieldsUp ? "ON" : "OFF"),
-            v -> { st.shieldsUp = !st.shieldsUp; cb.onStateChanged(); }
-        ));
-        meshCard.addView(FlxUiKit.secondaryButton(
-            ctx, p,
-            "Allow Exit Node: " + (st.allowExitNode ? "ON" : "OFF"),
-            v -> { st.allowExitNode = !st.allowExitNode; cb.onStateChanged(); }
-        ));
-        meshCard.addView(FlxUiKit.secondaryButton(
-            ctx, p,
-            "Share Local Subnet (" + st.subnetRoutes + "): " + (st.subnetSharingEnabled ? "ON" : "OFF"),
-            v -> { st.subnetSharingEnabled = !st.subnetSharingEnabled; cb.onStateChanged(); }
-        ));
-        wrap.addView(meshCard);
-
-        // Subscription Fetch Options + Rule DB
-        LinearLayout subCard = FlxUiKit.card(ctx, p, 16);
-        subCard.addView(FlxUiKit.heading(ctx, p, "Rule DB & Subscription Fetch Options", 15));
-        subCard.addView(FlxUiKit.label(ctx, p, "GeoSite/GeoIP: " + st.geoSourceUrl, 11, true));
-        subCard.addView(FlxUiKit.label(ctx, p, "fetch_via=" + st.subFetchVia + " · user_agent=" + st.subUserAgent, 12, false));
-        wrap.addView(subCard);
-
-        // System Permissions (Android VpnService & Battery Optimization)
-        LinearLayout permCard = FlxUiKit.card(ctx, p, 16);
-        permCard.addView(FlxUiKit.heading(ctx, p, "System Permissions (Android)", 15));
-        for (PermissionItem item : FlxV1Models.ANDROID_PERMISSIONS) {
-            permCard.addView(FlxUiKit.label(ctx, p, item.title + " (" + item.technicalKey + ")", 13, false));
-            permCard.addView(FlxUiKit.label(ctx, p, item.detail, 11, true));
-        }
-        wrap.addView(permCard);
-
-        // Local Encrypted Backup (.flxbackup via Android SAF) & Reset Preferences
-        LinearLayout bakCard = FlxUiKit.card(ctx, p, 16);
-        bakCard.addView(FlxUiKit.heading(ctx, p, "Backup (.flxbackup) & Reset", 15));
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView exp = FlxUiKit.primaryButton(ctx, p, "Export .flxbackup", v -> cb.onExportBackupSaf());
-        exp.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView imp = FlxUiKit.secondaryButton(ctx, p, "Import .flxbackup", v -> cb.onImportBackupSaf());
-        imp.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(exp);
-        row.addView(imp);
-        bakCard.addView(row);
-        bakCard.addView(FlxUiKit.secondaryButton(ctx, p, "Reset Preferences (config.reset)", v -> cb.onResetPreferences()));
-        if (!st.lastBackupStatus.isEmpty()) {
-            bakCard.addView(FlxUiKit.label(ctx, p, st.lastBackupStatus, 11, true));
-        }
-        wrap.addView(bakCard);
-
-        return wrap;
+        fLp.topMargin = FlxUiKit.dp(ctx, 10);
+        foot.setLayoutParams(fLp);
+        box.addView(foot);
+        return box;
     }
 }

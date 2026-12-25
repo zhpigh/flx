@@ -238,3 +238,80 @@ Java_dev_flx_android_ffi_FlxNativeBridge_flx_1json_1buffer_1free(JNIEnv *env, jo
     flx_json_buffer_t buf = { (char *)(uintptr_t)ptr, 0, FLX_OK };
     flx_json_buffer_free(buf);
 }
+
+/*
+ * Static JNI bindings for pure-Java `dev.flx.android.ffi.FlxFfiBridge` (1:1 with `FlxNativeBridge`).
+ * Shares the exact same `flx_core.h` C-ABI symbols and thread-safe protect callback registry.
+ */
+
+JNIEXPORT jint JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1abi_1version(JNIEnv *env, jclass cls) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1abi_1version(env, (jobject)cls);
+}
+
+JNIEXPORT jlong JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1engine_1create(JNIEnv *env, jclass cls, jstring config_json) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1engine_1create(env, (jobject)cls, config_json);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1engine_1destroy(JNIEnv *env, jclass cls, jlong handle) {
+    Java_dev_flx_android_ffi_FlxNativeBridge_flx_1engine_1destroy(env, (jobject)cls, handle);
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1tunnel_1set_1protect_1callback(
+    JNIEnv *env,
+    jclass cls,
+    jlong handle,
+    jobject callback
+) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1set_1protect_1callback(
+        env, (jobject)cls, handle, callback
+    );
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1tunnel_1start_1with_1fd(
+    JNIEnv *env,
+    jclass cls,
+    jlong handle,
+    jint tun_fd,
+    jstring config_json
+) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1start_1with_1fd(
+        env, (jobject)cls, handle, tun_fd, config_json
+    );
+}
+
+JNIEXPORT jint JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1tunnel_1stop(JNIEnv *env, jclass cls, jlong handle) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1tunnel_1stop(env, (jobject)cls, handle);
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1engine_1handle_1rpc(
+    JNIEnv *env,
+    jclass cls,
+    jlong handle,
+    jstring rpc_request_json
+) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1engine_1handle_1rpc(
+        env, (jobject)cls, handle, rpc_request_json
+    );
+}
+
+JNIEXPORT jstring JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1ffi_1l1_1summary_1json(JNIEnv *env, jclass cls) {
+    return Java_dev_flx_android_ffi_FlxNativeBridge_flx_1ffi_1l1_1summary_1json(env, (jobject)cls);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1string_1free(JNIEnv *env, jclass cls, jlong ptr) {
+    Java_dev_flx_android_ffi_FlxNativeBridge_flx_1string_1free(env, (jobject)cls, ptr);
+}
+
+JNIEXPORT void JNICALL
+Java_dev_flx_android_ffi_FlxFfiBridge_flx_1json_1buffer_1free(JNIEnv *env, jclass cls, jlong ptr) {
+    Java_dev_flx_android_ffi_FlxNativeBridge_flx_1json_1buffer_1free(env, (jobject)cls, ptr);
+}
