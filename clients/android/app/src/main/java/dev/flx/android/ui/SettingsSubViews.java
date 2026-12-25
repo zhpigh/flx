@@ -157,25 +157,23 @@ public final class SettingsSubViews {
     }
 
     private static String humanizeLogTitle(FlxStrings s, AuditEntry e) {
-        boolean zh = s.getLang().startsWith("zh");
-        if ("ffi.probe".equals(e.action)) return zh ? "\u6838\u5FC3\u5F15\u64CE\u5DF2\u5C31\u7EEA" : "Core engine ready";
-        if ("theme.set".equals(e.action)) return zh ? "\u5207\u6362\u5916\u89C2\u4E3B\u9898" : "Changed appearance theme";
-        if ("locale.set".equals(e.action)) return zh ? "\u5207\u6362\u754C\u9762\u8BED\u8A00" : "Changed display language";
-        if ("mode.set".equals(e.action)) return zh ? "\u5207\u6362\u4EE3\u7406\u6A21\u5F0F" : "Changed proxy mode";
-        if ("nodes.import".equals(e.action)) return zh ? "\u5BFC\u5165\u8BA2\u9605\u6216\u8282\u70B9" : "Imported subscription or nodes";
-        if ("node.select".equals(e.action)) return zh ? "\u5207\u6362\u51FA\u53E3\u8282\u70B9" : "Switched exit node";
-        if ("node.remove".equals(e.action)) return zh ? "\u79FB\u9664\u4EE3\u7406\u8282\u70B9" : "Removed proxy node";
-        if ("rule.add".equals(e.action)) return zh ? "\u65B0\u589E\u5206\u6D41\u89C4\u5219" : "Added routing rule";
-        if ("rule.toggle".equals(e.action)) return zh ? "\u8C03\u6574\u5206\u6D41\u89C4\u5219" : "Toggled routing rule";
-        if ("rule.delete".equals(e.action)) return zh ? "\u5220\u9664\u5206\u6D41\u89C4\u5219" : "Deleted routing rule";
-        return zh ? "\u66F4\u65B0\u672C\u5730\u914D\u7F6E" : "Updated local settings";
+        if ("ffi.probe".equals(e.action)) return s.t("log.ffi_probe");
+        if ("theme.set".equals(e.action)) return s.t("log.theme_set");
+        if ("locale.set".equals(e.action)) return s.t("log.locale_set");
+        if ("mode.set".equals(e.action)) return s.t("log.mode_set");
+        if ("nodes.import".equals(e.action)) return s.t("log.nodes_import");
+        if ("node.select".equals(e.action)) return s.t("log.node_select");
+        if ("node.remove".equals(e.action)) return s.t("log.node_remove");
+        if ("rule.add".equals(e.action)) return s.t("log.rule_add");
+        if ("rule.toggle".equals(e.action)) return s.t("log.rule_toggle");
+        if ("rule.delete".equals(e.action)) return s.t("log.rule_delete");
+        return s.t("log.default");
     }
 
     private static String humanizeLogSource(FlxStrings s, AuditEntry e) {
-        boolean zh = s.getLang().startsWith("zh");
         if ("ai".equals(e.actor)) return "AI";
-        if ("system".equals(e.actor)) return zh ? "\u7CFB\u7EDF" : "System";
-        return zh ? "\u672C\u673A\u64CD\u4F5C" : "Local action";
+        if ("system".equals(e.actor)) return s.t("settings.theme_system");
+        return s.t("log.source_local");
     }
 
     private static View buildAdvanced(

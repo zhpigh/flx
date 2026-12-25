@@ -9,11 +9,13 @@ public struct SovereignLanguageOption: Identifiable, Equatable, Sendable {
     public var id: String { code }
 }
 
-/// Unified 13-language canonical selector contract shared verbatim across all 6 sovereign apps
-/// (`ori`, `emo`, `flx`, `mgo`, `sen`, `jvs`). Order and count are strictly locked.
+/// Unified 30-option (`system` + 29 concrete languages) canonical selector contract matching `FLX_LANG_OPTS`.
+/// Built-in compiled packs are strictly `zh-CN` and `en`; the other 27 languages load dynamically on demand.
 public enum SovereignLanguages {
     public static let standardCodes: [String] = [
-        "system", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"
+        "system", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt",
+        "it", "nl", "ru", "uk", "pl", "tr", "ar", "fa", "he", "hi",
+        "th", "vi", "id", "ms", "sv", "da", "nb", "fi", "cs", "el"
     ]
 
     public static let concreteSpecs: [(code: String, nativeName: String)] = [
@@ -26,9 +28,31 @@ public enum SovereignLanguages {
         ("de", "Deutsch"),
         ("es", "Español"),
         ("pt", "Português"),
+        ("it", "Italiano"),
+        ("nl", "Nederlands"),
         ("ru", "Русский"),
+        ("uk", "Українська"),
+        ("pl", "Polski"),
+        ("tr", "Türkçe"),
         ("ar", "العربية"),
-        ("hi", "हिन्दी")
+        ("fa", "فارسی"),
+        ("he", "עברית"),
+        ("hi", "हिन्दी"),
+        ("th", "ไทย"),
+        ("vi", "Tiếng Việt"),
+        ("id", "Bahasa Indonesia"),
+        ("ms", "Bahasa Melayu"),
+        ("sv", "Svenska"),
+        ("da", "Dansk"),
+        ("nb", "Norsk"),
+        ("fi", "Suomi"),
+        ("cs", "Čeština"),
+        ("el", "Ελληνικά")
+    ]
+
+    private static let nonZhConcretePrefixes: [String] = [
+        "en", "ja", "ko", "fr", "de", "es", "pt", "it", "nl", "ru", "uk", "pl", "tr",
+        "ar", "fa", "he", "hi", "th", "vi", "id", "ms", "sv", "da", "nb", "fi", "cs", "el"
     ]
 
     public static func normalizeStandardCode(_ raw: String) -> String {
@@ -47,7 +71,10 @@ public enum SovereignLanguages {
             || norm.hasPrefix("zh-hans-") || norm.hasPrefix("zh-cn-") || norm.hasPrefix("zh-sg-") {
             return "zh-CN"
         }
-        for prefix in ["en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"] {
+        if norm == "no" || norm.hasPrefix("no-") || norm == "nn" || norm.hasPrefix("nn-") { return "nb" }
+        if norm == "iw" || norm.hasPrefix("iw-") { return "he" }
+        if norm == "in" || norm.hasPrefix("in-") { return "id" }
+        for prefix in nonZhConcretePrefixes {
             if norm == prefix || norm.hasPrefix("\(prefix)-") { return prefix }
         }
         return "system"
@@ -58,22 +85,11 @@ public enum SovereignLanguages {
         return code == "system" ? "en" : code
     }
 
-    public static func systemLabel(for activeCode: String) -> String {
-        switch normalizeConcreteCode(activeCode) {
-        case "zh-CN": return "系统"
-        case "zh-TW": return "系統"
-        case "en": return "System"
-        case "ja": return "システム"
-        case "ko": return "시스템"
-        case "fr": return "Système"
-        case "de": return "System"
-        case "es": return "Sistema"
-        case "pt": return "Sistema"
-        case "ru": return "Система"
-        case "ar": return "النظام"
-        case "hi": return "सिस्टम"
-        default: return "System"
-        }
+    public static func systemLabel(for activeCode: String, packStore: DynamicI18nPackStore = .shared) -> String {
+        let canon = normalizeConcreteCode(activeCode)
+        if canon == "zh-CN" { return "系统" }
+        if canon == "en" { return "System" }
+        return packStore.systemLabel(code: canon) ?? "System"
     }
 
     public static func nativeSelfName(for code: String) -> String {
@@ -82,9 +98,12 @@ public enum SovereignLanguages {
         return concreteSpecs.first(where: { $0.code == canon })?.nativeName ?? code
     }
 
-    public static func selectorOptions(activeCode: String) -> [SovereignLanguageOption] {
-        var out = [SovereignLanguageOption(code: "system", label: systemLabel(for: activeCode))]
-        out.reserveCapacity(13)
+    public static func selectorOptions(
+        activeCode: String,
+        packStore: DynamicI18nPackStore = .shared
+    ) -> [SovereignLanguageOption] {
+        var out = [SovereignLanguageOption(code: "system", label: systemLabel(for: activeCode, packStore: packStore))]
+        out.reserveCapacity(standardCodes.count)
         for spec in concreteSpecs {
             out.append(SovereignLanguageOption(code: spec.code, label: spec.nativeName))
         }

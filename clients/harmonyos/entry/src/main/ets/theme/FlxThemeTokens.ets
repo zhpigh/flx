@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
+
 export type FlxThemeId = 'system' | 'light' | 'dark';
 
 export interface FlxHarmonyPalette {
@@ -131,41 +133,22 @@ export function buildSystemBarProperties(palette: FlxHarmonyPalette): FlxWindowS
   };
 }
 
-/** Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.). */
+/** Localized theme label (built-in `zh-CN` + `en`; other 27 languages load dynamically with silent `en` fallback). */
 export function themeLabel(id: FlxThemeId, locale: string = 'en'): string {
-  const norm = locale.replace('_', '-').toLowerCase();
-  if (norm.startsWith('zh-hant') || norm.startsWith('zh-tw') || norm.startsWith('zh-hk')) {
-    return id === 'light' ? '淺色' : (id === 'dark' ? '深色' : '系統');
+  const copy = resolveHarmonyCopy(locale);
+  if (id === 'light') {
+    return copy.themeLight;
   }
-  if (norm.startsWith('zh')) {
-    return id === 'light' ? '浅色' : (id === 'dark' ? '深色' : '系统');
+  if (id === 'dark') {
+    return copy.themeDark;
   }
-  if (norm.startsWith('ja')) {
-    return id === 'light' ? 'ライト' : (id === 'dark' ? 'ダーク' : 'システム');
-  }
-  if (norm.startsWith('ar')) {
-    return id === 'light' ? 'فاتح' : (id === 'dark' ? 'داكن' : 'النظام');
-  }
-  return id === 'light' ? 'Light' : (id === 'dark' ? 'Dark' : 'System');
+  return copy.themeSystem;
 }
 
 /** Localized tooltip / accessibility label with localized prefix (zero Chinese leak in non-Chinese locales). */
 export function themeTooltip(id: FlxThemeId, locale: string = 'en'): string {
-  const norm = locale.replace('_', '-').toLowerCase();
-  const label = themeLabel(id, locale);
-  if (norm.startsWith('zh-hant') || norm.startsWith('zh-tw') || norm.startsWith('zh-hk')) {
-    return `主題：${label}`;
-  }
-  if (norm.startsWith('zh')) {
-    return `主题：${label}`;
-  }
-  if (norm.startsWith('ja')) {
-    return `テーマ：${label}`;
-  }
-  if (norm.startsWith('ar')) {
-    return `المظهر: ${label}`;
-  }
-  return `Theme: ${label}`;
+  const copy = resolveHarmonyCopy(locale);
+  return `${copy.themeTooltipPrefix}${themeLabel(id, locale)}`;
 }
 
 /** Owner-approved theme labels strictly `系统 / 浅色 / 深色`. */

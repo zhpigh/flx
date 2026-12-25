@@ -20,6 +20,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.content.res.ColorStateList;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import dev.flx.android.model.FlxStateStore;
@@ -75,22 +77,40 @@ public final class SettingsDetailView {
 
         card1.addView(FlxUiKit.hairline(ctx, p, 0));
 
+        String loadingCode = FlxStringsExtra.getLoadingLanguageCode();
         LinearLayout langRow = new LinearLayout(ctx);
         langRow.setOrientation(LinearLayout.HORIZONTAL);
         langRow.setGravity(Gravity.CENTER_VERTICAL);
         langRow.setMinimumHeight(FlxUiKit.dp(ctx, 48));
         langRow.setPadding(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 11));
         langRow.setOnClickListener(v -> cb.onOpenLanguageSheet());
-        TextView langLbl = FlxUiKit.label(ctx, p, s.t("settings.language"), 14, false);
-        langLbl.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        langRow.addView(langLbl);
-        TextView langVal = FlxUiKit.muted(ctx, p, s.localeDisplayName(store.getLocaleId()), 13);
+        LinearLayout langCol = new LinearLayout(ctx);
+        langCol.setOrientation(LinearLayout.VERTICAL);
+        langCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        langCol.addView(FlxUiKit.label(ctx, p, s.t("settings.language"), 14, false));
+        if (loadingCode != null) {
+            LinearLayout loadSub = new LinearLayout(ctx);
+            loadSub.setOrientation(LinearLayout.HORIZONTAL);
+            loadSub.setGravity(Gravity.CENTER_VERTICAL);
+            View sp = createMonochromeSpinner(ctx, p, 11);
+            ((LinearLayout.LayoutParams) sp.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 5));
+            loadSub.addView(sp);
+            loadSub.addView(FlxUiKit.muted(ctx, p, String.format(s.t("settings.lang_loading_fmt"), FlxStrings.nativeName(loadingCode)), 11));
+            langCol.addView(loadSub);
+        }
+        langRow.addView(langCol);
+        String dispLang = loadingCode != null ? FlxStrings.nativeName(loadingCode) : s.localeDisplayName(store.getLocaleId());
+        TextView langVal = FlxUiKit.muted(ctx, p, dispLang, 13);
         langVal.setPadding(0, 0, FlxUiKit.dp(ctx, 6), 0);
         langRow.addView(langVal);
-        ImageView chev = new ImageView(ctx);
-        chev.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, FlxUiKit.dp(ctx, 14)));
-        chev.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14)));
-        langRow.addView(chev);
+        if (loadingCode != null) {
+            langRow.addView(createMonochromeSpinner(ctx, p, 12));
+        } else {
+            ImageView chev = new ImageView(ctx);
+            chev.setImageDrawable(FlxIcons.create(FlxIcons.Kind.CHEVRON_RIGHT, p.textMuted, FlxUiKit.dp(ctx, 14)));
+            chev.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 14)));
+            langRow.addView(chev);
+        }
         card1.addView(langRow);
         root.addView(card1);
 
@@ -304,6 +324,45 @@ public final class SettingsDetailView {
         int n = 0;
         for (boolean f : flags) if (f) n++;
         return n;
+    }
+
+    static View createMonochromeSpinner(Context ctx, FlxPalette p, int sizeDp) {
+        ProgressBar pb = new ProgressBar(ctx, null, android.R.attr.progressBarStyleSmall);
+        pb.setIndeterminate(true);
+        pb.setIndeterminateTintList(ColorStateList.valueOf(p.textSecondary));
+        int px = FlxUiKit.dp(ctx, sizeDp);
+        pb.setLayoutParams(new LinearLayout.LayoutParams(px, px));
+        return pb;
+    }
+
+    static View buildLanguageSheetBody(Activity act, FlxPalette p, FlxStrings s, FlxStateStore store, SettingsTabView.Callbacks cb) {
+        String loadingCode = FlxStringsExtra.getLoadingLanguageCode();
+        LinearLayout body = new LinearLayout(act);
+        body.setOrientation(LinearLayout.VERTICAL);
+        if (loadingCode != null) {
+            LinearLayout hdr = new LinearLayout(act);
+            hdr.setOrientation(LinearLayout.HORIZONTAL);
+            hdr.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            hdr.setPadding(0, 0, 0, FlxUiKit.dp(act, 8));
+            View sp = createMonochromeSpinner(act, p, 11);
+            ((LinearLayout.LayoutParams) sp.getLayoutParams()).setMarginEnd(FlxUiKit.dp(act, 6));
+            hdr.addView(sp);
+            hdr.addView(FlxUiKit.muted(act, p, s.t("settings.lang_loading"), 12));
+            body.addView(hdr);
+        }
+        LinearLayout card = FlxUiKit.mobCard(act, p);
+        String cur = FlxStrings.normalizePreferenceCode(store.getLocaleId());
+        for (int i = 0; i < FlxStrings.LOCALE_OPTIONS.length; i++) {
+            final String id = FlxStrings.LOCALE_OPTIONS[i][0];
+            String lbl = "system".equals(id) ? s.t("settings.theme_system") : FlxStrings.LOCALE_OPTIONS[i][1];
+            if (i > 0) card.addView(FlxUiKit.hairline(act, p, 0));
+            boolean isLoadingRow = id.equals(loadingCode);
+            View row = FlxSheets.pickRow(act, p, lbl, null, !isLoadingRow && loadingCode == null && id.equals(cur), v -> cb.onSelectLocale(id));
+            if (isLoadingRow && row instanceof LinearLayout) ((LinearLayout) row).addView(createMonochromeSpinner(act, p, 12));
+            card.addView(row);
+        }
+        body.addView(card);
+        return body;
     }
 
     static View toggleRow(Context ctx, FlxPalette p, String title, String sub, boolean on, View.OnClickListener onToggle) {

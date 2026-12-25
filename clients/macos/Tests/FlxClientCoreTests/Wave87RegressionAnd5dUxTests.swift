@@ -136,18 +136,19 @@ final class Wave87RegressionAnd5dUxTests: XCTestCase {
         text.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
     }
 
-    // 1. 13-locale hot switch (< 16ms, zero residual across zh-CN/en/ja/ar RTL) & external flxctl locale sync
+    // 1. 30-option hot switch (< 16ms, zero residual across zh-CN/en/ja/ar RTL) & external flxctl locale sync
     @MainActor
     func testThirteenLocaleHotSwitchLatencyZeroResidualAndExternalSync() async throws {
-        XCTAssertEqual(
-            SovereignLanguages.standardCodes,
-            ["system", "zh-CN", "zh-TW", "en", "ja", "ko", "fr", "de", "es", "pt", "ru", "ar", "hi"]
-        )
-        let store = GlobalLocaleStore(
-            defaults: makeDefaults(), preferredLanguages: ["zh-Hans-CN"],
-            deferArchiveLoad: true, initialPreference: "zh-CN"
-        )
-        XCTAssertEqual(store.canonicalSelectorOptions.count, 13)
+        XCTAssertEqual(SovereignLanguages.standardCodes.count, 30)
+        XCTAssertEqual(SovereignLanguages.standardCodes.prefix(4), ["system", "zh-CN", "zh-TW", "en"])
+        XCTAssertEqual(SovereignLanguages.standardCodes.last, "el")
+        let repoPacksURL = try XCTUnwrap(DynamicI18nPackStore.discoverRepoPacksDirectory())
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("flx-w87-i18n-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: cacheDir) }
+        let packStore = DynamicI18nPackStore(cacheDirectory: cacheDir, baseURLs: [repoPacksURL.absoluteString])
+        _ = await packStore.fetchPack(code: "ja"); _ = await packStore.fetchPack(code: "ar")
+        let store = GlobalLocaleStore(defaults: makeDefaults(), preferredLanguages: ["zh-Hans-CN"], deferArchiveLoad: true, initialPreference: "zh-CN", packStore: packStore)
+        XCTAssertEqual(store.canonicalSelectorOptions.count, 30)
         XCTAssertEqual(store.canonicalSelectorOptions.map(\.code), SovereignLanguages.standardCodes)
 
         _ = store.ui("nav.home") // warm up compressed catalog once
@@ -158,8 +159,8 @@ final class Wave87RegressionAnd5dUxTests: XCTestCase {
         let transitions: [(code: String, dir: TextDirection, title: String, forbidHan: Bool)] = [
             ("zh-CN", .ltr, "分流规则", false),
             ("en", .ltr, "Routing Rules", true),
-            ("ja", .ltr, UiCopyCatalog.translate(key: "rules.page_title", chain: ["ja"]), false),
-            ("ar", .rtl, UiCopyCatalog.translate(key: "rules.page_title", chain: ["ar"]), true),
+            ("ja", .ltr, UiCopyCatalog.translate(key: "rules.page_title", chain: ["ja"], packStore: packStore), false),
+            ("ar", .rtl, UiCopyCatalog.translate(key: "rules.page_title", chain: ["ar"], packStore: packStore), true),
             ("zh-CN", .ltr, "分流规则", false)
         ]
 

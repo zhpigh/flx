@@ -128,6 +128,23 @@ enum V1SharedUI {
         }
     }
 
+    /// Pure-neutral monochrome circular ring spinner (exact `flx-design.html` `.flx-spinner`).
+    @inline(never)
+    static func monochromeSpinner(size: CGFloat = 12, lineWidth: CGFloat = 1.4, color: Color) -> AnyView {
+        AnyView(
+            TimelineView(.animation) { timeline in
+                let angle = (timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.72) / 0.72) * 360.0
+                ZStack {
+                    Circle().stroke(color.opacity(0.18), lineWidth: lineWidth)
+                    Circle().trim(from: 0.0, to: 0.28)
+                        .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                        .rotationEffect(.degrees(angle - 90))
+                }
+                .frame(width: size, height: size)
+            }
+        )
+    }
+
     /// Individual hover-aware `⋯` menu trigger.
     @inline(never)
     static func moreMenuButton(
@@ -145,7 +162,7 @@ enum V1SharedUI {
                     .craftBg(hovered ? p.rowHoverFill : .clear, radius: 6)
                     .flxShapeRR(6),
                 fixed: true,
-                accessibilityLabel: help.isEmpty ? "More" : help
+                accessibilityLabel: help.isEmpty ? "…" : help
             )
             return help.isEmpty ? btn : btn.flxHelp(help)
         }

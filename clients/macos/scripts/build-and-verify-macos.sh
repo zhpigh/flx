@@ -156,7 +156,7 @@ ln -sf "flxctl" "$APP_BUNDLE/Contents/Helpers/flx"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/FlxMacApp" "$APP_BUNDLE/Contents/Helpers/flxctl"
 strip -N "$APP_BUNDLE/Contents/MacOS/FlxMacApp"
 
-# Bundle 200-locale manifest and all 26 Tier-1/2 JSON language packs as lossless LZMA archive
+# Bundle manifest and built-in ONLY en + zh-Hans packs as lossless LZMA archive (other 27 languages load dynamically)
 PACK_COUNT="$(python3 - "$REPO_ROOT/locales" "$APP_BUNDLE/Contents/Resources/locales/locales.lzma" <<'PY'
 import json
 import lzma
@@ -168,7 +168,7 @@ dst_file = Path(sys.argv[2])
 manifest = json.loads((src_dir / "manifest.json").read_text(encoding="utf-8"))
 packs = {}
 for src in sorted(src_dir.glob("*.json")):
-    if src.name == "manifest.json":
+    if src.stem not in ("en", "zh-Hans"):
         continue
     packs[src.stem] = json.loads(src.read_text(encoding="utf-8"))
 all_keys = sorted({k for d in packs.values() for k in d.keys()})

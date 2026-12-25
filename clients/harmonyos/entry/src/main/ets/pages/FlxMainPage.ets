@@ -286,7 +286,7 @@ struct FlxMainPage {
 
         if (activeExits.capsuleVisible) {
           Row() {
-            Text('Active Exits').fontSize(12).fontColor(palette.textPrimary)
+            Text(copy.activeExitsTitle).fontSize(12).fontColor(palette.textPrimary)
             Blank()
             Text(`G:${activeExits.activeGroupCount} C:${activeExits.borrowedCircleCount}`).fontSize(11).fontColor(palette.textSecondary)
           }.width('100%').padding(10).backgroundColor(palette.bgElevated).borderRadius(8)
@@ -296,10 +296,10 @@ struct FlxMainPage {
     } else if (this.activeTab === 'proxy') {
       Column({ space: 8 }) {
         Row({ space: 6 }) {
-          Button('Nodes & Subs').height(32)
+          Button(copy.nodesAndSubs).height(32)
             .backgroundColor(this.proxySubTab === 0 ? palette.bgSegActive : palette.bgTrack)
             .fontColor(palette.textPrimary).onClick(() => { this.proxySubTab = 0; })
-          Button('Rules & Rule DB').height(32)
+          Button(copy.rulesAndDb).height(32)
             .backgroundColor(this.proxySubTab === 1 ? palette.bgSegActive : palette.bgTrack)
             .fontColor(palette.textPrimary).onClick(() => { this.proxySubTab = 1; })
         }.padding({ left: 16, top: 10 })

@@ -93,13 +93,10 @@ namespace Flx.Windows.Shell
             bool userConsented
         )
         {
-            bool zh = !string.IsNullOrEmpty(locale) && locale.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             bool verified = preview != null && preview.Redaction.Verified;
             return new DesktopFeedbackPanelModel(
-                Title: zh ? "主权脱敏反馈" : "Sovereign Feedback",
-                Subtitle: zh
-                    ? "零静默上报：强制本地脱敏预览并经显式确认后方可提交。"
-                    : "Zero silent reporting. Mandatory local redaction preview and explicit confirmation.",
+                Title: FlxDynamicI18n.Translate("反馈与建议", "Feedback & Suggestions", locale),
+                Subtitle: FlxDynamicI18n.Translate("反馈仅在你主动点击提交后发送，绝不静默上报。", "Sent only when you tap submit. Zero silent reporting.", locale),
                 Expanded: expanded,
                 HasVerifiedPreview: verified,
                 UserConsented: userConsented,
@@ -116,12 +113,11 @@ namespace Flx.Windows.Shell
 
         public static string FormatVpnShareLabel(VpnShareMode mode, string locale)
         {
-            bool zh = !string.IsNullOrEmpty(locale) && locale.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
             return mode switch
             {
-                VpnShareMode.ExitOnly => zh ? "仅共享出口（不暴露订阅）" : "Exit Only (No Secrets)",
-                VpnShareMode.FullSubSync => zh ? "完整订阅同步" : "Full Subscription Sync",
-                _ => zh ? "已关闭（默认隔离）" : "Disabled (Isolated)"
+                VpnShareMode.ExitOnly => FlxDynamicI18n.Translate("仅共享节点", "Nodes Only", locale),
+                VpnShareMode.FullSubSync => FlxDynamicI18n.Translate("完整共享", "Full Share", locale),
+                _ => FlxDynamicI18n.Translate("已关闭", "Off", locale)
             };
         }
     }

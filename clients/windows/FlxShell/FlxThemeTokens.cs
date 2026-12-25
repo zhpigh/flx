@@ -126,29 +126,21 @@ namespace Flx.Windows.Shell
             return ColorTranslator.FromHtml(palette.BgCanvas);
         }
 
-        /// <summary>Localized theme label (`系统 / 浅色 / 深色` in zh-Hans, `System / Light / Dark` in en, etc.).</summary>
+        /// <summary>Localized theme label (built-in `zh-CN` + `en`; other 27 languages load dynamically with silent `en` fallback).</summary>
         public static string GetThemeLabel(string themeId, string locale = "en")
         {
-            string norm = (locale ?? "en").Replace('_', '-').ToLowerInvariant();
-            if (norm.StartsWith("zh-hant", StringComparison.Ordinal) || norm.StartsWith("zh-tw", StringComparison.Ordinal) || norm.StartsWith("zh-hk", StringComparison.Ordinal))
-            {
-                return themeId switch { "light" => "淺色", "dark" => "深色", _ => "系統" };
-            }
-            if (norm.StartsWith("zh", StringComparison.Ordinal))
+            string canon = FlxDynamicI18n.NormalizeConcreteCode(locale);
+            if (canon == "zh-CN")
             {
                 return themeId switch { "light" => "浅色", "dark" => "深色", _ => "系统" };
             }
-            if (norm.StartsWith("ja", StringComparison.Ordinal))
+            if (canon != "en")
             {
-                return themeId switch { "light" => "ライト", "dark" => "ダーク", _ => "システム" };
-            }
-            if (norm.StartsWith("ko", StringComparison.Ordinal))
-            {
-                return themeId switch { "light" => "라이트", "dark" => "다크", _ => "시스템" };
-            }
-            if (norm.StartsWith("ar", StringComparison.Ordinal))
-            {
-                return themeId switch { "light" => "فاتح", "dark" => "داكن", _ => "النظام" };
+                FlxDynamicLanguagePack? pack = FlxDynamicI18n.GetCachedPack(canon);
+                if (pack != null)
+                {
+                    return themeId switch { "light" => pack.ThemeLight, "dark" => pack.ThemeDark, _ => pack.ThemeSystem };
+                }
             }
             return themeId switch { "light" => "Light", "dark" => "Dark", _ => "System" };
         }
@@ -156,16 +148,14 @@ namespace Flx.Windows.Shell
         /// <summary>Localized tooltip with localized prefix (zero Chinese leak in non-Chinese locales).</summary>
         public static string GetThemeTooltip(string themeId, string locale = "en")
         {
-            string norm = (locale ?? "en").Replace('_', '-').ToLowerInvariant();
+            string canon = FlxDynamicI18n.NormalizeConcreteCode(locale);
             string label = GetThemeLabel(themeId, locale);
-            if (norm.StartsWith("zh-hant", StringComparison.Ordinal) || norm.StartsWith("zh-tw", StringComparison.Ordinal) || norm.StartsWith("zh-hk", StringComparison.Ordinal))
+            if (canon == "zh-CN") return $"主题：{label}";
+            if (canon != "en")
             {
-                return $"主題：{label}";
+                FlxDynamicLanguagePack? pack = FlxDynamicI18n.GetCachedPack(canon);
+                if (pack != null) return pack.ThemeTooltipFmt.Replace("{0}", label, StringComparison.Ordinal);
             }
-            if (norm.StartsWith("zh", StringComparison.Ordinal)) return $"主题：{label}";
-            if (norm.StartsWith("ja", StringComparison.Ordinal)) return $"テーマ：{label}";
-            if (norm.StartsWith("ko", StringComparison.Ordinal)) return $"테마: {label}";
-            if (norm.StartsWith("ar", StringComparison.Ordinal)) return $"المظهر: {label}";
             return $"Theme: {label}";
         }
 

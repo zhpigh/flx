@@ -234,9 +234,21 @@ from flx_v1_models import (
 )
 require(flx_panel.THEME_IDS == ("system", "light", "dark"), "Linux V1 theme IDs mismatch")
 require(THEME_LABELS_ZH == {"system": "系统", "light": "浅色", "dark": "深色"}, "Linux V1 theme labels mismatch")
-require(theme_tooltip_zh("system") == "主题：系统" and theme_tooltip_zh("light") == "主题：浅色" and theme_tooltip_zh("dark") == "主题：深色", "Linux theme tooltip zh mismatch")
-require(theme_tooltip("system", "en") == "Theme: System" and theme_tooltip("light", "en") == "Theme: Light" and theme_tooltip("dark", "en") == "Theme: Dark", "Linux theme tooltip en mismatch")
-require("主题：" not in theme_tooltip("system", "en") and theme_tooltip("dark", "ja") == "テーマ：ダーク", "Linux non-Chinese tooltip must not leak Chinese prefix")
+from pathlib import Path
+from flx_i18n_packs import STANDARD_LANGUAGE_CODES, configure_for_tests, fetch_pack_sync
+import tempfile
+require(len(STANDARD_LANGUAGE_CODES) == 30, "Linux must expose all 30 FLX_LANG_OPTS options")
+with tempfile.TemporaryDirectory(prefix="flx-linux-i18n-") as tmp_i18n:
+    configure_for_tests(Path(tmp_i18n), ["http://127.0.0.1:1/unreachable"])
+    require(not fetch_pack_sync("fr", timeout=0.3), "Unreachable pack fetch must silently fail")
+    require(theme_tooltip("dark", "fr") == "Theme: Dark", "Failed dynamic pack must silently fall back to English")
+    packs_dir = Path("design/i18n/packs").resolve()
+    configure_for_tests(Path(tmp_i18n), [packs_dir.as_uri()])
+    require(fetch_pack_sync("ja"), "Dynamic ja pack must load from design/i18n/packs")
+    require(theme_tooltip_zh("system") == "主题：系统" and theme_tooltip_zh("light") == "主题：浅色" and theme_tooltip_zh("dark") == "主题：深色", "Linux theme tooltip zh mismatch")
+    require(theme_tooltip("system", "en") == "Theme: System" and theme_tooltip("light", "en") == "Theme: Light" and theme_tooltip("dark", "en") == "Theme: Dark", "Linux theme tooltip en mismatch")
+    require("主题：" not in theme_tooltip("system", "en") and theme_tooltip("dark", "ja") == "テーマ：ダーク", "Linux non-Chinese tooltip must not leak Chinese prefix")
+    configure_for_tests()
 require(next_theme_id("system") == "light" and next_theme_id("light") == "dark" and next_theme_id("dark") == "system", "Linux theme cycle mismatch")
 require("跟随系统" not in panel_src and "跟随系统" not in (linux_dir / "gtk4/flx_v1_models.py").read_text(encoding="utf-8"), "Forbidden legacy label 跟随系统 in Linux GTK4")
 css_dark = flx_panel.build_gtk_css("dark")

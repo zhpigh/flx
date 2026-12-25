@@ -109,7 +109,7 @@ export struct FlxCirclesSection {
           .backgroundColor(this.palette.bgElevated)
           .fontColor(this.palette.textPrimary)
           .onChange((v: string) => { this.newCircleName = v; })
-        Button('Create')
+        Button(this.copy.createBtn)
           .width('100%')
           .height(44)
           .backgroundColor(this.palette.accent)
@@ -181,12 +181,12 @@ export struct FlxOutboundGroupsSection {
                 : item
             );
           })
-          Button(g.enabled ? 'ON' : 'OFF').height(36).onClick(() => {
+          Button(g.enabled ? this.copy.onLabel : this.copy.offLabel).height(36).onClick(() => {
             this.groups = this.groups.map((item) =>
               item.groupId === g.groupId ? cloneGroupWithPolicy(item, !item.enabled, item.outagePolicy) : item
             );
           })
-          Button('Remove').height(36).onClick(() => {
+          Button(this.copy.removeBtn).height(36).onClick(() => {
             this.removeGroup(g.groupId);
           })
         }.width('100%').padding(8).backgroundColor(this.palette.bgElevated).borderRadius(8)
@@ -214,7 +214,7 @@ export struct FlxOutboundGroupsSection {
           .backgroundColor(Color.Transparent)
           .fontColor(this.palette.textPrimary)
           .onClick(() => { this.draftStrictHold = !this.draftStrictHold; })
-        Button('Save Group')
+        Button(this.copy.saveGroupBtn)
           .width('100%')
           .height(44)
           .backgroundColor(this.palette.accent)

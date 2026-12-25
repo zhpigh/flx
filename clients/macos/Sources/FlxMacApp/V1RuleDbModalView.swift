@@ -97,7 +97,7 @@ func V1RuleDbModalView(
                     flxH4(8,
                         flxV2(2,
                             flxH2(6, p.t(item.name, _fs(24, 1, 21, 1)), p.m(V1Copy.f(localeStore, "{0} 条", "\(item.ruleCount)"), _fs(20, 0, 22)).flxPadH(5).flxFrame(height: 17).flxBg(p, 10, 4)),
-                            p.m("\(item.url) · \(item.updatedLabel)", _fs(20, 0, 23, 5))
+                            p.m("\(item.url) · \(item.updatedLabel == "刚刚" ? V1Copy.t(localeStore, "刚刚") : item.updatedLabel)", _fs(20, 0, 23, 5))
                         ).flxFillWLead(),
                         flxSpacer(4),
                         _flxPlainTask(p.ic("arrow.clockwise", _fs(21, 1, 22)).flxFrame(width: 24, height: 24)) {

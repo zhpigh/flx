@@ -7,17 +7,22 @@ import dev.flx.android.mesh.Fxt1TransferClient;
 import dev.flx.android.mesh.PairingCodec;
 import dev.flx.android.mesh.SovereignTransferClient;
 import dev.flx.android.model.FlxNode;
+import dev.flx.android.ui.FlxStrings;
+import dev.flx.android.ui.FlxStringsExtra;
 import dev.flx.android.vpn.FlxRoutingEngine;
 import dev.flx.android.vpn.FlxVpnService;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -197,7 +202,38 @@ public final class JvmSelfTest {
         if (!cb.protectSocket(77) || lastProtected[0] != 77 || cb.protectSocket(88)) {
             throw new AssertionError("Outbound socket must delegate to VpnService.protect");
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave88C L1 + Android ICMP TUN OK");
+
+        // 9. Dynamic language packs: 30 options, built-in zh-CN+en ONLY, dynamic load + cache + silent English fallback
+        if (FlxStrings.LOCALE_OPTIONS.length != 30) {
+            throw new AssertionError("Expected 30 LOCALE_OPTIONS, got " + FlxStrings.LOCALE_OPTIONS.length);
+        }
+        FlxStringsExtra.resetForTests();
+        File tmpCache = Files.createTempDirectory("flx-android-i18n-").toFile();
+        FlxStringsExtra.initCacheDir(tmpCache);
+        // Uncached dynamic language MUST silently fall back to pure English (zero Chinese leak)
+        FlxStringsExtra.setBaseUrls(Collections.singletonList("http://127.0.0.1:1/unreachable"));
+        FlxStringsExtra.setTimeoutMs(300);
+        if (FlxStringsExtra.fetchPackSync("fr")) throw new AssertionError("Unreachable fetch should return false silently");
+        FlxStrings frFallback = FlxStrings.resolve("fr");
+        if (!"Home".equals(frFallback.t("tab.home")) || !"Settings".equals(frFallback.t("settings.title"))) {
+            throw new AssertionError("Failed dynamic pack must fall back silently to English");
+        }
+        // Dynamic load from repo design/i18n/packs succeeds, caches to disk, and serves native copy
+        File packsDir = new File("design/i18n/packs").getAbsoluteFile();
+        if (!packsDir.isDirectory()) packsDir = new File("../../design/i18n/packs").getAbsoluteFile();
+        if (packsDir.isDirectory()) {
+            FlxStringsExtra.setBaseUrls(Collections.singletonList(packsDir.toURI().toString()));
+            for (String code : new String[]{"ja", "de", "ar", "zh-TW", "ko", "el"}) {
+                if (!FlxStringsExtra.fetchPackSync(code)) throw new AssertionError("Failed to load dynamic pack: " + code);
+                FlxStrings loc = FlxStrings.resolve(code);
+                if (!code.equals(loc.getLang())) throw new AssertionError("Expected resolved lang " + code + ", got " + loc.getLang());
+                if ("ar".equals(code) && !loc.isRtl()) throw new AssertionError("Arabic pack must be RTL");
+            }
+            if (!"\u30DB\u30FC\u30E0".equals(FlxStrings.resolve("ja").t("tab.home"))) throw new AssertionError("ja tab.home mismatch");
+            if (!"\u9996\u9801".equals(FlxStrings.resolve("zh-TW").t("tab.home"))) throw new AssertionError("zh-TW tab.home mismatch");
+        }
+        FlxStringsExtra.resetForTests();
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/GeoIP + 100.64 MagicDNS + 3-state + FXT1 + JNI FFI + Wave88C L1 + Android ICMP TUN + Dynamic 30-Lang I18n OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

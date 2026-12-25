@@ -72,14 +72,14 @@ final class FlxActivityActions {
         Toast.makeText(act, s.t("set.logs_exported"), Toast.LENGTH_SHORT).show();
     }
 
-    static void launchSaf(Activity act, String action, String mime, String title, int reqCode) {
+    static void launchSaf(Activity act, FlxStrings s, String action, String mime, String title, int reqCode) {
         try {
             Intent intent = new Intent(action);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType(mime);
             if (title != null) intent.putExtra(Intent.EXTRA_TITLE, title);
             act.startActivityForResult(intent, reqCode);
-        } catch (Exception e) { Toast.makeText(act, "Unavailable", Toast.LENGTH_SHORT).show(); }
+        } catch (Exception e) { Toast.makeText(act, s.t("common.unavailable"), Toast.LENGTH_SHORT).show(); }
     }
 
     static void launchQrScanner(Activity act, FlxStrings s) {

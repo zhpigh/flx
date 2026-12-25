@@ -82,7 +82,7 @@ func DevicesSelectedDeviceCard(
 
     var btns: [AnyView] = []
     if let device = selectedDevice {
-        btns.append(palette.b("编辑", "pencil", _bf(28, 10, 24, false, false)) {
+        btns.append(palette.b(V1Copy.t(localeStore, "编辑"), "pencil", _bf(28, 10, 24, false, false)) {
             viewModel.openMeshDeviceEditModal(selfDevice: false, peer: device)
         })
         if device.isConnected {
@@ -93,7 +93,7 @@ func DevicesSelectedDeviceCard(
         btns.append(palette.ub(localeStore, "devices.enter_code_btn", "keyboard") { onOpenPair(true) })
         btns.append(palette.ub(localeStore, _Uk.devices_pair_btn, "qrcode") { onOpenPair(false) })
     } else {
-        btns.append(palette.b("本机设置", "pencil", _bf(30, 12, 24, false, false)) {
+        btns.append(palette.b(V1Copy.t(localeStore, "本机设置"), "pencil", _bf(30, 12, 24, false, false)) {
             viewModel.openMeshDeviceEditModal(selfDevice: true)
         })
         btns.append(palette.ub(localeStore, "devices.enter_code_btn", "keyboard", _bf(30, 12, 24, false, false)) { onOpenPair(true) })
@@ -148,7 +148,7 @@ func DevicesZeroEmptyStateView(
                 .flxTextAlign(.center).flxFlexFrame(maxWidth: 340)), flxVC3(10, palette.upb(localeStore, "devices.pair_scan_cta", "qrcode", _bf(32, 16, 25, false, false)) { onOpenPair(false) }, _flxPlainBtn(
                 palette.u(localeStore, "devices.enter_code_btn", _fs(24, 1, 22))
                     .flxPadH(8).flxFrame(height: 24)
-            ) { onOpenPair(true) }, palette.b("编辑本机设置", "pencil", _bf(26, 12, 23, false, false)) {
+            ) { onOpenPair(true) }, palette.b(V1Copy.t(localeStore, "编辑本机设置"), "pencil", _bf(26, 12, 23, false, false)) {
                 viewModel.openMeshDeviceEditModal(selfDevice: true)
             }).flxPad(.top, 2))
     .flxFill()

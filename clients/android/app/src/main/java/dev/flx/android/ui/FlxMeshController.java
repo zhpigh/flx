@@ -178,7 +178,8 @@ public final class FlxMeshController {
         ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText("flx_pair", text));
-            main.post(() -> Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show());
+            String msg = FlxStrings.resolve(store.getLocaleId()).t("common.copied");
+            main.post(() -> Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show());
         }
     }
 
