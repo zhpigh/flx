@@ -70,6 +70,7 @@ mod handlers_wave89b_auto_evolve;
 mod handlers_wave90_diag;
 mod handlers_web_share;
 mod handlers_wifi_guard;
+mod handlers_zero_vps_mesh;
 pub mod http_fetch;
 pub mod iceberg_state;
 pub mod latency;
@@ -99,6 +100,7 @@ pub mod wave18_state;
 pub mod web_share;
 mod web_share_http;
 pub mod web_share_ui;
+pub mod zero_vps_mesh;
 
 pub use capture_proxy::CaptureProxyHandle;
 pub use capture_replay::{
@@ -223,3 +225,7 @@ pub use web_share::{
     WebShareMode, WebShareStatusView,
 };
 pub use web_share_ui::{MAX_WEB_SHARE_HTML_BYTES, WEB_SHARE_HTML};
+pub use zero_vps_mesh::{
+    ZeroVpsMeshManager, ZeroVpsPingBatchReport, run_zero_vps_ping_batch,
+    start_standalone_zero_vps_session, zero_vps_status_to_json,
+};

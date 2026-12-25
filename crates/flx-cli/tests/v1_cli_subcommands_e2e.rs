@@ -208,3 +208,64 @@ fn parses_v1_mesh_stealth_subnet_relay_and_mcp_serve_flags() {
     assert_eq!(m.allow_lan_circles.len(), 2);
     assert_eq!(m.timeout_sec, 20);
 }
+
+#[test]
+fn parses_zero_vps_mesh_ping_and_transport_status_subcommands() {
+    let cli = parse_cli_args(&s(&["mesh", "transport-status"])).unwrap();
+    assert!(matches!(
+        cli.command,
+        Commands::Rpc {
+            method: "mesh.transport_status",
+            ..
+        }
+    ));
+
+    let cli = parse_cli_args(&s(&[
+        "mesh",
+        "ping",
+        "100.64.77.2",
+        "-c",
+        "4",
+        "--timeout-ms",
+        "2500",
+        "--circle-secret",
+        "ephemeral-secret",
+    ]))
+    .unwrap();
+    let Commands::Rpc { method, params } = cli.command else {
+        panic!("expected Rpc");
+    };
+    assert_eq!(method, "mesh.ping");
+    assert_eq!(params["target"], "100.64.77.2");
+    assert_eq!(params["count"], 4);
+    assert_eq!(params["timeout_ms"], 2500);
+    assert_eq!(params["circle_secret"], "ephemeral-secret");
+
+    let cli = parse_cli_args(&s(&[
+        "mesh",
+        "zero-vps-start",
+        "--circle-secret",
+        "s1",
+        "--node-id",
+        "mac-1",
+        "--virtual-ip",
+        "100.64.9.1",
+    ]))
+    .unwrap();
+    let Commands::Rpc { method, params } = cli.command else {
+        panic!("expected Rpc");
+    };
+    assert_eq!(method, "mesh.zero_vps_start");
+    assert_eq!(params["circle_secret"], "s1");
+    assert_eq!(params["node_id"], "mac-1");
+    assert_eq!(params["virtual_ip"], "100.64.9.1");
+
+    let cli = parse_cli_args(&s(&["mesh", "zero-vps-stop"])).unwrap();
+    assert!(matches!(
+        cli.command,
+        Commands::Rpc {
+            method: "mesh.zero_vps_stop",
+            ..
+        }
+    ));
+}

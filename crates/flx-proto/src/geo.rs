@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind};
 use std::net::IpAddr;
+
+use flx_core::VecMap;
 
 const FLXGEO_MAGIC: &[u8; 4] = b"FLXG";
 const FLXGEO_VERSION: u8 = 1;
@@ -22,7 +23,7 @@ struct Ipv6Range {
 #[derive(Debug, Default, Clone)]
 struct TrieNode {
     tag_id: Option<u16>,
-    children: BTreeMap<String, TrieNode>,
+    children: VecMap<String, TrieNode>,
 }
 
 /// Compact compiled binary GeoIP + Domain rule database (`.flxgeo`, zero 37MB MMDB bloat).
@@ -231,7 +232,7 @@ impl CompactGeoDb {
 /// Builder for compiling sorted CIDR tables and reverse-label suffix tries into `CompactGeoDb`.
 #[derive(Debug, Default)]
 pub struct CompactGeoBuilder {
-    tag_index: BTreeMap<String, u16>,
+    tag_index: VecMap<String, u16>,
     tags: Vec<String>,
     v4_ranges: Vec<Ipv4Range>,
     v6_ranges: Vec<Ipv6Range>,

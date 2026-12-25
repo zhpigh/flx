@@ -7,7 +7,7 @@ use crate::args::{BlobRpcCmd, BlobSource, CliParseError, Commands};
 use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
 
 #[derive(Clone, Copy)]
-pub(crate) enum FlagKind {
+enum FlagKind {
     Str,
     U64,
     U32,
@@ -20,17 +20,39 @@ pub(crate) enum FlagKind {
     CsvList,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct FlagSpec {
-    pub(crate) flag: &'static str,
-    pub(crate) key: &'static str,
-    pub(crate) kind: FlagKind,
-}
-
-impl FlagSpec {
-    pub(crate) const fn new(flag: &'static str, key: &'static str, kind: FlagKind) -> Self {
-        Self { flag, key, kind }
+fn lookup_flag_spec(specs: &str, flag: &str) -> Option<(String, FlagKind)> {
+    for entry in specs.split(',') {
+        if entry.is_empty() {
+            continue;
+        }
+        let (lhs, kind_ch) = entry.rsplit_once(':')?;
+        let (f, key_opt) = match lhs.split_once('=') {
+            Some((f, k)) => (f, Some(k)),
+            None => (lhs, None),
+        };
+        if f == flag {
+            let kind = match kind_ch {
+                "s" => FlagKind::Str,
+                "u" => FlagKind::U64,
+                "3" => FlagKind::U32,
+                "2" => FlagKind::U16,
+                "1" => FlagKind::U8,
+                "b" => FlagKind::Bool,
+                "B" => FlagKind::BoolOptTrue,
+                "T" => FlagKind::ConstBool(true),
+                "F" => FlagKind::ConstBool(false),
+                "L" => FlagKind::StrList,
+                "C" => FlagKind::CsvList,
+                _ => return None,
+            };
+            let key = match key_opt {
+                Some(k) => k.to_string(),
+                None => f.trim_start_matches('-').replace('-', "_"),
+            };
+            return Some((key, kind));
+        }
     }
+    None
 }
 
 #[derive(Clone, Copy)]
@@ -56,11 +78,11 @@ impl TableOpts {
     };
 }
 
-/// Parse `args` according to a static `specs` table into a JSON object `Value`.
+/// Parse `args` according to a compact comma-separated `specs` string into a JSON object `Value`.
 #[inline(never)]
 pub(crate) fn parse_table_value(
     args: &[String],
-    specs: &[FlagSpec],
+    specs: &str,
     opts: TableOpts,
 ) -> Result<Value, CliParseError> {
     let mut cur = Cursor::new(args);
@@ -73,7 +95,10 @@ pub(crate) fn parse_table_value(
             cur.positional_only = true;
             continue;
         }
-        if allow_pos && (cur.positional_only || !tok.starts_with("--")) {
+        let is_declared_short = tok.starts_with('-')
+            && !tok.starts_with("--")
+            && lookup_flag_spec(specs, split_flag(tok).0).is_some();
+        if allow_pos && (cur.positional_only || (!tok.starts_with("--") && !is_declared_short)) {
             pos.push(tok.to_string());
             continue;
         }
@@ -87,60 +112,51 @@ pub(crate) fn parse_table_value(
             map.insert(key.to_string(), Value::String(cur.take_val(f, v)?));
             continue;
         }
-        let Some(spec) = specs.iter().find(|s| s.flag == f) else {
+        let Some((key, kind)) = lookup_flag_spec(specs, f) else {
             return Err(unexpected_flag(tok));
         };
-        match spec.kind {
+        match kind {
             FlagKind::Str => {
-                map.insert(spec.key.to_string(), Value::String(cur.take_val(f, v)?));
+                map.insert(key, Value::String(cur.take_val(f, v)?));
             }
             FlagKind::U64 => {
-                map.insert(
-                    spec.key.to_string(),
-                    Value::from(cur.take_num::<u64>(f, v)?),
-                );
+                map.insert(key, Value::from(cur.take_num::<u64>(f, v)?));
             }
             FlagKind::U32 => {
-                map.insert(
-                    spec.key.to_string(),
-                    Value::from(cur.take_num::<u32>(f, v)?),
-                );
+                map.insert(key, Value::from(cur.take_num::<u32>(f, v)?));
             }
             FlagKind::U16 => {
-                map.insert(
-                    spec.key.to_string(),
-                    Value::from(cur.take_num::<u16>(f, v)?),
-                );
+                map.insert(key, Value::from(cur.take_num::<u16>(f, v)?));
             }
             FlagKind::U8 => {
-                map.insert(spec.key.to_string(), Value::from(cur.take_num::<u8>(f, v)?));
+                map.insert(key, Value::from(cur.take_num::<u8>(f, v)?));
             }
             FlagKind::Bool => {
-                map.insert(spec.key.to_string(), Value::Bool(cur.take_bool(f, v)?));
+                map.insert(key, Value::Bool(cur.take_bool(f, v)?));
             }
             FlagKind::BoolOptTrue => {
                 let b = match v {
                     Some(_) => cur.take_bool(f, v)?,
                     None => true,
                 };
-                map.insert(spec.key.to_string(), Value::Bool(b));
+                map.insert(key, Value::Bool(b));
             }
             FlagKind::ConstBool(b) => {
                 if v.is_some() {
                     return Err(unexpected_flag(tok));
                 }
-                map.insert(spec.key.to_string(), Value::Bool(b));
+                map.insert(key, Value::Bool(b));
             }
             FlagKind::StrList => {
                 let item = Value::String(cur.take_val(f, v)?);
-                push_array_item(&mut map, spec.key, item);
+                push_array_item(&mut map, &key, item);
             }
             FlagKind::CsvList => {
                 let raw = cur.take_val(f, v)?;
                 for part in raw.split(',') {
                     let trimmed = part.trim();
                     if !trimmed.is_empty() {
-                        push_array_item(&mut map, spec.key, Value::String(trimmed.to_string()));
+                        push_array_item(&mut map, &key, Value::String(trimmed.to_string()));
                     }
                 }
             }
@@ -177,7 +193,7 @@ pub(crate) fn parse_table_value(
 pub(crate) fn parse_rpc_table(
     method: &'static str,
     args: &[String],
-    specs: &[FlagSpec],
+    specs: &str,
     opts: TableOpts,
 ) -> Result<Commands, CliParseError> {
     Ok(Commands::Rpc {
@@ -190,7 +206,7 @@ pub(crate) fn parse_rpc_table(
 pub(crate) fn parse_rpc_table_defaults(
     method: &'static str,
     args: &[String],
-    specs: &[FlagSpec],
+    specs: &str,
     opts: TableOpts,
     defaults: &[(&'static str, DefaultVal)],
 ) -> Result<Commands, CliParseError> {
@@ -228,7 +244,7 @@ pub(crate) fn parse_blob_rpc(
     method: &'static str,
     field: &'static str,
     args: &[String],
-    specs: &[FlagSpec],
+    specs: &str,
     opts: TableOpts,
     limits: (usize, usize, bool),
 ) -> Result<Commands, CliParseError> {

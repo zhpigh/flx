@@ -4,51 +4,16 @@ use flx_daemon::{MAX_SYNC_B64_LEN, MAX_SYNC_PAYLOAD_BYTES};
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{
-    FlagKind, FlagSpec, TableOpts, parse_blob_rpc, parse_rpc_table, parse_table_value,
-};
+use crate::args_table::{TableOpts, parse_blob_rpc, parse_rpc_table, parse_table_value};
 
-const SEND_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--topic", "topic", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--peer", "target_peer_id", FlagKind::Str),
-    FlagSpec::new("--target-peer", "target_peer_id", FlagKind::Str),
-    FlagSpec::new("--target-peer-id", "target_peer_id", FlagKind::Str),
-    FlagSpec::new("--msg-id", "msg_id", FlagKind::Str),
-    FlagSpec::new("--ttl", "ttl_sec", FlagKind::U64),
-    FlagSpec::new("--ttl-sec", "ttl_sec", FlagKind::U64),
-    FlagSpec::new("--require-online", "require_online", FlagKind::BoolOptTrue),
-    FlagSpec::new("--ciphertext-file", "__blob_file", FlagKind::Str),
-    FlagSpec::new("--stdin", "__blob_stdin", FlagKind::ConstBool(true)),
-    FlagSpec::new("--ciphertext-b64", "__blob_inline", FlagKind::Str),
-    FlagSpec::new("--raw", "__blob_raw", FlagKind::ConstBool(true)),
-];
+const SEND_SPECS: &str = "--topic:s,--circle=circle_id:s,--circle-id:s,--peer=target_peer_id:s,--target-peer=target_peer_id:s,--target-peer-id:s,--msg-id:s,--ttl=ttl_sec:u,--ttl-sec:u,--require-online:B,--ciphertext-file=__blob_file:s,--stdin=__blob_stdin:T,--ciphertext-b64=__blob_inline:s,--raw=__blob_raw:T";
 
-const RECV_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--topic", "topic", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--cursor", "cursor", FlagKind::U64),
-    FlagSpec::new("--limit", "limit", FlagKind::U64),
-    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
-];
+const RECV_SPECS: &str = "--topic:s,--circle=circle_id:s,--circle-id:s,--cursor:u,--limit:u,--peer=peer_id:s,--peer-id:s";
 
-const ACK_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--topic", "topic", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--up-to-seq", "up_to_seq", FlagKind::U64),
-    FlagSpec::new("--msg-id", "msg_ids", FlagKind::StrList),
-    FlagSpec::new("--msg-ids", "msg_ids", FlagKind::CsvList),
-];
+const ACK_SPECS: &str =
+    "--topic:s,--circle=circle_id:s,--circle-id:s,--up-to-seq:u,--msg-id=msg_ids:L,--msg-ids:C";
 
-const STATUS_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--topic", "topic", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-];
+const STATUS_SPECS: &str = "--topic:s,--circle=circle_id:s,--circle-id:s";
 
 #[inline(never)]
 pub(crate) fn parse_sync_command(args: &[String]) -> Result<Commands, CliParseError> {

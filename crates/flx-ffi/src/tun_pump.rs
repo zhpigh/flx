@@ -13,13 +13,17 @@ use flx_capture::{L3TunnelKind, TunPumpDecision};
 use flx_capture::{TunPacketPipeline, TunPumpConfig, TunPumpStats};
 use flx_core::RoutingEngine;
 use flx_daemon::DaemonRuntime;
+#[cfg(unix)]
+use flx_daemon::ZeroVpsMeshManager;
 use tokio::runtime::Handle as TokioHandle;
 
 #[cfg(unix)]
 use crate::engine::FLX_ERR_TUN_FAILED;
 use crate::engine::{FLX_ERR_INVALID_ARG, ProtectFn};
 #[cfg(unix)]
-use crate::tun_mesh_icmp::{forward_mesh_icmp_over_udp, forward_udp_datagram};
+use crate::tun_mesh_icmp::{
+    forward_mesh_icmp_over_udp, forward_mesh_icmp_over_zero_vps, forward_udp_datagram,
+};
 use crate::tun_mesh_icmp::{parse_mesh_icmp_udp_target, sync_runtime_mesh_to_pipeline};
 
 #[cfg(unix)]
@@ -146,6 +150,7 @@ impl TunFdPump {
             };
             let stop_clone = Arc::clone(&stop_flag);
             let stats_clone = Arc::clone(&stats);
+            let zero_vps_clone = Arc::clone(&runtime.zero_vps_mesh);
             let timeout = Duration::from_millis(pump_cfg.udp_timeout_ms);
             let join_handle = std::thread::Builder::new()
                 .name("flx-tun-pump".to_string())
@@ -162,6 +167,7 @@ impl TunFdPump {
                             tokio_handle,
                             timeout,
                             mesh_icmp_udp_target,
+                            zero_vps_clone,
                         );
                     }));
                     unix_io::close_fd(dup_fd);
@@ -249,6 +255,7 @@ fn run_unix_pump_loop(
     tokio_handle: Option<TokioHandle>,
     udp_timeout: Duration,
     mesh_icmp_udp_target: Option<SocketAddr>,
+    zero_vps_mesh: Arc<ZeroVpsMeshManager>,
 ) {
     let mut buf = vec![0u8; usize::from(pipeline.config.mtu).max(2048) + 64];
 
@@ -330,19 +337,31 @@ fn run_unix_pump_loop(
                     utun_pi,
                     ..
                 } => {
-                    if let (Some(target), Some(handle)) =
-                        (mesh_icmp_udp_target, tokio_handle.as_ref())
-                        && let Some(reply_frame) = handle.block_on(forward_mesh_icmp_over_udp(
+                    if let Some(handle) = tokio_handle.as_ref() {
+                        let reply = handle.block_on(forward_mesh_icmp_over_zero_vps(
+                            &zero_vps_mesh,
                             &raw_packet,
-                            target,
                             utun_pi,
                             udp_timeout,
-                            protect_cb,
-                            protect_user_data,
-                        ))
-                    {
-                        pipeline.stats.packets_tx = pipeline.stats.packets_tx.saturating_add(1);
-                        let _ = unix_io::write_frame(tun_fd, &reply_frame);
+                        ));
+                        let reply = match reply {
+                            Some(frame) => Some(frame),
+                            None => match mesh_icmp_udp_target {
+                                Some(target) => handle.block_on(forward_mesh_icmp_over_udp(
+                                    &raw_packet,
+                                    target,
+                                    utun_pi,
+                                    udp_timeout,
+                                    protect_cb,
+                                    protect_user_data,
+                                )),
+                                None => None,
+                            },
+                        };
+                        if let Some(reply_frame) = reply {
+                            pipeline.stats.packets_tx = pipeline.stats.packets_tx.saturating_add(1);
+                            let _ = unix_io::write_frame(tun_fd, &reply_frame);
+                        }
                     }
                 }
                 TunPumpDecision::L3FastPath { .. }

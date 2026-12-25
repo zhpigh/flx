@@ -25,7 +25,7 @@ pub use types::{
 };
 use types::{PendingPairRecord, PermanentPairingSecret, TrustedPeerRecord};
 
-const DEFAULT_FALLBACK_RELAY: &str = "https://relay-us.flx.network:443";
+const DEFAULT_FALLBACK_RELAY: &str = "mqtts://broker.emqx.io:8883";
 
 /// Sovereign device permanent pairing credential + first-time approval + trusted peers manager.
 #[derive(Debug)]

@@ -179,8 +179,10 @@ public final class JvmSelfTest {
         }
         // 8. Android VpnService TUN config & /dev/tun ENOTSOCK-safe protect callback
         String tunCfg = FlxVpnService.buildTunnelStartConfigJson("rule", 1400, "100.64.9.9");
-        if (!tunCfg.contains("\"utun_pi_header\":false") || !tunCfg.contains("\"local_mesh_ipv4\":\"100.64.9.9\"")) {
-            throw new AssertionError("FlxVpnService TUN config missing ICMP fields: " + tunCfg);
+        if (!tunCfg.contains("\"utun_pi_header\":false")
+            || !tunCfg.contains("\"zero_vps_mesh\":true")
+            || !tunCfg.contains("\"local_mesh_ipv4\":\"100.64.9.9\"")) {
+            throw new AssertionError("FlxVpnService TUN config missing ICMP/Zero-VPS fields: " + tunCfg);
         }
         String tunCfgBadIp = FlxVpnService.buildTunnelStartConfigJson("global", 1400, "192.168.1.1");
         if (tunCfgBadIp.contains("local_mesh_ipv4") || !tunCfgBadIp.contains("\"mode\":\"global\"")) {

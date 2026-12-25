@@ -3,45 +3,18 @@
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_empty_rpc, parse_rpc_table};
 
-const TEST_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--target", "target", FlagKind::Str),
-    FlagSpec::new("--app", "app", FlagKind::Str),
-    FlagSpec::new("--ancestor", "app_ancestors", FlagKind::StrList),
-    FlagSpec::new("--port", "port", FlagKind::U16),
-    FlagSpec::new("--path", "path", FlagKind::Str),
-    FlagSpec::new("--node", "node_name", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-];
+const TEST_SPECS: &str = "--target:s,--app:s,--ancestor=app_ancestors:L,--port:2,--path:s,--node=node_name:s,--circle=circle_id:s,--circle-id:s";
 
-const DRAFT_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--prompt", "prompt", FlagKind::Str),
-    FlagSpec::new("--outbound", "outbound", FlagKind::Str),
-    FlagSpec::new("--note", "note", FlagKind::Str),
-    FlagSpec::new("--executable-name", "executable_name", FlagKind::Str),
-    FlagSpec::new(
-        "--include-child-processes",
-        "include_child_processes",
-        FlagKind::Bool,
-    ),
-];
+const DRAFT_SPECS: &str =
+    "--prompt:s,--outbound:s,--note:s,--executable-name:s,--include-child-processes:b";
 
-const GEO_STATUS_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--domain", "query_domain", FlagKind::Str),
-    FlagSpec::new("--query-domain", "query_domain", FlagKind::Str),
-    FlagSpec::new("--ip", "query_ip", FlagKind::Str),
-    FlagSpec::new("--query-ip", "query_ip", FlagKind::Str),
-];
+const GEO_STATUS_SPECS: &str =
+    "--domain=query_domain:s,--query-domain:s,--ip=query_ip:s,--query-ip:s";
 
-const GEO_UPDATE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--url", "url", FlagKind::Str),
-    FlagSpec::new("--sha256", "expected_sha256", FlagKind::Str),
-    FlagSpec::new("--expected-sha256", "expected_sha256", FlagKind::Str),
-    FlagSpec::new("--force", "force", FlagKind::BoolOptTrue),
-    FlagSpec::new("--timeout-secs", "timeout_secs", FlagKind::U64),
-];
+const GEO_UPDATE_SPECS: &str =
+    "--url:s,--sha256=expected_sha256:s,--expected-sha256:s,--force:B,--timeout-secs:u";
 
 #[inline(never)]
 pub(crate) fn parse_rules_command(args: &[String]) -> Result<Commands, CliParseError> {

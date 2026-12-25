@@ -4,42 +4,18 @@
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_rpc_table};
 
-const SUB_SET_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--sub-id", "sub_id", FlagKind::Str),
-    FlagSpec::new("--id", "sub_id", FlagKind::Str),
-    FlagSpec::new("--enabled", "enabled", FlagKind::Bool),
-    FlagSpec::new("--interval-secs", "interval_secs", FlagKind::U64),
-    FlagSpec::new("--interval", "interval_secs", FlagKind::U64),
-];
+const SUB_SET_SPECS: &str =
+    "--sub-id:s,--id=sub_id:s,--enabled:b,--interval-secs:u,--interval=interval_secs:u";
 
-const SUB_STATUS_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--sub-id", "sub_id", FlagKind::Str),
-    FlagSpec::new("--id", "sub_id", FlagKind::Str),
-];
+const SUB_STATUS_SPECS: &str = "--sub-id:s,--id=sub_id:s";
 
-const SUB_TICK_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--sub-id", "sub_id", FlagKind::Str),
-    FlagSpec::new("--id", "sub_id", FlagKind::Str),
-    FlagSpec::new("--now-ms", "now_ms", FlagKind::U64),
-    FlagSpec::new("--force", "force", FlagKind::BoolOptTrue),
-];
+const SUB_TICK_SPECS: &str = "--sub-id:s,--id=sub_id:s,--now-ms:u,--force:B";
 
-const FO_STATUS_SPECS: &[FlagSpec] = &[FlagSpec::new("--group", "group", FlagKind::Str)];
+const FO_STATUS_SPECS: &str = "--group:s";
 
-const FO_EVAL_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--group", "group", FlagKind::Str),
-    FlagSpec::new(
-        "--consecutive-failures",
-        "consecutive_failures",
-        FlagKind::U32,
-    ),
-    FlagSpec::new("--now-ms", "now_ms", FlagKind::U64),
-    FlagSpec::new("--strict-hold", "strict_hold", FlagKind::BoolOptTrue),
-    FlagSpec::new("--failure-threshold", "failure_threshold", FlagKind::U32),
-    FlagSpec::new("--cooldown-ms", "cooldown_ms", FlagKind::U64),
-];
+const FO_EVAL_SPECS: &str = "--group:s,--consecutive-failures:3,--now-ms:u,--strict-hold:B,--failure-threshold:3,--cooldown-ms:u";
 
 #[inline(never)]
 pub(crate) fn parse_sub_schedule_command(args: &[String]) -> Result<Commands, CliParseError> {

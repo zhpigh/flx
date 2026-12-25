@@ -41,72 +41,33 @@ pub fn detect_region_from_name(name: &str) -> Option<String> {
     }
 
     let lower = name.to_ascii_lowercase();
-    const PHRASE_RULES: &[(&str, &[&str])] = &[
-        (
-            "US",
-            &[
-                "美国",
-                "美國",
-                "洛杉矶",
-                "硅谷",
-                "圣何塞",
-                "西雅图",
-                "纽约",
-                "达拉斯",
-                "芝加哥",
-                "united states",
-                "america",
-                "los angeles",
-                "silicon valley",
-                "san jose",
-                "new york",
-                "seattle",
-            ],
-        ),
-        (
-            "JP",
-            &["日本", "东京", "東京", "大阪", "japan", "tokyo", "osaka"],
-        ),
-        ("HK", &["香港", "hong kong", "hongkong"]),
-        ("SG", &["新加坡", "狮城", "獅城", "singapore"]),
-        ("TW", &["台湾", "台灣", "台北", "台澎", "taiwan", "taipei"]),
-        (
-            "UK",
-            &[
-                "英国",
-                "英國",
-                "伦敦",
-                "倫敦",
-                "united kingdom",
-                "britain",
-                "london",
-            ],
-        ),
-        (
-            "DE",
-            &["德国", "德國", "法兰克福", "germany", "frankfurt", "berlin"],
-        ),
-        ("KR", &["韩国", "韓國", "首尔", "首爾", "korea", "seoul"]),
-        ("CA", &["加拿大", "多伦多", "温哥华", "canada", "toronto"]),
-        ("AU", &["澳大利亚", "澳洲", "悉尼", "australia", "sydney"]),
-        ("FR", &["法国", "法國", "巴黎", "france", "paris"]),
-        (
-            "NL",
-            &["荷兰", "荷蘭", "阿姆斯特丹", "netherlands", "amsterdam"],
-        ),
-        ("IN", &["印度", "孟买", "india", "mumbai"]),
-        ("TR", &["土耳其", "伊斯坦布尔", "turkey", "istanbul"]),
-    ];
+    const PHRASE_RULES: &str = "\
+US:美国|美國|洛杉矶|硅谷|圣何塞|西雅图|纽约|达拉斯|芝加哥|united states|america|los angeles|silicon valley|san jose|new york|seattle\n\
+JP:日本|东京|東京|大阪|japan|tokyo|osaka\n\
+HK:香港|hong kong|hongkong\n\
+SG:新加坡|狮城|獅城|singapore\n\
+TW:台湾|台灣|台北|台澎|taiwan|taipei\n\
+UK:英国|英國|伦敦|倫敦|united kingdom|britain|london\n\
+DE:德国|德國|法兰克福|germany|frankfurt|berlin\n\
+KR:韩国|韓國|首尔|首爾|korea|seoul\n\
+CA:加拿大|多伦多|温哥华|canada|toronto\n\
+AU:澳大利亚|澳洲|悉尼|australia|sydney\n\
+FR:法国|法國|巴黎|france|paris\n\
+NL:荷兰|荷蘭|阿姆斯特丹|netherlands|amsterdam\n\
+IN:印度|孟买|india|mumbai\n\
+TR:土耳其|伊斯坦布尔|turkey|istanbul";
 
-    for (region, keywords) in PHRASE_RULES {
-        if keywords.iter().any(|kw| {
-            if kw.is_ascii() {
-                contains_ascii_word_phrase(&lower, kw)
-            } else {
-                name.contains(kw)
-            }
-        }) {
-            return Some((*region).to_string());
+    for line in PHRASE_RULES.split('\n') {
+        if let Some((region, kws)) = line.split_once(':')
+            && kws.split('|').any(|kw| {
+                if kw.is_ascii() {
+                    contains_ascii_word_phrase(&lower, kw)
+                } else {
+                    name.contains(kw)
+                }
+            })
+        {
+            return Some(region.to_string());
         }
     }
 

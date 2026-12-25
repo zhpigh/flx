@@ -112,7 +112,7 @@ public final class FlxVpnService extends VpnService {
         StringBuilder sb = new StringBuilder();
         sb.append("{\"mode\":\"").append(safeMode)
             .append("\",\"mtu\":").append(safeMtu)
-            .append(",\"utun_pi_header\":false");
+            .append(",\"utun_pi_header\":false,\"zero_vps_mesh\":true");
         if (FlxMeshVirtualLan.isValidCgnatHostIp(localMeshIpv4)) {
             sb.append(",\"local_mesh_ipv4\":\"").append(localMeshIpv4).append("\"");
         }

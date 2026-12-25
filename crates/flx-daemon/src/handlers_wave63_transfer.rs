@@ -227,7 +227,7 @@ async fn handle_transfer_pipe_rpc(
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
-            let page = rt.transfer_pipe.list(owner.as_deref(), filter).await;
+            let page = Box::pin(rt.transfer_pipe.list(owner.as_deref(), filter)).await;
             let sv = rt.state_version().await;
             let count = page.transfers.len();
             ok_connected(

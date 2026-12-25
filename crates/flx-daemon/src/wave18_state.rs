@@ -59,7 +59,7 @@ pub(crate) async fn init_wave18_persistence(
     let mesh_path = join_path("mesh-sovereign.json");
     let default_relay = RelayPool::with_defaults()
         .select_pairing_relay_url()
-        .unwrap_or_else(|| "https://relay-us.flx.network:443".to_string());
+        .unwrap_or_else(|| "mqtts://broker.emqx.io:8883".to_string());
     let (sovereign, identity, mesh_meta) =
         SovereignPairManager::load_or_init(&mesh_path, default_relay, unix_now_secs())?;
     if mesh_meta.recovered_from_backup {

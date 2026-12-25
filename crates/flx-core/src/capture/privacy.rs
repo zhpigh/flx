@@ -53,107 +53,24 @@ impl BypassReason {
     }
 }
 
-const APPLE_SUFFIXES: &[&str] = &[
-    "apple.com",
-    "icloud.com",
-    "icloud-content.com",
-    "me.com",
-    "mzstatic.com",
-    "aaplimg.com",
-    "apple-cloudkit.com",
-    "cdn-apple.com",
-    "itunes.com",
-    "appstore.com",
-];
+const APPLE_SUFFIXES: &str = "apple.com|icloud.com|icloud-content.com|me.com|mzstatic.com|aaplimg.com|apple-cloudkit.com|cdn-apple.com|itunes.com|appstore.com";
+const PASSWORD_VAULT_SUFFIXES: &str = "1password.com|1password.eu|1password.ca|bitwarden.com|bitwarden.net|lastpass.com|dashlane.com|keepersecurity.com|nordpass.com|proton.me|protonmail.com";
+const OAUTH_SUFFIXES: &str = "accounts.google.com|oauth2.googleapis.com|login.microsoftonline.com|login.live.com|auth0.com|okta.com|onelogin.com|duosecurity.com|login.yahoo.com|signin.aws.amazon.com|passport.weibo.com|open.weixin.qq.com";
+const BANKING_FINANCE_SUFFIXES: &str = "bankofchina.com|bankcomm.com|icbc.com.cn|ccb.com|abchina.com|cmbchina.com|citicbank.com|cebbank.com|psbc.com|spdb.com.cn|cib.com.cn|pingan.com|alipay.com|tenpay.com|wechatpay.cn|unionpay.com|chase.com|bankofamerica.com|wellsfargo.com|citi.com|citibank.com|hsbc.com|barclays.co.uk|ubs.com|goldmansachs.com|jpmorgan.com|americanexpress.com|visa.com|mastercard.com|paypal.com|stripe.com|adyen.com|squareup.com|wise.com|revolut.com|fidelity.com|schwab.com|vanguard.com|coinbase.com|binance.com|okx.com|kraken.com";
+const LOCAL_PRIVATE_SUFFIXES: &str = "local|internal|lan|home.arpa|intranet|corp";
+const OAUTH_LABELS: &str =
+    "oauth|oauth2|auth|sso|login|signin|accounts|identity|idp|openid|appleid|idmsa";
+const BANK_LABELS: &str =
+    "bank|ebank|mybank|netbank|banking|pay|payment|payments|checkout|billing|wallet|treasury";
+const VAULT_LABELS: &str = "vault|passkeys|passwords|keychain";
 
-const PASSWORD_VAULT_SUFFIXES: &[&str] = &[
-    "1password.com",
-    "1password.eu",
-    "1password.ca",
-    "bitwarden.com",
-    "bitwarden.net",
-    "lastpass.com",
-    "dashlane.com",
-    "keepersecurity.com",
-    "nordpass.com",
-    "proton.me",
-    "protonmail.com",
-];
+fn list_matches_suffix(host: &str, list: &str) -> bool {
+    list.split('|').any(|s| domain_matches_suffix(host, s))
+}
 
-const OAUTH_SUFFIXES: &[&str] = &[
-    "accounts.google.com",
-    "oauth2.googleapis.com",
-    "login.microsoftonline.com",
-    "login.live.com",
-    "auth0.com",
-    "okta.com",
-    "onelogin.com",
-    "duosecurity.com",
-    "login.yahoo.com",
-    "signin.aws.amazon.com",
-    "passport.weibo.com",
-    "open.weixin.qq.com",
-];
-
-const BANKING_FINANCE_SUFFIXES: &[&str] = &[
-    "bankofchina.com",
-    "bankcomm.com",
-    "icbc.com.cn",
-    "ccb.com",
-    "abchina.com",
-    "cmbchina.com",
-    "citicbank.com",
-    "cebbank.com",
-    "psbc.com",
-    "spdb.com.cn",
-    "cib.com.cn",
-    "pingan.com",
-    "alipay.com",
-    "tenpay.com",
-    "wechatpay.cn",
-    "unionpay.com",
-    "chase.com",
-    "bankofamerica.com",
-    "wellsfargo.com",
-    "citi.com",
-    "citibank.com",
-    "hsbc.com",
-    "barclays.co.uk",
-    "ubs.com",
-    "goldmansachs.com",
-    "jpmorgan.com",
-    "americanexpress.com",
-    "visa.com",
-    "mastercard.com",
-    "paypal.com",
-    "stripe.com",
-    "adyen.com",
-    "squareup.com",
-    "wise.com",
-    "revolut.com",
-    "fidelity.com",
-    "schwab.com",
-    "vanguard.com",
-    "coinbase.com",
-    "binance.com",
-    "okx.com",
-    "kraken.com",
-];
-
-const LOCAL_PRIVATE_SUFFIXES: &[&str] =
-    &["local", "internal", "lan", "home.arpa", "intranet", "corp"];
-
-const OAUTH_LABELS: &[&str] = &[
-    "oauth", "oauth2", "auth", "sso", "login", "signin", "accounts", "identity", "idp", "openid",
-    "appleid", "idmsa",
-];
-
-const BANK_LABELS: &[&str] = &[
-    "bank", "ebank", "mybank", "netbank", "banking", "pay", "payment", "payments", "checkout",
-    "billing", "wallet", "treasury",
-];
-
-const VAULT_LABELS: &[&str] = &["vault", "passkeys", "passwords", "keychain"];
+fn list_has_exact(list: &str, needle: &str) -> bool {
+    list.split('|').any(|s| s == needle)
+}
 
 fn domain_matches_suffix(host: &str, suffix: &str) -> bool {
     let s = suffix.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -199,35 +116,19 @@ pub fn check_sensitive_bypass(raw_host: &str, custom_bypass: &[String]) -> Optio
         };
         return non_global.then_some(BypassReason::LoopbackOrPrivate);
     }
-    if is_loopback_hostname(&host)
-        || LOCAL_PRIVATE_SUFFIXES
-            .iter()
-            .any(|s| domain_matches_suffix(&host, s))
-    {
+    if is_loopback_hostname(&host) || list_matches_suffix(&host, LOCAL_PRIVATE_SUFFIXES) {
         return Some(BypassReason::LoopbackOrPrivate);
     }
-    if APPLE_SUFFIXES
-        .iter()
-        .any(|s| domain_matches_suffix(&host, s))
-    {
+    if list_matches_suffix(&host, APPLE_SUFFIXES) {
         return Some(BypassReason::AppleSystem);
     }
-    if PASSWORD_VAULT_SUFFIXES
-        .iter()
-        .any(|s| domain_matches_suffix(&host, s))
-    {
+    if list_matches_suffix(&host, PASSWORD_VAULT_SUFFIXES) {
         return Some(BypassReason::PasswordVault);
     }
-    if OAUTH_SUFFIXES
-        .iter()
-        .any(|s| domain_matches_suffix(&host, s))
-    {
+    if list_matches_suffix(&host, OAUTH_SUFFIXES) {
         return Some(BypassReason::OAuthIdentity);
     }
-    if BANKING_FINANCE_SUFFIXES
-        .iter()
-        .any(|s| domain_matches_suffix(&host, s))
-    {
+    if list_matches_suffix(&host, BANKING_FINANCE_SUFFIXES) {
         return Some(BypassReason::BankingFinance);
     }
     let labels: Vec<&str> = host.split('.').collect();
@@ -235,13 +136,13 @@ pub fn check_sensitive_bypass(raw_host: &str, custom_bypass: &[String]) -> Optio
         return Some(BypassReason::BankingFinance);
     }
     for label in &labels {
-        if VAULT_LABELS.contains(label) {
+        if list_has_exact(VAULT_LABELS, label) {
             return Some(BypassReason::PasswordVault);
         }
-        if OAUTH_LABELS.contains(label) {
+        if list_has_exact(OAUTH_LABELS, label) {
             return Some(BypassReason::OAuthIdentity);
         }
-        if BANK_LABELS.contains(label) || label.contains("bank") {
+        if list_has_exact(BANK_LABELS, label) || label.contains("bank") {
             return Some(BypassReason::BankingFinance);
         }
     }

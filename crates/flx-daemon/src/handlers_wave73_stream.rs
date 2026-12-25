@@ -138,7 +138,7 @@ async fn handle_stream_w73_rpc(
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
-            let receipt = match run_stream_udp_probe(rt, owner.as_deref(), input).await {
+            let receipt = match Box::pin(run_stream_udp_probe(rt, owner.as_deref(), input)).await {
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };

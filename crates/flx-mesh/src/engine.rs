@@ -96,7 +96,7 @@ impl Default for MeshEngine {
         let relay_pool = RelayPool::with_defaults();
         let default_relay = relay_pool
             .select_pairing_relay_url()
-            .unwrap_or_else(|| "https://relay-us.flx.network:443".to_string());
+            .unwrap_or_else(|| "mqtts://broker.emqx.io:8883".to_string());
         let (sovereign, identity) = SovereignPairManager::generate(default_relay.clone(), 0)
             .unwrap_or_else(|_| {
                 SovereignPairManager::from_seed([7u8; 32], default_relay, 0)
@@ -118,7 +118,7 @@ impl MeshEngine {
         let relay_pool = RelayPool::with_defaults();
         let default_relay = relay_pool
             .select_pairing_relay_url()
-            .unwrap_or_else(|| "https://relay-us.flx.network:443".to_string());
+            .unwrap_or_else(|| "mqtts://broker.emqx.io:8883".to_string());
         let (sovereign, _) = SovereignPairManager::from_seed([9u8; 32], default_relay, 0)
             .expect("sovereign pair manager fallback");
         let mut ipam = VirtualIpAllocator::new(&network.network_name);

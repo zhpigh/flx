@@ -2,63 +2,22 @@
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_empty_rpc, parse_rpc_table};
 
-const LIST_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--state", "state", FlagKind::Str),
-    FlagSpec::new("--outbound", "outbound", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--rule-type", "rule_type", FlagKind::Str),
-    FlagSpec::new("--query", "query", FlagKind::Str),
-    FlagSpec::new("--limit", "limit", FlagKind::U64),
-];
+const LIST_SPECS: &str =
+    "--state:s,--outbound:s,--circle=circle_id:s,--circle-id:s,--rule-type:s,--query:s,--limit:u";
 
-const CLOSE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "id", FlagKind::Str),
-    FlagSpec::new("--conn-id", "id", FlagKind::Str),
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-];
+const CLOSE_SPECS: &str = "--id:s,--conn-id=id:s,--reason:s";
 
-const CLOSE_ALL_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--outbound", "outbound", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--rule-type", "rule_type", FlagKind::Str),
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-];
+const CLOSE_ALL_SPECS: &str =
+    "--outbound:s,--circle=circle_id:s,--circle-id:s,--rule-type:s,--reason:s";
 
-const TIMELINE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--group-by", "group_by", FlagKind::Str),
-    FlagSpec::new("--filter", "filter", FlagKind::Str),
-    FlagSpec::new("--limit", "limit", FlagKind::U64),
-];
+const TIMELINE_SPECS: &str = "--group-by:s,--filter:s,--limit:u";
 
-const DIAGNOSE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "id", FlagKind::Str),
-    FlagSpec::new("--conn-id", "id", FlagKind::Str),
-    FlagSpec::new("--host", "host", FlagKind::Str),
-    FlagSpec::new("--process", "process_name", FlagKind::Str),
-    FlagSpec::new("--process-name", "process_name", FlagKind::Str),
-];
+const DIAGNOSE_SPECS: &str =
+    "--id:s,--conn-id=id:s,--host:s,--process=process_name:s,--process-name:s";
 
-const QUICK_RULE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--match-kind", "match_kind", FlagKind::Str),
-    FlagSpec::new("--kind", "match_kind", FlagKind::Str),
-    FlagSpec::new("--pattern", "pattern", FlagKind::Str),
-    FlagSpec::new("--action", "action", FlagKind::Str),
-    FlagSpec::new("--outbound", "outbound", FlagKind::Str),
-    FlagSpec::new(
-        "--include-child-processes",
-        "include_child_processes",
-        FlagKind::BoolOptTrue,
-    ),
-    FlagSpec::new(
-        "--include-children",
-        "include_child_processes",
-        FlagKind::BoolOptTrue,
-    ),
-];
+const QUICK_RULE_SPECS: &str = "--match-kind:s,--kind=match_kind:s,--pattern:s,--action:s,--outbound:s,--include-child-processes:B,--include-children=include_child_processes:B";
 
 #[inline(never)]
 pub(crate) fn parse_conn_command(args: &[String]) -> Result<Commands, CliParseError> {

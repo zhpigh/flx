@@ -276,7 +276,7 @@ fn consistent_hash_pick<'a>(pool: &[&'a String], target_host: &str) -> &'a str {
             ring.push((fnv1a_64(label.as_bytes()), member.as_str()));
         }
     }
-    ring.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
+    crate::compact_sort_by(&mut ring, |a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(b.1)));
     let pos = ring.partition_point(|(h, _)| *h < key_hash);
     ring[pos % ring.len()].1
 }

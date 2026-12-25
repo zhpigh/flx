@@ -5,34 +5,11 @@ use serde_json::Value;
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::{Cursor, no_extra_pos, split_flag, unexpected_flag};
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_rpc_table};
 
-const FEC_ENCODE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "stream_id", FlagKind::Str),
-    FlagSpec::new("--stream-id", "stream_id", FlagKind::Str),
-    FlagSpec::new("--frame-b64", "frames_b64", FlagKind::StrList),
-    FlagSpec::new("--block-id", "block_id", FlagKind::U64),
-    FlagSpec::new("--parity-shards", "parity_shards", FlagKind::U8),
-    FlagSpec::new("--redundancy-bps", "redundancy_bps", FlagKind::U16),
-    FlagSpec::new("--sender-peer", "sender_peer_id", FlagKind::Str),
-    FlagSpec::new("--sender-peer-id", "sender_peer_id", FlagKind::Str),
-    FlagSpec::new("--max-age-ms", "max_age_ms", FlagKind::U64),
-    FlagSpec::new("--expires-at-ms", "expires_at_ms", FlagKind::U64),
-];
+const FEC_ENCODE_SPECS: &str = "--id=stream_id:s,--stream-id:s,--frame-b64=frames_b64:L,--block-id:u,--parity-shards:1,--redundancy-bps:2,--sender-peer=sender_peer_id:s,--sender-peer-id:s,--max-age-ms:u,--expires-at-ms:u";
 
-const PROBE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "stream_id", FlagKind::Str),
-    FlagSpec::new("--stream-id", "stream_id", FlagKind::Str),
-    FlagSpec::new("--target", "target", FlagKind::Str),
-    FlagSpec::new("--count", "count", FlagKind::U64),
-    FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64),
-    FlagSpec::new("--acked-bytes", "acked_bytes", FlagKind::U64),
-    FlagSpec::new("--window-ms", "window_ms", FlagKind::U32),
-    FlagSpec::new("--probed-path", "probed_path", FlagKind::Str),
-    FlagSpec::new("--path", "probed_path", FlagKind::Str),
-    FlagSpec::new("--lan-available", "lan_available", FlagKind::Bool),
-    FlagSpec::new("--p2p-available", "p2p_available", FlagKind::Bool),
-];
+const PROBE_SPECS: &str = "--id=stream_id:s,--stream-id:s,--target:s,--count:u,--timeout-ms:u,--acked-bytes:u,--window-ms:3,--probed-path:s,--path=probed_path:s,--lan-available:b,--p2p-available:b";
 
 pub(crate) fn parse_fec_encode(rest: &[String]) -> Result<Commands, CliParseError> {
     parse_rpc_table(

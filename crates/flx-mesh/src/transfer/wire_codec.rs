@@ -3,11 +3,11 @@
 //! Uses compact binary `FRAME_HASH_BATCH` frames (`<= 128 KiB` each, `4096` x 32-byte BLAKE3 digests)
 //! so 10 GiB+ manifests (`5120+` chunks) fit cleanly within bounded `256 KiB` control frames.
 
-use flx_core::VecMap;
+use flx_core::{JsonObj, VecMap};
 use std::net::IpAddr;
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -63,14 +63,33 @@ impl ConnLimiter {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize)]
 pub(crate) struct WireOfferPayload {
     pub manifest: serde_json::Value,
-    #[serde(default)]
     pub owner_actor: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+impl WireOfferPayload {
+    pub(crate) fn from_json_bytes(raw: &[u8]) -> Result<Self, TransferError> {
+        let val: serde_json::Value = flx_core::parse_json_utf8(raw)
+            .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
+        let o = JsonObj::from_value(&val, false)
+            .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
+        let manifest = o
+            .get("manifest")
+            .cloned()
+            .ok_or_else(|| TransferError::Protocol("decode offer: missing manifest".into()))?;
+        let owner_actor = o
+            .opt_str("owner_actor")
+            .map_err(|e| TransferError::Protocol(format!("decode offer: {e}")))?;
+        Ok(Self {
+            manifest,
+            owner_actor,
+        })
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct WireResumeResponse {
     pub transfer_id: String,
     pub chunk_bitmap: String,
@@ -79,12 +98,58 @@ pub(crate) struct WireResumeResponse {
     pub bytes_remaining: u64,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+impl WireResumeResponse {
+    pub(crate) fn from_json_bytes(raw: &[u8]) -> Result<Self, TransferError> {
+        let me = |e: flx_core::GuardrailError| {
+            TransferError::Protocol(format!("decode resume plan: {e}"))
+        };
+        let val: serde_json::Value = flx_core::parse_json_utf8(raw)
+            .map_err(|e| TransferError::Protocol(format!("decode resume plan: {e}")))?;
+        let o = JsonObj::from_value(&val, false).map_err(me)?;
+        let mut missing_chunks = Vec::new();
+        if let Some(arr) = o.opt_array("missing_chunks").map_err(me)? {
+            for item in arr {
+                let idx = item
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| {
+                        TransferError::Protocol("decode resume plan: bad chunk index".into())
+                    })?;
+                missing_chunks.push(idx);
+            }
+        }
+        Ok(Self {
+            transfer_id: o.req_str("transfer_id").map_err(me)?,
+            chunk_bitmap: o.req_str("chunk_bitmap").map_err(me)?,
+            missing_chunks,
+            skip_zero_bytes: o.req_bool("skip_zero_bytes").map_err(me)?,
+            bytes_remaining: o.req_u64("bytes_remaining").map_err(me)?,
+        })
+    }
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct WireCompletePayload {
     pub transfer_id: String,
     pub blake3_root: String,
     pub final_rel_path: String,
     pub skipped_zero_bytes: bool,
+}
+
+impl WireCompletePayload {
+    pub(crate) fn from_json_bytes(raw: &[u8]) -> Result<Self, TransferError> {
+        let me =
+            |e: flx_core::GuardrailError| TransferError::Protocol(format!("decode complete: {e}"));
+        let val: serde_json::Value = flx_core::parse_json_utf8(raw)
+            .map_err(|e| TransferError::Protocol(format!("decode complete: {e}")))?;
+        let o = JsonObj::from_value(&val, false).map_err(me)?;
+        Ok(Self {
+            transfer_id: o.req_str("transfer_id").map_err(me)?,
+            blake3_root: o.req_str("blake3_root").map_err(me)?,
+            final_rel_path: o.req_str("final_rel_path").map_err(me)?,
+            skipped_zero_bytes: o.req_bool("skipped_zero_bytes").map_err(me)?,
+        })
+    }
 }
 
 /// Encode up to `HASH_BATCH_MAX_COUNT` 32-byte BLAKE3 chunk hashes into a bounded binary frame:

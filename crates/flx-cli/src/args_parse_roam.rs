@@ -2,20 +2,9 @@
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_empty_rpc, parse_rpc_table};
 
-const TRIGGER_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--close-stale-conns", "close_stale_conns", FlagKind::Bool),
-    FlagSpec::new(
-        "--no-close-stale-conns",
-        "close_stale_conns",
-        FlagKind::ConstBool(false),
-    ),
-    FlagSpec::new("--probe-timeout-ms", "probe_timeout_ms", FlagKind::U64),
-];
+const TRIGGER_SPECS: &str = "--reason:s,--circle=circle_id:s,--circle-id:s,--close-stale-conns:b,--no-close-stale-conns=close_stale_conns:F,--probe-timeout-ms:u";
 
 #[inline(never)]
 pub(crate) fn parse_roam_command(args: &[String]) -> Result<Commands, CliParseError> {

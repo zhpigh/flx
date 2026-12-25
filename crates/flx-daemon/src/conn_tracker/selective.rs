@@ -1,11 +1,10 @@
 //! Wave 79C selective connection invalidation bridging `ConnTracker` with `flx_core::diff_affected_connections`.
 
-use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::atomic::Ordering;
 
 use flx_core::{
-    ActiveConnection, RouteHotReloadDiff, RouteQuery, RuleSet, diff_affected_connections,
+    ActiveConnection, RouteHotReloadDiff, RouteQuery, RuleSet, VecSet, diff_affected_connections,
 };
 
 use crate::handlers_wave8::now_unix_ms;
@@ -58,7 +57,7 @@ impl ConnTracker {
         if ids.is_empty() {
             return Vec::new();
         }
-        let target: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let target: VecSet<&str> = ids.iter().map(String::as_str).collect();
         let Ok(mut st) = self.inner.state.lock() else {
             return Vec::new();
         };

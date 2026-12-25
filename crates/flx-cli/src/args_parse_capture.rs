@@ -6,39 +6,14 @@ use serde_json::Value;
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::{Cursor, split_flag, unexpected_flag};
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_empty_rpc, parse_rpc_table};
 
-const WATERFALL_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--limit", "limit", FlagKind::U64),
-    FlagSpec::new("--offset", "offset", FlagKind::U64),
-    FlagSpec::new("--host", "host", FlagKind::Str),
-    FlagSpec::new("--method", "method", FlagKind::Str),
-    FlagSpec::new("--status", "status", FlagKind::U16),
-    FlagSpec::new(
-        "--only-rewritten",
-        "only_rewritten",
-        FlagKind::ConstBool(true),
-    ),
-    FlagSpec::new(
-        "--only-bypassed",
-        "only_bypassed",
-        FlagKind::ConstBool(true),
-    ),
-];
+const WATERFALL_SPECS: &str =
+    "--limit:u,--offset:u,--host:s,--method:s,--status:2,--only-rewritten:T,--only-bypassed:T";
 
-const REPLAY_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--entry-id", "entry_id", FlagKind::Str),
-    FlagSpec::new("--id", "entry_id", FlagKind::Str),
-    FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64),
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-];
+const REPLAY_SPECS: &str = "--entry-id:s,--id=entry_id:s,--timeout-ms:u,--reason:s";
 
-const HAR_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--limit", "limit", FlagKind::U64),
-    FlagSpec::new("--host", "host", FlagKind::Str),
-    FlagSpec::new("--entry-id", "entry_ids", FlagKind::StrList),
-    FlagSpec::new("--id", "entry_ids", FlagKind::StrList),
-];
+const HAR_SPECS: &str = "--limit:u,--host:s,--entry-id=entry_ids:L,--id=entry_ids:L";
 
 #[inline(never)]
 pub(crate) fn parse_capture_command(args: &[String]) -> Result<Commands, CliParseError> {

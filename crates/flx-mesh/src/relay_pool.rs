@@ -34,13 +34,9 @@ pub struct RelayPoolEntry {
     pub consecutive_failures: u32,
 }
 
-/// Built-in default global public relay endpoints (443 TLS camouflage).
-pub const DEFAULT_PUBLIC_RELAY_URLS: &[(&str, &str)] = &[
-    ("tls://relay-global.flx.network:443", "global-anycast"),
-    ("tls://relay-ap.flx.network:443", "asia-pacific"),
-    ("tls://relay-us.flx.network:443", "north-america"),
-    ("tls://relay-eu.flx.network:443", "europe"),
-];
+/// Built-in Zero-VPS Serverless E2E-Encrypted Public Relay Pool (zero user VPS required).
+pub const DEFAULT_PUBLIC_RELAY_URLS: &[(&str, &str)] =
+    crate::zero_vps::DEFAULT_SERVERLESS_RELAY_URLS;
 
 /// Tier 4 relay pool combining user-configured relays, trust-circle public nodes,
 /// and the built-in default global public relay cluster.
@@ -209,6 +205,7 @@ pub fn extract_relay_host_port(url: &str) -> Result<(String, u16), Error> {
         .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "missing relay URL scheme"))?;
     let authority = rest.split(['/', '?']).next().unwrap_or("");
     let default_port: u16 = match scheme {
+        "mqtts" => 8883,
         "https" | "wss" | "tls" => 443,
         "http" | "ws" => 80,
         _ => 443,

@@ -2,34 +2,13 @@
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{FlagKind, FlagSpec, TableOpts, parse_rpc_table};
+use crate::args_table::{TableOpts, parse_rpc_table};
 
-const OPEN_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--target", "target", FlagKind::Str),
-    FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
-    FlagSpec::new("--ttl-secs", "ttl_secs", FlagKind::U64),
-    FlagSpec::new("--via", "via", FlagKind::Str),
-    FlagSpec::new("--qos", "qos_class", FlagKind::Str),
-    FlagSpec::new("--qos-class", "qos_class", FlagKind::Str),
-    FlagSpec::new("--keepalive-secs", "keepalive_secs", FlagKind::U64),
-    FlagSpec::new("--max-idle-secs", "max_idle_secs", FlagKind::U64),
-    FlagSpec::new("--reuse-key", "reuse_key", FlagKind::Str),
-    FlagSpec::new("--via-hop", "via_hops", FlagKind::StrList),
-    FlagSpec::new("--app", "owner_app", FlagKind::Str),
-    FlagSpec::new("--owner-app", "owner_app", FlagKind::Str),
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-];
+const OPEN_SPECS: &str = "--target:s,--ttl=ttl_secs:u,--ttl-secs:u,--via:s,--qos=qos_class:s,--qos-class:s,--keepalive-secs:u,--max-idle-secs:u,--reuse-key:s,--via-hop=via_hops:L,--app=owner_app:s,--owner-app:s,--reason:s";
 
-const CLOSE_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "tunnel_id", FlagKind::Str),
-    FlagSpec::new("--tunnel-id", "tunnel_id", FlagKind::Str),
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-];
+const CLOSE_SPECS: &str = "--id=tunnel_id:s,--tunnel-id:s,--reason:s";
 
-const LIST_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--app", "owner_app", FlagKind::Str),
-    FlagSpec::new("--owner-app", "owner_app", FlagKind::Str),
-];
+const LIST_SPECS: &str = "--app=owner_app:s,--owner-app:s";
 
 #[inline(never)]
 pub(crate) fn parse_tunnel_command(args: &[String]) -> Result<Commands, CliParseError> {

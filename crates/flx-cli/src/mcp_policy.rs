@@ -1,9 +1,9 @@
 //! Open Access MCP per-capability ACL policy, risk-level enforcement (`read`/`write`/`danger`),
 //! kernel AI ceiling guardrails, and defensive secret redaction.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
-use flx_core::cjson as json;
+use flx_core::{VecMap, cjson as json};
 use flx_i18n::{EnvelopeInput, LocaleCatalog, MessageKey, ResponseCode, ResponseEnvelope, params};
 use serde_json::Value;
 
@@ -46,7 +46,7 @@ impl GlobalPermMode {
 pub struct McpPolicy {
     pub global_perm: GlobalPermMode,
     pub enforce_default_acl: bool,
-    pub overrides: HashMap<String, bool>,
+    pub overrides: VecMap<String, bool>,
     pub timeout_sec: u64,
 }
 
@@ -56,7 +56,7 @@ impl McpPolicy {
         Self {
             global_perm: GlobalPermMode::FullAccess,
             enforce_default_acl: false,
-            overrides: HashMap::new(),
+            overrides: VecMap::new(),
             timeout_sec: 30,
         }
     }
@@ -66,7 +66,7 @@ impl McpPolicy {
         Self {
             global_perm: GlobalPermMode::AskApproval,
             enforce_default_acl: true,
-            overrides: HashMap::new(),
+            overrides: VecMap::new(),
             timeout_sec: 30,
         }
     }

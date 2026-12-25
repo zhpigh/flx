@@ -17,6 +17,7 @@ flx-capture.workspace = true
 flx-core.workspace = true
 flx-daemon.workspace = true
 flx-i18n.workspace = true
+flx-mesh.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 

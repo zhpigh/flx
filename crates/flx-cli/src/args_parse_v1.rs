@@ -5,8 +5,8 @@ use serde_json::Value;
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::{no_extra_pos, req_pos, unexpected_flag};
 use crate::args_table::{
-    DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table,
-    parse_rpc_table_defaults, parse_table_value,
+    DefaultVal, TableOpts, parse_empty_rpc, parse_rpc_table, parse_rpc_table_defaults,
+    parse_table_value,
 };
 
 #[inline(never)]
@@ -20,11 +20,7 @@ pub(crate) fn parse_backup_command(args: &[String]) -> Result<Commands, CliParse
         "export" => parse_rpc_table(
             "backup.export",
             rest,
-            &[
-                FlagSpec::new("--out", "path", FlagKind::Str),
-                FlagSpec::new("--path", "path", FlagKind::Str),
-                FlagSpec::new("--passphrase", "passphrase", FlagKind::Str),
-            ],
+            "--out=path:s,--path:s,--passphrase:s",
             TableOpts {
                 pos_key: Some("path"),
                 req_pos: false,
@@ -35,10 +31,7 @@ pub(crate) fn parse_backup_command(args: &[String]) -> Result<Commands, CliParse
         "import" => parse_rpc_table(
             "backup.import",
             rest,
-            &[
-                FlagSpec::new("--path", "path", FlagKind::Str),
-                FlagSpec::new("--passphrase", "passphrase", FlagKind::Str),
-            ],
+            "--path:s,--passphrase:s",
             TableOpts {
                 pos_key: Some("path"),
                 req_pos: true,
@@ -64,13 +57,7 @@ pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliPars
         "add" | "upsert" => parse_rpc_table(
             "ruleset.upsert",
             rest,
-            &[
-                FlagSpec::new("--id", "id", FlagKind::Str),
-                FlagSpec::new("--name", "name", FlagKind::Str),
-                FlagSpec::new("--url", "url", FlagKind::Str),
-                FlagSpec::new("--format", "format", FlagKind::Str),
-                FlagSpec::new("--behavior", "behavior", FlagKind::Str),
-            ],
+            "--id:s,--name:s,--url:s,--format:s,--behavior:s",
             TableOpts {
                 pos_key: Some("name"),
                 req_pos: false,
@@ -81,7 +68,7 @@ pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliPars
         "remove" => parse_rpc_table(
             "ruleset.remove",
             rest,
-            &[FlagSpec::new("--id", "id", FlagKind::Str)],
+            "--id:s",
             TableOpts {
                 pos_key: Some("id"),
                 req_pos: true,
@@ -92,10 +79,7 @@ pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliPars
         "refresh" => parse_rpc_table(
             "ruleset.refresh",
             rest,
-            &[
-                FlagSpec::new("--id", "id", FlagKind::Str),
-                FlagSpec::new("--timeout-secs", "timeout_secs", FlagKind::U64),
-            ],
+            "--id:s,--timeout-secs:u",
             TableOpts {
                 pos_key: Some("id"),
                 req_pos: false,
@@ -106,10 +90,7 @@ pub(crate) fn parse_ruleset_command(args: &[String]) -> Result<Commands, CliPars
         "set-geosite" => parse_rpc_table(
             "ruleset.set_geosite",
             rest,
-            &[
-                FlagSpec::new("--url", "url", FlagKind::Str),
-                FlagSpec::new("--auto-update", "auto_update", FlagKind::Str),
-            ],
+            "--url:s,--auto-update:s",
             TableOpts {
                 pos_key: Some("url"),
                 req_pos: false,
@@ -135,15 +116,7 @@ pub(crate) fn parse_open_access_command(args: &[String]) -> Result<Commands, Cli
         "set" => parse_rpc_table(
             "open_access.set",
             rest,
-            &[
-                FlagSpec::new("--stdio", "stdio_enabled", FlagKind::Bool),
-                FlagSpec::new("--http", "http_enabled", FlagKind::Bool),
-                FlagSpec::new("--http-port", "http_port", FlagKind::U16),
-                FlagSpec::new("--allow-lan-circle", "http_lan_circles", FlagKind::StrList),
-                FlagSpec::new("--timeout-sec", "timeout_sec", FlagKind::U64),
-                FlagSpec::new("--global-policy", "global_policy", FlagKind::Str),
-                FlagSpec::new("--global-perm", "global_policy", FlagKind::Str),
-            ],
+            "--stdio=stdio_enabled:b,--http=http_enabled:b,--http-port:2,--allow-lan-circle=http_lan_circles:L,--timeout-sec:u,--global-policy:s,--global-perm=global_policy:s",
             TableOpts {
                 pos_key: None,
                 req_pos: false,
@@ -185,13 +158,7 @@ pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseErr
         "add" => parse_rpc_table(
             "sub.fetch",
             rest,
-            &[
-                FlagSpec::new("--url", "url", FlagKind::Str),
-                FlagSpec::new("--group", "group", FlagKind::Str),
-                FlagSpec::new("--name", "group", FlagKind::Str),
-                FlagSpec::new("--fetch-via", "fetch_via", FlagKind::Str),
-                FlagSpec::new("--user-agent", "user_agent", FlagKind::Str),
-            ],
+            "--url:s,--group:s,--name=group:s,--fetch-via:s,--user-agent:s",
             TableOpts {
                 pos_key: Some("url"),
                 req_pos: true,
@@ -202,14 +169,7 @@ pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseErr
         "upsert" => parse_rpc_table(
             "sub.upsert",
             rest,
-            &[
-                FlagSpec::new("--group", "group", FlagKind::Str),
-                FlagSpec::new("--name", "group", FlagKind::Str),
-                FlagSpec::new("--url", "url", FlagKind::Str),
-                FlagSpec::new("--fetch-via", "fetch_via", FlagKind::Str),
-                FlagSpec::new("--user-agent", "user_agent", FlagKind::Str),
-                FlagSpec::new("--auto-refresh-secs", "auto_refresh_secs", FlagKind::U64),
-            ],
+            "--group:s,--name=group:s,--url:s,--fetch-via:s,--user-agent:s,--auto-refresh-secs:u",
             TableOpts {
                 pos_key: Some("group"),
                 req_pos: true,
@@ -220,12 +180,7 @@ pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseErr
         "refresh" => parse_rpc_table(
             "sub.refresh",
             rest,
-            &[
-                FlagSpec::new("--group", "group", FlagKind::Str),
-                FlagSpec::new("--id", "group", FlagKind::Str),
-                FlagSpec::new("--fetch-via", "fetch_via", FlagKind::Str),
-                FlagSpec::new("--user-agent", "user_agent", FlagKind::Str),
-            ],
+            "--group:s,--id=group:s,--fetch-via:s,--user-agent:s",
             TableOpts {
                 pos_key: Some("group"),
                 req_pos: false,
@@ -236,11 +191,7 @@ pub(crate) fn parse_sub_command(args: &[String]) -> Result<Commands, CliParseErr
         "remove" => parse_rpc_table(
             "sub.remove",
             rest,
-            &[
-                FlagSpec::new("--id", "id", FlagKind::Str),
-                FlagSpec::new("--yes", "confirm", FlagKind::ConstBool(true)),
-                FlagSpec::new("--dry-run", "dry_run", FlagKind::ConstBool(true)),
-            ],
+            "--id:s,--yes=confirm:T,--dry-run:T",
             TableOpts {
                 pos_key: Some("id"),
                 req_pos: true,
@@ -264,10 +215,7 @@ pub(crate) fn parse_nodes_command(args: &[String]) -> Result<Commands, CliParseE
         "test" => parse_rpc_table(
             "nodes.test_latency",
             rest,
-            &[
-                FlagSpec::new("--node", "node", FlagKind::Str),
-                FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64),
-            ],
+            "--node:s,--timeout-ms:u",
             TableOpts {
                 pos_key: Some("node"),
                 req_pos: false,
@@ -278,7 +226,7 @@ pub(crate) fn parse_nodes_command(args: &[String]) -> Result<Commands, CliParseE
         "select" => parse_rpc_table_defaults(
             "node.select",
             rest,
-            &[FlagSpec::new("--reason", "reason", FlagKind::Str)],
+            "--reason:s",
             TableOpts {
                 pos_key: Some("outbound"),
                 req_pos: true,
@@ -329,7 +277,7 @@ pub(crate) fn parse_tun_command(args: &[String]) -> Result<Commands, CliParseErr
 pub(crate) fn parse_sysproxy_set(rest: &[String]) -> Result<Commands, CliParseError> {
     let mut val = parse_table_value(
         rest,
-        &[FlagSpec::new("--reason", "reason", FlagKind::Str)],
+        "--reason:s",
         TableOpts {
             pos_key: Some("state"),
             req_pos: true,

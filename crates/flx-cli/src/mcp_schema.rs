@@ -1,11 +1,12 @@
 //! Static JSON Schema definitions for all 62 V1 native MCP capabilities exposed by
 //! `flx mcp` / `flxctl mcp` (stdio & HTTP), aligned 1-to-1 with `flx-design.html` L2363–2465.
 
-use serde_json::{Value, json};
+use flx_core::cjson as json;
+use serde_json::Value;
 
 use crate::mcp_policy::{RiskLevel, lookup_tool_meta};
-pub(crate) use crate::mcp_tools_ext::MCP_SIMPLE_ROUTES;
 use crate::mcp_tools_ext::MCP_TOOLS_COMPACT_EXT;
+pub(crate) use crate::mcp_tools_ext::lookup_mcp_simple_route;
 
 const PLANE_QOS_TRUST_JSON: &str = r#"{"client_plane":{"type":"string","enum":["ori","emo","flx","mgo","sen","user"]},"qos_class":{"type":"string","enum":["signaling","realtime_av","spatial_sensor","control_tunnel","database_long_lived","object_stream","bulk"]},"trust":{"type":"string","enum":["trusted_user","untrusted_external"]}}"#;
 
@@ -17,44 +18,77 @@ const PLANE_TAGGED_TOOLS: &[&str] = &[
     "flx_intent_connect",
 ];
 
-const SCHEMA_TOKENS: &[(&str, &str)] = &[
-    ("~d", r#""default":"#),
-    ("~M", r#""maximum":"#),
-    ("~m", r#""minimum":"#),
-    ("~b", r#""type":"boolean","#),
-    ("~i", r#""type":"integer","#),
-    ("~s", r#""type":"string","enum":["#),
-    ("~A", r#"{"type":"array","items":{"type":"string"}}"#),
-    ("~B", r#"{"type":"boolean"}"#),
-    ("~G", r#"{"type":"integer"}"#),
-    ("~S", r#"{"type":"string"}"#),
-    ("~C", r#""circle_id":{"type":"string"}"#),
-    ("~T", r#""timeout_ms":{"type":"integer","#),
-    ("~E", r#""reason":{"type":"string"}"#),
-    ("~L", r#""locale":{"type":"string"}"#),
-    ("~N", r#"{"name":"flx_"#),
-    ("~D", r#","description":""#),
-    ("~I", r#""inputSchema":"#),
-    ("~P", r#"],"properties":{"#),
-    ("~R", r#"{"type":"object","required":["#),
-    ("~O", r#"{"type":"object","properties":{"#),
-];
+const SCHEMA_TOKENS_STR: &str = r##"~X	"]},"
+~W	proxy
+~V	id~2
+~U	virtual 
+~Q	enabled~
+~K	"host~2"
+~J	capture
+~H	ability
+~F	latency
+~z	 with
+~y	confi
+~x	"~DRe
+~w	"~P"
+~v	":{"type":"
+~u	 subscrip~6
+~t	feedback
+~r	":~B,
+~q	rule
+~p	~1R"
+~o	 or 
+~n	"ttl_secs":{~i~
+~l	~1O~0
+~k	domain
+~j	direct
+~h	status
+~g	outbound
+~f	_list"~DList 
+~e	 preference
+~c	~E,~0
+~a	 routing
+~9	~1O"
+~8	~1R"target"~P"target~2
+~7	_status"~DInspect 
+~6	tion
+~5	":{~s"
+~4	":{~i~m1,~M
+~3	 and 
+~2	":~S,
+~1	.",~I~
+~0	~L}}},~N
+~d	"default":
+~M	"maximum":
+~m	"minimum":
+~b	"type":"boolean",
+~i	"type":"integer",
+~s	"type":"string","enum":[
+~A	{"type":"array","items":{"type":"string"}}
+~B	{"type":"boolean"}
+~G	{"type":"integer"}
+~S	{"type":"string"}
+~C	"circle_id":{"type":"string"}
+~T	"timeout_ms":{"type":"integer",
+~E	"reason":{"type":"string"}
+~L	"locale":{"type":"string"}
+~N	{"name":"flx_
+~D	,"description":"
+~I	"inputSchema":
+~P	],"properties":{
+~R	{"type":"object","required":[
+~O	{"type":"object","properties":{"##;
 
 /// Compact schema JSON array for Groups 1–3 (proxy 13 + rules 10 + diag 10 = 33 tools).
-const MCP_TOOLS_COMPACT_CORE: &str = concat!(
-    // Group 1: proxy (13)
-    r#"[~Nstatus"~DRead daemon status, routing mode, active exit, leases, and pending 2PC tx.",~I~O~L}}},~Nsub_list"~DList all subscriptions with remaining quota, expiry, and last refresh status.",~I~O~L}}},~Nsub_add"~DImport a Clash/Shadowrocket/Base64 subscription or node share link.",~I~R"url"~P"url":~S,"name":~S,"fetch_via":{~s"auto","direct","proxy"],~d"auto"},"user_agent":{~s"flx","clash","shadowrocket"],~d"flx"},~L}}},~Nsub_refresh"~DHot-refresh one or all subscriptions without dropping active connections.",~I~O"id":~S,"fetch_via":{~s"auto","direct","proxy"]},"user_agent":{~s"flx","clash","shadowrocket"]},~L}}},~Nsub_remove"~DRemove a subscription and its nodes.",~I~R"id"~P"id":~S,"confirm":~B,"dry_run":~B,~E,~L}}},~Nnodes_list"~DList all available outbound nodes, groups, and latest measured latency.",~I~O"region":~S,"sort":{~s"latency","name"]}}}},~Nnodes_test"~DConcurrently probe real handshake latency for all or one node (zero fake 0ms).",~I~O"node":~S,~T~d3000},~L}}},~Nnodes_select"~DPropose 2PC primary outbound node or strategy group switch.",~I~O"outbound":~S,"node_id":~S,~E,~L}}},~Nmode_set"~DPropose or confirm 2PC routing mode switch (rule/global/direct).",~I~O"mode":{~s"rule","global","direct"]},"confirm_tx_id":~S,~E,~L}}},~Ndiagnose_tcp"~DReal TCP reachability and handshake latency probe for host:port.",~I~O"target":~S,"host":~S,"port":{~i~m1,~M65535},~T~d2000},~L}}},~Nheal"~DRun anti-censorship self-healing ladder and recover connectivity.",~I~R"target"~P"target":~S,~T~d1500},"min_throughput_kbps":{~i~d100},"candidates":{"type":"array","items":{"type":"object"}}}}},~Nroute_evolve_status"~DInspect self-evolving route preferences, scores, and anti-censorship ladder tiers.",~I~O"limit":{~i~m1,~M256,~d50},"target":~S,~L}}},~Nroute_evolve_reset"~DReset self-evolving route preferences for one or all targets.",~I~O"target":~S,~E,~L}}}"#,
-    // Group 2: rules (10)
-    r#",~Nrules_list"~DList 5D routing rules, node policies, and built-in service packs.",~I~O~L}}},~Nrules_test"~DDry-run URL/domain/app routing and split-DNS decision.",~I~R"target"~P"target":~S,"app":~S,"app_ancestors":~A,"port":{~i~m1,~M65535},"path":~S,"node_name":~S,~C,~L}}},~Nrules_draft"~DValidate/preview a natural-language or structured routing rule draft without mutating rules.",~I~O"prompt":~S,"condition":{"type":"object"},"outbound":~S,"note":~S,"executable_name":~S,"include_child_processes":~B,~L}}},~Nrules_set"~DCreate or update a persistent routing rule and optionally disconnect affected flows.",~I~O"action":~S,"id":~S,"condition":{"type":"object"},"outbound":~S,"enabled":~B,"note":~S,~E,~L}}},~Nrules_delete"~DDelete a persistent routing rule by ID with immediate hot reload.",~I~R"id"~P"id":~S,~E,~L}}},~Nrules_temp_add"~DAdd a TTL ephemeral overlay rule that expires automatically.",~I~R"match_type","value","outbound"~P"match_type":{~s"domain_exact","domain_suffix","domain_keyword","ip_cidr"]},"value":~S,"outbound":~S,"ttl_secs":{~i~d60},~E}}},~Nconn_quick_rule"~DCreate a hot-reloaded rule directly from a live connection or diagnosis verdict.",~I~R"action"~P"domain":~S,"host":~S,"process_name":~S,"action":{~s"direct","proxy","block"]},~E,~L}}},~Ndns_geo_status"~DInspect GeoIP/GeoSite pack version, SHA-256, counts, and optional domain/IP lookup.",~I~O"query_domain":~S,"query_ip":~S,~L}}},~Ndns_explain_split"~DExplain split-DNS routing, .flx MagicDNS circle isolation, and anti-poisoning checks.",~I~R"domain"~P"domain":~S,~C,"answer_ips":~A,~L}}},~Ndns_stats"~DRead split-DNS cache, poison-block, and MagicDNS circle statistics.",~I~O~L}}}"#,
-    // Group 3: diag (10)
-    r#",~Ndiagnose"~DDiagnose URL route decision and real TCP reachability.",~I~R"url"~P"url":~S,~T~d2000},~L}}},~Nconn_timeline"~DQuery grouped live connection timeline and aggregate counts.",~I~O"group_by":{~s"app","process","domain","none"]},"filter":{~s"all","slow","blocked","proxy","direct"]},"limit":{~i~m1,~M512,~d100},~L}}},~Nconn_diagnose"~DDiagnose a live flow or host/process with verdict and zero-YAML rule suggestion.",~I~O"id":~S,"host":~S,"process_name":~S,~L}}},~Nl1_observability"~DRead live L1 tunnel, connection, split-DNS, and EWMA failover observability.",~I~O~L}}},~Ncapture_waterfall"~DQuery captured HTTP/HTTPS waterfall timings and privacy bypass state.",~I~O"limit":{~i~m1,~M500,~d50},"offset":{~i~m0,~d0},"host":~S,"method":~S,"status":{~i~m100,~M599},"only_rewritten":~B,"only_bypassed":~B,~L}}},~Ncapture_rewrite_list"~DList active HTTP rewrite/mock rules and fail-closed privacy bypass posture.",~I~O~L}}},~Ncapture_rewrite_set"~DAdd or toggle HTTP rewrite/mock rules (sensitive domains remain strictly bypassed).",~I~O"action":~S,"id":~S,"host":~S,"path_prefix":~S,"enabled":~B,~E,~L}}},~Ncapture_replay"~DReplay a captured request under strict SSRF guards and return real timings.",~I~R"entry_id"~P"entry_id":~S,~T~m500,~M30000,~d5000},~E,~L}}},~Ncapture_export_har"~DExport strictly redacted HAR 1.2 JSON (secrets/cookies/tokens replaced with [REDACTED]).",~I~O"limit":{~i~m1,~M500,~d200},"host":~S,"entry_ids":~A,~L}}},~Nisolated_proxy_create"~DSpawn TTL isolated loopback proxy without touching OS system proxy.",~I~O"outbound":{"type":"string",~d"direct"},"ttl_secs":{~i~d120},~E}}}]"#,
-);
+const MCP_TOOLS_COMPACT_CORE: &str = r##"[~N~h~xad daemon ~h,~a mode, active exit, leases,~3pending 2PC tx~lsub~fall~us~z remaining quota, expiry,~3last refresh ~h~lsub_add"~DImport a Clash/Shadowrocket/Base64~u~onode share link~purl~wurl~2"name~2"fetch_via~5auto","~j","~W"],~d"auto"},"user_agent~5flx","clash","shadowrocket"],~d"flx"},~0sub_refresh"~DHot-refresh one~oall~us~zout dropping active connec~6s~9~V"fetch_via~5auto","~j","~W~Xuser_agent~5flx","clash","shadowrocket"]},~0sub_remove~xmove a~u~3its nodes~pid~w~V"~yrm~r"dry_run~r~cnodes~fall available ~g nodes, groups,~3latest measured ~F~9region~2"sort~5~F","name"]}}}},~Nnodes_test"~DConcurrently probe real handshake ~F for all~oone node (zero fake 0ms)~9node~2~T~d3000},~0nodes_select"~DPropose 2PC primary ~g node~ostrategy group switch~9~g~2"node_~V~cmode_set"~DPropose~o~yrm 2PC~a mode switch (~q/global/~j)~9mode~5~q","global","~j~X~yrm_tx_~V~cdiagnose_tcp~xal TCP reach~H~3handshake ~F probe for host:port~9target~2~Kport~465535},~T~d2000},~0heal"~DRun anti-censorship self-healing ladder~3recover connectivity~8~T~d1500},"min_throughput_kbps":{~i~d100},"candidates~varray","items~vobject"}}}}},~Nroute_evolve~7self-evolving route~es, scores,~3anti-censorship ladder tiers~9limit~4256,~d50},"target~2~0route_evolve_reset~xset self-evolving route~es for one~oall targets~9target~2~c~qs~f5D~a ~qs, node policies,~3built-in service packs~l~qs_test"~DDry-run URL/~k/app~a~3split-DNS decision~8"app~2"app_ancestors":~A,"port~465535},"path~2"node_name~2~C,~0~qs_draft"~DValidate/preview a natural-language~ostructured~a ~q draft~zout mutating ~qs~9prompt~2"condi~6~vobject"},"~g~2"note~2"executable_name~2"include_child_processes~r~0~qs_set"~DCreate~oupdate a persistent~a ~q~3op~6ally disconnect affected flows~9ac~6~2"~V"condi~6~vobject"},"~g~2"~Qr"note~2~c~qs_delete"~DDelete a persistent~a ~q by ID~z immediate hot reload~pid~w~V~c~qs_temp_add"~DAdd a TTL ephemeral overlay ~q that expires automatically~pmatch_type","value","~g~wmatch_type~5~k_exact","~k_suffix","~k_keyword","ip_cidr~Xvalue~2"~g~2~nd60},~E}}},~Nconn_quick_~q"~DCreate a hot-reloaded ~q ~jly from a live connec~6~odiagnosis verdict~pac~6~w~k~2~Kprocess_name~2"ac~6~5~j","~W","block"]},~cdns_geo~7GeoIP/GeoSite pack version, SHA-256, counts,~3op~6al ~k/IP lookup~9query_~k~2"query_ip~2~0dns_explain_split"~DExplain split-DNS~a, .flx MagicDNS circle isola~6,~3anti-poisoning checks~p~k~w~k~2~C,"answer_ips":~A,~0dns_stats~xad split-DNS cache, poison-block,~3MagicDNS circle statistics~ldiagnose"~DDiagnose URL route decision~3real TCP reach~H~purl~wurl~2~T~d2000},~0conn_timeline"~DQuery grouped live connec~6 timeline~3aggregate counts~9group_by~5app","process","~k","none~Xfilter~5all","slow","blocked","~W","~j~Xlimit~4512,~d100},~0conn_diagnose"~DDiagnose a live flow~ohost/process~z verdict~3zero-YAML ~q sugges~6~9~V~Kprocess_name~2~0l1_observ~H~xad live L1 tunnel, connec~6, split-DNS,~3EWMA failover observ~H~l~J_waterfall"~DQuery ~Jd HTTP/HTTPS waterfall timings~3privacy bypass state~9limit~4500,~d50},"offset":{~i~m0,~d0},~Kmethod~2"~h":{~i~m100,~M599},"only_rewritten~r"only_bypassed~r~0~J_rewrite~factive HTTP rewrite/mock ~qs~3fail-closed privacy bypass posture~l~J_rewrite_set"~DAdd~otoggle HTTP rewrite/mock ~qs (sensitive ~ks remain strictly bypassed)~9ac~6~2"~V~Kpath_prefix~2"~Qr~c~J_replay~xplay a ~Jd request under strict SSRF guards~3return real timings~pentry_id~wentry_~V~T~m500,~M30000,~d5000},~c~J_export_har"~DExport strictly redacted HAR 1.2 JSON (secrets/cookies/tokens replaced~z [REDACTED])~9limit~4500,~d200},~Kentry_ids":~A,~0isolated_~W_create"~DSpawn TTL isolated loopback ~W~zout touching OS system ~W~9~g~vstring",~d"~j"},~nd120},~E}}}]"##;
 
 #[inline(never)]
 fn expand_schema(compact: &str) -> String {
     let mut s = compact.to_string();
-    for &(tok, rep) in SCHEMA_TOKENS {
-        s = s.replace(tok, rep);
+    for line in SCHEMA_TOKENS_STR.split('\n') {
+        if let Some((tok, rep)) = line.split_once('\t') {
+            s = s.replace(tok, rep);
+        }
     }
     s
 }

@@ -3,8 +3,8 @@ use serde_json::Value;
 use crate::args::{CliParseError, Commands, PairCommands, RelayArgs, SysproxyCommands};
 use crate::args_parse::{Cursor, req_pos, split_flag, unexpected_flag};
 use crate::args_table::{
-    DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table,
-    parse_rpc_table_defaults, parse_table_value,
+    DefaultVal, TableOpts, parse_empty_rpc, parse_rpc_table, parse_rpc_table_defaults,
+    parse_table_value,
 };
 
 #[inline(never)]
@@ -23,7 +23,7 @@ pub(crate) fn parse_nested_command(
         ("lease", "revoke") => parse_rpc_table(
             "lease.revoke",
             rest,
-            &[],
+            "",
             TableOpts {
                 pos_key: Some("lease_id"),
                 req_pos: true,
@@ -35,7 +35,7 @@ pub(crate) fn parse_nested_command(
         ("isolated-proxy", "revoke") => parse_rpc_table(
             "isolated_proxy.revoke",
             rest,
-            &[],
+            "",
             TableOpts {
                 pos_key: Some("proxy_id"),
                 req_pos: true,
@@ -46,12 +46,7 @@ pub(crate) fn parse_nested_command(
         ("isolated-proxy", "create") => parse_rpc_table_defaults(
             "isolated_proxy.create",
             rest,
-            &[
-                FlagSpec::new("--outbound", "outbound", FlagKind::Str),
-                FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
-                FlagSpec::new("--reason", "reason", FlagKind::Str),
-                FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
-            ],
+            "--outbound:s,--ttl=ttl_secs:u,--reason:s,--actor=actor_kind:s",
             TableOpts::EMPTY,
             &[
                 ("outbound", DefaultVal::Str("direct")),
@@ -66,21 +61,15 @@ pub(crate) fn parse_nested_command(
         ("mesh", "path-status" | "path-probe") => {
             crate::args_parse_wave81::parse_mesh_path_subcommand(sub, rest)
         }
-        ("mesh", "stealth" | "device-update" | "subnet" | "relay" | "pair-code") => {
-            crate::args_parse_v1_mesh::parse_mesh_v1_subcommand(sub, rest)
-        }
+        (
+            "mesh",
+            "stealth" | "device-update" | "subnet" | "relay" | "pair-code" | "ping"
+            | "transport-status" | "zero-vps-start" | "zero-vps-stop" | "zero-vps-peer",
+        ) => crate::args_parse_v1_mesh::parse_mesh_v1_subcommand(sub, rest),
         ("mesh", "expose") => {
             let mut val = parse_table_value(
                 rest,
-                &[
-                    FlagSpec::new("--peer", "allowed_peers", FlagKind::StrList),
-                    FlagSpec::new("--label", "label", FlagKind::Str),
-                    FlagSpec::new(
-                        "--allow-high-risk",
-                        "allow_high_risk",
-                        FlagKind::ConstBool(true),
-                    ),
-                ],
+                "--peer=allowed_peers:L,--label:s,--allow-high-risk:T",
                 TableOpts {
                     pos_key: Some("port"),
                     req_pos: true,
@@ -114,15 +103,7 @@ pub(crate) fn parse_nested_command(
         ("intent", "connect") => parse_rpc_table_defaults(
             "intent.connect",
             rest,
-            &[
-                FlagSpec::new("--region", "preferred_region", FlagKind::Str),
-                FlagSpec::new("--capability", "capability", FlagKind::Str),
-                FlagSpec::new("--qos", "qos_class", FlagKind::Str),
-                FlagSpec::new("--max-latency-ms", "max_latency_ms", FlagKind::U32),
-                FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
-                FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
-                FlagSpec::new("--reason", "reason", FlagKind::Str),
-            ],
+            "--region=preferred_region:s,--capability:s,--qos=qos_class:s,--max-latency-ms:3,--ttl=ttl_secs:u,--actor=actor_kind:s,--reason:s",
             TableOpts {
                 pos_key: Some("target"),
                 req_pos: true,
@@ -177,7 +158,7 @@ pub(crate) fn parse_nested_command(
         ("liquid", "route") => parse_rpc_table(
             "liquid.route",
             rest,
-            &[FlagSpec::new("--qos", "qos_class", FlagKind::Str)],
+            "--qos=qos_class:s",
             TableOpts {
                 pos_key: Some("target"),
                 req_pos: true,
@@ -187,20 +168,13 @@ pub(crate) fn parse_nested_command(
         ("route", "ladder-status") | ("route", "ladder") => parse_rpc_table(
             "route.ladder_status",
             rest,
-            &[
-                FlagSpec::new("--group", "group_id", FlagKind::Str),
-                FlagSpec::new("--group-id", "group_id", FlagKind::Str),
-                FlagSpec::new("--scope", "scope", FlagKind::Str),
-            ],
+            "--group=group_id:s,--group-id:s,--scope:s",
             TableOpts::EMPTY,
         ),
         ("route", "evolve-status") => parse_rpc_table(
             "route.evolve_status",
             rest,
-            &[
-                FlagSpec::new("--limit", "limit", FlagKind::U64),
-                FlagSpec::new("--target", "target", FlagKind::Str),
-            ],
+            "--limit:u,--target:s",
             TableOpts {
                 pos_key: Some("target"),
                 ..TableOpts::EMPTY
@@ -209,10 +183,7 @@ pub(crate) fn parse_nested_command(
         ("route", "evolve-reset") => parse_rpc_table(
             "route.evolve_reset",
             rest,
-            &[
-                FlagSpec::new("--target", "target", FlagKind::Str),
-                FlagSpec::new("--reason", "reason", FlagKind::Str),
-            ],
+            "--target:s,--reason:s",
             TableOpts {
                 pos_key: Some("target"),
                 default_actor: true,
@@ -222,17 +193,7 @@ pub(crate) fn parse_nested_command(
         ("route", "evolve-observe") => parse_rpc_table(
             "route.evolve_observe",
             rest,
-            &[
-                FlagSpec::new("--target", "target", FlagKind::Str),
-                FlagSpec::new("--exit", "exit_name", FlagKind::Str),
-                FlagSpec::new("--exit-name", "exit_name", FlagKind::Str),
-                FlagSpec::new("--tier", "ladder_tier", FlagKind::Str),
-                FlagSpec::new("--ttfb-ms", "ttfb_ms", FlagKind::U64),
-                FlagSpec::new("--loss-bps", "loss_bps", FlagKind::U64),
-                FlagSpec::new("--rst-count", "rst_count", FlagKind::U64),
-                FlagSpec::new("--dpi", "dpi_intercepted", FlagKind::BoolOptTrue),
-                FlagSpec::new("--now-ms", "now_ms", FlagKind::U64),
-            ],
+            "--target:s,--exit=exit_name:s,--exit-name:s,--tier=ladder_tier:s,--ttfb-ms:u,--loss-bps:u,--rst-count:u,--dpi=dpi_intercepted:B,--now-ms:u",
             TableOpts {
                 pos_key: Some("target"),
                 req_pos: true,
@@ -253,10 +214,7 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
         "killswitch" => {
             let params = parse_table_value(
                 args,
-                &[
-                    FlagSpec::new("--armed", "armed", FlagKind::Bool),
-                    FlagSpec::new("--healthy", "tunnel_healthy", FlagKind::Bool),
-                ],
+                "--armed:b,--healthy=tunnel_healthy:b",
                 TableOpts::EMPTY,
             )?;
             let method = if params.as_object().is_some_and(|m| !m.is_empty()) {
@@ -267,14 +225,7 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
             Ok(Commands::Rpc { method, params })
         }
         "scene" => {
-            let mut params = parse_table_value(
-                args,
-                &[
-                    FlagSpec::new("--ssid", "ssid", FlagKind::Str),
-                    FlagSpec::new("--interface", "interface", FlagKind::Str),
-                ],
-                TableOpts::EMPTY,
-            )?;
+            let mut params = parse_table_value(args, "--ssid:s,--interface:s", TableOpts::EMPTY)?;
             let method = if let Some(m) = params.as_object_mut()
                 && !m.is_empty()
             {
@@ -288,10 +239,7 @@ pub(crate) fn parse_misc_command(name: &str, args: &[String]) -> Result<Commands
         "heal" => parse_rpc_table_defaults(
             "heal.run",
             args,
-            &[
-                FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64),
-                FlagSpec::new("--min-kbps", "min_throughput_kbps", FlagKind::U32),
-            ],
+            "--timeout-ms:u,--min-kbps=min_throughput_kbps:3",
             TableOpts {
                 pos_key: Some("target"),
                 req_pos: true,

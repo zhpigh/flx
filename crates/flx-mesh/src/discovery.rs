@@ -4,12 +4,12 @@
 //! - Enforces P1-5 pre-eviction fast magic/length rejection, bounded per-IP & global PPS rate limits,
 //!   and anti-cross-IP `node_id` hijack protection alongside RSI #06 zero-trust DTO validation.
 
-use flx_core::VecMap;
+use flx_core::{JsonObj, VecMap};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::net::{TcpListener, UdpSocket};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -54,20 +54,6 @@ pub struct LanAnnounceFrame {
     pub transfer_port: u16,
     pub carriers: Vec<TransferCarrier>,
     pub announced_at_unix_ms: u64,
-}
-
-/// Untrusted UDP datagram ingress DTO (RSI #06).
-#[derive(Debug, Deserialize)]
-struct UntrustedLanAnnounceDto {
-    schema_version: String,
-    node_id: String,
-    device_name: String,
-    pubkey_fingerprint: String,
-    transfer_port: u16,
-    #[serde(default)]
-    carriers: Vec<String>,
-    #[serde(default)]
-    pubkey_verified: Option<bool>,
 }
 
 /// Bounded per-IP and global LAN peer registry with PPS rate limiting and anti-hijack guard (P1-5).
@@ -141,29 +127,38 @@ impl LanPeerRegistry {
             ));
         }
 
-        let dto: UntrustedLanAnnounceDto =
+        let raw_val: serde_json::Value =
             flx_core::parse_json_utf8(&datagram[ANNOUNCE_MAGIC.len()..])
                 .map_err(|e| TransferError::Protocol(format!("malformed announce json: {e}")))?;
+        let me = |e: flx_core::GuardrailError| TransferError::Protocol(e.to_string());
+        let o = JsonObj::from_value(&raw_val, false).map_err(me)?;
+        let schema_version = o.req_str("schema_version").map_err(me)?;
+        let node_id = o.req_str("node_id").map_err(me)?;
+        let device_name = o.req_str("device_name").map_err(me)?;
+        let pubkey_fingerprint = o.req_str("pubkey_fingerprint").map_err(me)?;
+        let transfer_port = o.req_u16("transfer_port").map_err(me)?;
+        let raw_carriers = o.opt_str_vec("carriers").map_err(me)?.unwrap_or_default();
+        let pubkey_verified = o.opt_bool("pubkey_verified").map_err(me)?;
 
-        if dto.schema_version != SOVEREIGN_TRANSFER_SCHEMA_V1 {
-            return Err(TransferError::InvalidSchema(dto.schema_version));
+        if schema_version != SOVEREIGN_TRANSFER_SCHEMA_V1 {
+            return Err(TransferError::InvalidSchema(schema_version));
         }
-        if dto.pubkey_verified == Some(true) {
+        if pubkey_verified == Some(true) {
             return Err(TransferError::UntrustedCaller(
                 "forged pubkey_verified".into(),
             ));
         }
-        if dto.transfer_port == 0 {
+        if transfer_port == 0 {
             return Err(TransferError::Protocol(
                 "transfer_port must be non-zero".into(),
             ));
         }
-        validate_announce_label(&dto.node_id, 96)?;
-        validate_announce_label(&dto.device_name, 64)?;
-        validate_announce_label(&dto.pubkey_fingerprint, 128)?;
+        validate_announce_label(&node_id, 96)?;
+        validate_announce_label(&device_name, 64)?;
+        validate_announce_label(&pubkey_fingerprint, 128)?;
 
-        let mut carriers = Vec::with_capacity(dto.carriers.len().min(5));
-        for raw in dto.carriers.iter().take(5) {
+        let mut carriers = Vec::with_capacity(raw_carriers.len().min(5));
+        for raw in raw_carriers.iter().take(5) {
             carriers.push(TransferCarrier::parse(raw)?);
         }
         if carriers.is_empty() {
@@ -175,11 +170,10 @@ impl LanPeerRegistry {
             self.last_evict_ms = now_unix_ms;
         }
 
-        if let Some(prev) = self.peers.get(&dto.node_id) {
+        if let Some(prev) = self.peers.get(&node_id) {
             let expired = now_unix_ms.saturating_sub(prev.last_seen_unix_ms) > self.ttl_ms;
             if !expired
-                && (prev.source_ip != source_ip
-                    || prev.pubkey_fingerprint != dto.pubkey_fingerprint)
+                && (prev.source_ip != source_ip || prev.pubkey_fingerprint != pubkey_fingerprint)
             {
                 return Err(TransferError::UntrustedCaller(
                     "cross-IP node_id hijack refused".into(),
@@ -187,12 +181,12 @@ impl LanPeerRegistry {
             }
             if expired {
                 let old_ip = prev.source_ip;
-                self.peers.remove(&dto.node_id);
+                self.peers.remove(&node_id);
                 decrement_ip_count(&mut self.per_ip_counts, old_ip);
             }
         }
 
-        if !self.peers.contains_key(&dto.node_id) {
+        if !self.peers.contains_key(&node_id) {
             if self.peers.len() >= MAX_DISCOVERED_PEERS {
                 return Err(TransferError::BudgetExceeded("LAN peers global cap".into()));
             }
@@ -204,16 +198,16 @@ impl LanPeerRegistry {
         }
 
         let peer = DiscoveredLanPeer {
-            node_id: dto.node_id.clone(),
-            device_name: dto.device_name,
-            pubkey_fingerprint: dto.pubkey_fingerprint,
+            node_id: node_id.clone(),
+            device_name,
+            pubkey_fingerprint,
             source_ip,
-            transfer_port: dto.transfer_port,
+            transfer_port,
             carriers,
             pubkey_verified: false,
             last_seen_unix_ms: now_unix_ms,
         };
-        self.peers.insert(dto.node_id, peer.clone());
+        self.peers.insert(node_id, peer.clone());
         Ok(peer)
     }
 

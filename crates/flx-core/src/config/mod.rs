@@ -1,4 +1,5 @@
 pub mod backup;
+pub(crate) mod backup_parse;
 pub mod clash;
 pub(crate) mod clash_dialer;
 mod clash_group_types;

@@ -5,80 +5,19 @@ use flx_daemon::{MAX_PIPE_CHUNK_B64_LEN, MAX_PIPE_CHUNK_BYTES};
 
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::unexpected_flag;
-use crate::args_table::{
-    FlagKind, FlagSpec, TableOpts, parse_blob_rpc, parse_rpc_table, parse_table_value,
-};
+use crate::args_table::{TableOpts, parse_blob_rpc, parse_rpc_table, parse_table_value};
 
-const OFFER_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--peer", "peer_id", FlagKind::Str),
-    FlagSpec::new("--peer-id", "peer_id", FlagKind::Str),
-    FlagSpec::new("--sender-peer", "sender_peer_id", FlagKind::Str),
-    FlagSpec::new("--sender-peer-id", "sender_peer_id", FlagKind::Str),
-    FlagSpec::new("--source", "source_path", FlagKind::Str),
-    FlagSpec::new("--source-path", "source_path", FlagKind::Str),
-    FlagSpec::new("--file-name", "file_name", FlagKind::Str),
-    FlagSpec::new("--name", "file_name", FlagKind::Str),
-    FlagSpec::new("--total-bytes", "total_bytes", FlagKind::U64),
-    FlagSpec::new("--size", "total_bytes", FlagKind::U64),
-    FlagSpec::new("--chunk-size", "chunk_size", FlagKind::U32),
-    FlagSpec::new("--sha256", "file_sha256", FlagKind::Str),
-    FlagSpec::new("--file-sha256", "file_sha256", FlagKind::Str),
-    FlagSpec::new("--ttl", "ttl_secs", FlagKind::U64),
-    FlagSpec::new("--ttl-secs", "ttl_secs", FlagKind::U64),
-    FlagSpec::new("--expires-at-ms", "expires_at_ms", FlagKind::U64),
-    FlagSpec::new("--circle-mac", "circle_mac", FlagKind::Str),
-    FlagSpec::new("--qos", "qos_class", FlagKind::Str),
-    FlagSpec::new("--qos-class", "qos_class", FlagKind::Str),
-];
+const OFFER_SPECS: &str = "--id=transfer_id:s,--transfer-id:s,--circle=circle_id:s,--circle-id:s,--peer=peer_id:s,--peer-id:s,--sender-peer=sender_peer_id:s,--sender-peer-id:s,--source=source_path:s,--source-path:s,--file-name:s,--name=file_name:s,--total-bytes:u,--size=total_bytes:u,--chunk-size:3,--sha256=file_sha256:s,--file-sha256:s,--ttl=ttl_secs:u,--ttl-secs:u,--expires-at-ms:u,--circle-mac:s,--qos=qos_class:s,--qos-class:s";
 
-const ACCEPT_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--dest-dir", "dest_dir", FlagKind::Str),
-    FlagSpec::new("--dest", "dest_dir", FlagKind::Str),
-    FlagSpec::new("--overwrite", "overwrite", FlagKind::BoolOptTrue),
-    FlagSpec::new("--circle-mac", "circle_mac", FlagKind::Str),
-];
+const ACCEPT_SPECS: &str = "--id=transfer_id:s,--transfer-id:s,--dest-dir:s,--dest=dest_dir:s,--overwrite:B,--circle-mac:s";
 
-const CHUNK_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--index", "chunk_index", FlagKind::U32),
-    FlagSpec::new("--chunk-index", "chunk_index", FlagKind::U32),
-    FlagSpec::new("--offset", "offset", FlagKind::U64),
-    FlagSpec::new("--data-file", "__blob_file", FlagKind::Str),
-    FlagSpec::new("--stdin", "__blob_stdin", FlagKind::ConstBool(true)),
-    FlagSpec::new("--data-b64", "__blob_inline", FlagKind::Str),
-    FlagSpec::new("--raw", "__blob_raw", FlagKind::ConstBool(true)),
-    FlagSpec::new("--sha256", "chunk_sha256", FlagKind::Str),
-    FlagSpec::new("--chunk-sha256", "chunk_sha256", FlagKind::Str),
-    FlagSpec::new("--circle-mac", "circle_mac", FlagKind::Str),
-    FlagSpec::new("--sender-peer", "sender_peer_id", FlagKind::Str),
-    FlagSpec::new("--sender-peer-id", "sender_peer_id", FlagKind::Str),
-    FlagSpec::new("--expires-at-ms", "expires_at_ms", FlagKind::U64),
-];
+const CHUNK_SPECS: &str = "--id=transfer_id:s,--transfer-id:s,--index=chunk_index:3,--chunk-index:3,--offset:u,--data-file=__blob_file:s,--stdin=__blob_stdin:T,--data-b64=__blob_inline:s,--raw=__blob_raw:T,--sha256=chunk_sha256:s,--chunk-sha256:s,--circle-mac:s,--sender-peer=sender_peer_id:s,--sender-peer-id:s,--expires-at-ms:u";
 
-const STATUS_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
-];
+const STATUS_SPECS: &str = "--id=transfer_id:s,--transfer-id:s";
 
-const LIST_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--state", "state", FlagKind::Str),
-    FlagSpec::new("--circle", "circle_id", FlagKind::Str),
-    FlagSpec::new("--circle-id", "circle_id", FlagKind::Str),
-    FlagSpec::new("--limit", "limit", FlagKind::U64),
-];
+const LIST_SPECS: &str = "--state:s,--circle=circle_id:s,--circle-id:s,--limit:u";
 
-const CANCEL_SPECS: &[FlagSpec] = &[
-    FlagSpec::new("--id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--transfer-id", "transfer_id", FlagKind::Str),
-    FlagSpec::new("--reason", "reason", FlagKind::Str),
-];
+const CANCEL_SPECS: &str = "--id=transfer_id:s,--transfer-id:s,--reason:s";
 
 #[inline(never)]
 pub(crate) fn parse_transfer_command(args: &[String]) -> Result<Commands, CliParseError> {

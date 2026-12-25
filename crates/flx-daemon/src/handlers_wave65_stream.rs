@@ -141,7 +141,7 @@ async fn handle_stream_rpc(
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
-            let page = match rt.stream_pipe.recv(owner.as_deref(), query).await {
+            let page = match Box::pin(rt.stream_pipe.recv(owner.as_deref(), query)).await {
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
@@ -206,7 +206,7 @@ async fn handle_stream_rpc(
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
-            let result = match rt.stream_pipe.status(owner.as_deref(), query).await {
+            let result = match Box::pin(rt.stream_pipe.status(owner.as_deref(), query)).await {
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
@@ -238,7 +238,7 @@ async fn handle_stream_rpc(
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };
-            let receipt = match rt.stream_pipe.feedback(owner.as_deref(), input).await {
+            let receipt = match Box::pin(rt.stream_pipe.feedback(owner.as_deref(), input)).await {
                 Ok(v) => v,
                 Err(err) => return err_env(cat, loc, step, err),
             };

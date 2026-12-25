@@ -1,6 +1,7 @@
 //! Standards-compliant HAR 1.2 exporter with mandatory defense-in-depth redaction.
 
-use serde_json::{Value, json};
+use crate::cjson as json;
+use serde_json::Value;
 
 use crate::capture::privacy::{
     CAPTURE_REDACTED, is_sensitive_query_key, looks_like_secret_value, redact_header_value,
@@ -15,16 +16,16 @@ use crate::capture::types::{HeaderPair, WaterfallEntry};
 /// `X-Api-Key`, `Token`, and sensitive query parameters are guaranteed to appear as `[REDACTED]`.
 pub fn export_har_1_2(entries: &[WaterfallEntry]) -> String {
     let har_entries: Vec<Value> = entries.iter().map(waterfall_entry_to_har).collect();
-    let root = json!({
-        "log": {
-            "version": "1.2",
-            "creator": {
-                "name": "flx",
-                "version": env!("CARGO_PKG_VERSION"),
-            },
-            "entries": har_entries,
-        }
+    let creator = json!({
+        "name": "flx",
+        "version": env!("CARGO_PKG_VERSION"),
     });
+    let log = json!({
+        "version": "1.2",
+        "creator": creator,
+        "entries": har_entries,
+    });
+    let root = json!({ "log": log });
     crate::to_compact_json_string(&root).unwrap_or_else(|_| {
         r#"{"log":{"version":"1.2","creator":{"name":"flx","version":"1.0.0"},"entries":[]}}"#
             .to_string()
@@ -53,51 +54,57 @@ fn waterfall_entry_to_har(e: &WaterfallEntry) -> Value {
         _ => -1,
     };
 
+    let empty_arr = Value::Array(Vec::new());
+    let req = json!({
+        "method": &e.method,
+        "url": safe_url,
+        "httpVersion": "HTTP/1.1",
+        "cookies": &empty_arr,
+        "headers": req_headers,
+        "queryString": query_string,
+        "headersSize": -1i64,
+        "bodySize": e.request_bytes,
+    });
+    let content = json!({
+        "size": e.response_bytes,
+        "mimeType": mime,
+    });
+    let resp = json!({
+        "status": status,
+        "statusText": status_text,
+        "httpVersion": "HTTP/1.1",
+        "cookies": &empty_arr,
+        "headers": resp_headers,
+        "content": content,
+        "redirectURL": "",
+        "headersSize": -1i64,
+        "bodySize": e.response_bytes,
+    });
+    let timings = json!({
+        "dns": dns,
+        "connect": connect,
+        "ssl": ssl,
+        "send": -1i64,
+        "wait": wait,
+        "receive": receive,
+    });
+    let flx_meta = json!({
+        "id": &e.id,
+        "host": &e.host,
+        "decrypted": e.decrypted,
+        "bypassed_reason": e.bypassed_reason.map(|r| r.as_str()),
+        "rewritten": e.rewritten,
+        "mocked": e.mocked,
+        "matched_rule_id": &e.matched_rule_id,
+    });
     json!({
         "startedDateTime": format_unix_ms_iso8601(e.started_at_ms),
         "time": total,
-        "request": {
-            "method": e.method,
-            "url": safe_url,
-            "httpVersion": "HTTP/1.1",
-            "cookies": [],
-            "headers": req_headers,
-            "queryString": query_string,
-            "headersSize": -1,
-            "bodySize": e.request_bytes,
-        },
-        "response": {
-            "status": status,
-            "statusText": status_text,
-            "httpVersion": "HTTP/1.1",
-            "cookies": [],
-            "headers": resp_headers,
-            "content": {
-                "size": e.response_bytes,
-                "mimeType": mime,
-            },
-            "redirectURL": "",
-            "headersSize": -1,
-            "bodySize": e.response_bytes,
-        },
-        "cache": {},
-        "timings": {
-            "dns": dns,
-            "connect": connect,
-            "ssl": ssl,
-            "send": -1,
-            "wait": wait,
-            "receive": receive,
-        },
-        "_flx": {
-            "id": e.id,
-            "host": e.host,
-            "decrypted": e.decrypted,
-            "bypassed_reason": e.bypassed_reason.map(|r| r.as_str()),
-            "rewritten": e.rewritten,
-            "mocked": e.mocked,
-            "matched_rule_id": e.matched_rule_id,
-        }
+        "request": req,
+        "response": resp,
+        "cache": json!({}),
+        "timings": timings,
+        "_flx": flx_meta,
     })
 }
 

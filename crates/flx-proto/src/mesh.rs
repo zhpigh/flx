@@ -4,10 +4,10 @@
 //! tailnet domains) and CGNAT virtual peer IPs (`100.64.0.0/10`) without ever hijacking default
 //! internet exit routing.
 
-use std::collections::BTreeMap;
 use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+use flx_core::VecMap;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_DERP_FRAME_PAYLOAD: usize = 16_384;
@@ -91,7 +91,7 @@ pub enum MeshRouteDecision {
 #[derive(Debug, Clone)]
 pub struct MeshOverlay {
     magic_dns_suffixes: Vec<String>,
-    peers_by_id: BTreeMap<String, MeshPeer>,
+    peers_by_id: VecMap<String, MeshPeer>,
     derp_policy: DerpRelayPolicy,
 }
 
@@ -99,7 +99,7 @@ impl Default for MeshOverlay {
     fn default() -> Self {
         Self {
             magic_dns_suffixes: vec!["ts.net".to_string()],
-            peers_by_id: BTreeMap::new(),
+            peers_by_id: VecMap::new(),
             derp_policy: DerpRelayPolicy::default(),
         }
     }
@@ -114,7 +114,7 @@ impl MeshOverlay {
             .collect();
         Self {
             magic_dns_suffixes: normalized,
-            peers_by_id: BTreeMap::new(),
+            peers_by_id: VecMap::new(),
             derp_policy,
         }
     }

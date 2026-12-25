@@ -6,67 +6,81 @@ use serde_json::Value;
 use crate::args::{CliParseError, Commands};
 use crate::args_parse::{Cursor, no_extra_pos, req_pos, split_flag, unexpected_flag};
 
-const M_ROUTE: u8 = 1;
 const M_ISSUE: u8 = 2;
 const M_REVOKE: u8 = 3;
 const M_VERIFY: u8 = 4;
 const M_DEV_REVOKE: u8 = 5;
 
-const METHODS: &[(&str, &str)] = &[
-    ("sync-status", "brain.sync.status"),
-    ("route-model", "brain.route_model"),
-    ("lease-issue", "brain.lease.issue"),
-    ("lease-revoke", "brain.lease.revoke"),
-    ("lease-verify", "brain.lease.verify"),
-    ("device-revoke", "brain.device.revoke"),
-];
+const METHODS_STR: &str = "\
+sync-status:brain.sync.status\n\
+route-model:brain.route_model\n\
+lease-issue:brain.lease.issue\n\
+lease-revoke:brain.lease.revoke\n\
+lease-verify:brain.lease.verify\n\
+device-revoke:brain.device.revoke";
 
-const STR_FLAGS: &[(u8, &str, &str)] = &[
-    (M_ROUTE, "--model", "model"),
-    (M_VERIFY, "--model", "model"),
-    (M_ROUTE, "--endpoint", "endpoint"),
-    (M_ROUTE, "--override", "override_mode"),
-    (M_ROUTE, "--override-mode", "override_mode"),
-    (M_ROUTE, "--group", "outbound_group_id"),
-    (M_ROUTE, "--group-id", "outbound_group_id"),
-    (M_ROUTE, "--outbound-group-id", "outbound_group_id"),
-    (M_ROUTE, "--scope", "scope"),
-    (M_ISSUE, "--kind", "kind"),
-    (M_ISSUE, "--subject", "subject_id"),
-    (M_ISSUE, "--subject-id", "subject_id"),
-    (M_ISSUE, "--device-id", "device_id"),
-    (M_ISSUE, "--parent-device-id", "parent_device_id"),
-    (M_ISSUE, "--api-slot", "api_slot_id"),
-    (M_ISSUE, "--circle-id", "circle_id"),
-    (M_DEV_REVOKE, "--circle-id", "circle_id"),
-    (M_REVOKE, "--reason", "reason"),
-    (M_DEV_REVOKE, "--reason", "reason"),
-    (M_VERIFY, "--lease-token", "token"),
-    (M_VERIFY, "--target-url", "target_url"),
-];
+const STR_FLAGS_STR: &str = "\
+1:--model:model\n\
+4:--model:model\n\
+1:--endpoint:endpoint\n\
+1:--override:override_mode\n\
+1:--override-mode:override_mode\n\
+1:--group:outbound_group_id\n\
+1:--group-id:outbound_group_id\n\
+1:--outbound-group-id:outbound_group_id\n\
+1:--scope:scope\n\
+2:--kind:kind\n\
+2:--subject:subject_id\n\
+2:--subject-id:subject_id\n\
+2:--device-id:device_id\n\
+2:--parent-device-id:parent_device_id\n\
+2:--api-slot:api_slot_id\n\
+2:--circle-id:circle_id\n\
+5:--circle-id:circle_id\n\
+3:--reason:reason\n\
+5:--reason:reason\n\
+4:--lease-token:token\n\
+4:--target-url:target_url";
 
-const BOOL_FLAGS: &[(u8, &str, &str, bool)] = &[
-    (M_ROUTE, "--privacy-sensitive", "privacy_sensitive", true),
-    (M_ISSUE, "--allow-tools", "pure_inference_no_tools", false),
-    (M_VERIFY, "--request-tools", "request_tools", true),
-    (M_VERIFY, "--request-shell", "request_shell", true),
-    (M_VERIFY, "--request-fs", "request_filesystem", true),
-    (M_VERIFY, "--request-raw-key", "request_raw_key", true),
-];
+const BOOL_FLAGS_STR: &str = "\
+1:--privacy-sensitive:privacy_sensitive:1\n\
+2:--allow-tools:pure_inference_no_tools:0\n\
+4:--request-tools:request_tools:1\n\
+4:--request-shell:request_shell:1\n\
+4:--request-fs:request_filesystem:1\n\
+4:--request-raw-key:request_raw_key:1";
+
+fn lookup_str_flag(mid: u8, flag: &str) -> Option<&'static str> {
+    for line in STR_FLAGS_STR.split('\n') {
+        let mut p = line.split(':');
+        if p.next()?.parse::<u8>().ok()? == mid && p.next()? == flag {
+            return p.next();
+        }
+    }
+    None
+}
+
+fn lookup_bool_flag(mid: u8, flag: &str) -> Option<(&'static str, bool)> {
+    for line in BOOL_FLAGS_STR.split('\n') {
+        let mut p = line.split(':');
+        if p.next()?.parse::<u8>().ok()? == mid && p.next()? == flag {
+            return Some((p.next()?, p.next()? == "1"));
+        }
+    }
+    None
+}
 
 #[inline(never)]
 pub(crate) fn parse_brain_command(args: &[String]) -> Result<Commands, CliParseError> {
     let Some((sub, rest)) = args.split_first() else {
         return Err(CliParseError::err("error: missing subcommand for 'brain'"));
     };
-    let Some((mid, &(_, method))) = METHODS
-        .iter()
-        .enumerate()
-        .find(|&(_, &(name, _))| name == sub.as_str())
-    else {
+    let Some((mid, method)) = METHODS_STR.split('\n').enumerate().find_map(|(idx, line)| {
+        let (name, m) = line.split_once(':')?;
+        (name == sub.as_str()).then_some((idx as u8, m))
+    }) else {
         return Err(unexpected_flag(sub));
     };
-    let mid = mid as u8;
     let mut cur = Cursor::new(rest);
     let mut pos: Vec<String> = Vec::new();
     let mut pairs: Vec<(&'static str, Value)> = Vec::new();
@@ -81,15 +95,12 @@ pub(crate) fn parse_brain_command(args: &[String]) -> Result<Commands, CliParseE
             continue;
         }
         let (f, v) = split_flag(tok);
-        if let Some(&(_, _, key)) = STR_FLAGS.iter().find(|&&(m, fl, _)| m == mid && fl == f) {
+        if let Some(key) = lookup_str_flag(mid, f) {
             has_kind |= key == "kind";
             has_subject |= key == "subject_id";
             has_token |= key == "token";
             pairs.push((key, Value::String(cur.take_val(f, v)?)));
-        } else if let Some(&(_, _, key, bval)) = BOOL_FLAGS
-            .iter()
-            .find(|&&(m, fl, _, _)| m == mid && fl == f)
-        {
+        } else if let Some((key, bval)) = lookup_bool_flag(mid, f) {
             pairs.push((key, Value::Bool(bval)));
         } else if mid == M_ISSUE && f == "--model" {
             models.push(Value::String(cur.take_val(f, v)?));

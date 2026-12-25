@@ -105,8 +105,7 @@ pub async fn send_sandbox_file(
     if ftype != FRAME_RESUME_PLAN {
         return Err(TransferError::Protocol("expected RESUME_PLAN".to_string()));
     }
-    let resume: WireResumeResponse = flx_core::parse_json_utf8(&resp_bytes)
-        .map_err(|e| TransferError::Protocol(format!("decode resume plan: {e}")))?;
+    let resume = WireResumeResponse::from_json_bytes(&resp_bytes)?;
 
     if resume.skip_zero_bytes || resume.missing_chunks.is_empty() {
         write_frame(&mut ctrl, FRAME_FINALIZE, manifest.transfer_id.as_bytes()).await?;
@@ -213,8 +212,7 @@ pub async fn send_sandbox_file(
             String::from_utf8_lossy(&body).to_string(),
         ));
     }
-    let _done: WireCompletePayload = flx_core::parse_json_utf8(&body)
-        .map_err(|e| TransferError::Protocol(format!("decode complete: {e}")))?;
+    let _done = WireCompletePayload::from_json_bytes(&body)?;
 
     Ok(SovereignTransferReceipt {
         transfer_id: manifest.transfer_id.clone(),

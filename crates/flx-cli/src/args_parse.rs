@@ -4,9 +4,7 @@ use flx_core::cjson as json;
 
 use crate::args::{Cli, CliParseError, Commands, DaemonArgs};
 use crate::args_parse_sub::{parse_misc_command, parse_nested_command};
-use crate::args_table::{
-    DefaultVal, FlagKind, FlagSpec, TableOpts, parse_empty_rpc, parse_rpc_table_defaults,
-};
+use crate::args_table::{DefaultVal, TableOpts, parse_empty_rpc, parse_rpc_table_defaults};
 
 const HELP_TEXT: &str = "flx / flxctl — flx Apache-2.0 single-core VPN & AI-safe network control plane\n\
 Usage: flx [OPTIONS] <COMMAND>\n\
@@ -269,7 +267,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "diagnose" => parse_rpc_table_defaults(
             "diagnose",
             args,
-            &[FlagSpec::new("--timeout-ms", "timeout_ms", FlagKind::U64)],
+            "--timeout-ms:u",
             TableOpts {
                 pos_key: Some("url"),
                 req_pos: true,
@@ -285,10 +283,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
             parse_rpc_table_defaults(
                 "mode.set",
                 mode_args,
-                &[
-                    FlagSpec::new("--actor", "actor_kind", FlagKind::Str),
-                    FlagSpec::new("--reason", "reason", FlagKind::Str),
-                ],
+                "--actor=actor_kind:s,--reason:s",
                 TableOpts {
                     pos_key: Some("mode"),
                     req_pos: true,
@@ -304,7 +299,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "confirm" => parse_rpc_table_defaults(
             "tx.confirm",
             args,
-            &[FlagSpec::new("--actor", "actor_kind", FlagKind::Str)],
+            "--actor=actor_kind:s",
             TableOpts {
                 pos_key: Some("tx_id"),
                 req_pos: true,
@@ -318,7 +313,7 @@ fn parse_command(name: &str, args: &[String]) -> Result<Commands, CliParseError>
         "rollback" => parse_rpc_table_defaults(
             "rollback",
             args,
-            &[FlagSpec::new("--reason", "reason", FlagKind::Str)],
+            "--reason:s",
             TableOpts {
                 pos_key: Some("snapshot_id"),
                 ..TableOpts::EMPTY

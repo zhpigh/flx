@@ -188,16 +188,22 @@ done < <(find "${BUILD_DIR}/classes" -name '*.class' | sort)
 "${BUILD_TOOLS_DIR}/zipalign" -f -p 4 "${BUILD_DIR}/unaligned.apk" "${BUILD_DIR}/aligned.apk"
 
 echo "==> [7/7] apksigner sign & verify"
-KEYSTORE="${BUILD_DIR}/flx-debug.keystore"
-keytool -genkeypair -noprompt \
-  -keystore "${KEYSTORE}" \
-  -storepass android \
-  -keypass android \
-  -alias flxdebug \
-  -keyalg RSA \
-  -keysize 2048 \
-  -validity 10000 \
-  -dname "CN=flx, OU=Android, O=flx, L=Local, S=Local, C=US" >/dev/null 2>&1
+KEYSTORE="${FLX_ANDROID_KEYSTORE:-${HOME}/.android/flx-debug.keystore}"
+mkdir -p "$(dirname "${KEYSTORE}")"
+if [[ ! -f "${KEYSTORE}" ]]; then
+  echo "    Generating persistent local Android debug keystore at ${KEYSTORE}"
+  keytool -genkeypair -noprompt \
+    -keystore "${KEYSTORE}" \
+    -storepass android \
+    -keypass android \
+    -alias flxdebug \
+    -keyalg RSA \
+    -keysize 2048 \
+    -validity 10000 \
+    -dname "CN=flx, OU=Android, O=flx, L=Local, S=Local, C=US" >/dev/null 2>&1
+else
+  echo "    Reusing persistent Android debug keystore at ${KEYSTORE}"
+fi
 
 "${BUILD_TOOLS_DIR}/apksigner" sign \
   --ks "${KEYSTORE}" \
