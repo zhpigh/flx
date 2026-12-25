@@ -240,6 +240,7 @@ const NON_ZH_PREFIXES: string[] = [
 ];
 
 const DYNAMIC_CACHE: Map<string, HarmonyCopyBundle> = new Map<string, HarmonyCopyBundle>();
+const DYNAMIC_V1_CACHE: Map<string, Record<string, string>> = new Map<string, Record<string, string>>();
 let loadingLanguageCode: string | null = null;
 
 export function getLoadingLanguageCode(): string | null {
@@ -343,10 +344,37 @@ export function registerDynamicHarmonyPack(code: string, packJson: string): bool
       langLoadingFmt: h['langLoadingFmt'] ?? BUILTIN_EN.langLoadingFmt
     };
     DYNAMIC_CACHE.set(canon, merged);
+    const v1Map = parsed['v1'] as Record<string, string> | undefined;
+    if (v1Map) {
+      DYNAMIC_V1_CACHE.set(canon, v1Map);
+    }
     return true;
   } catch {
     return false;
   }
+}
+
+export function isRtlLocale(locale: string): boolean {
+  const canon = normalizeHarmonyLocale(locale);
+  const cached = DYNAMIC_CACHE.get(canon);
+  if (cached) {
+    return cached.dir === 'rtl';
+  }
+  return canon === 'ar' || canon === 'fa' || canon === 'he';
+}
+
+export function translateHarmony(zh: string, en: string, locale: string): string {
+  const canon = normalizeHarmonyLocale(locale);
+  if (canon === 'zh-CN') {
+    return zh;
+  }
+  if (canon !== 'en' && canon !== 'system') {
+    const v1 = DYNAMIC_V1_CACHE.get(canon);
+    if (v1 && v1[zh]) {
+      return v1[zh];
+    }
+  }
+  return en;
 }
 
 export function resolveHarmonyCopy(locale: string): HarmonyCopyBundle {

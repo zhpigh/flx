@@ -208,6 +208,30 @@ public final class FlxIosLocaleStore: ObservableObject {
 
     public var isLoadingLanguagePack: Bool { loadingLanguageCode != nil }
 
+    public var isRtl: Bool {
+        let code = activeConcreteCode
+        if let pack = i18n.cachedPack(for: code) { return pack.isRtl }
+        return code == "ar" || code == "fa" || code == "he"
+    }
+
+    public var languageOptions: [FlxIosLanguageOption] {
+        _ = packRevision
+        return FlxIosDynamicI18n.standardCodes.map { code in
+            let label = code == "system"
+                ? t("系统", en: "System")
+                : FlxIosDynamicI18n.nativeSelfName(for: code)
+            return FlxIosLanguageOption(code: code, label: label)
+        }
+    }
+
+    public func tf(_ zh: String, en: String, _ args: String...) -> String {
+        var out = t(zh, en: en)
+        for (idx, val) in args.enumerated() {
+            out = out.replacingOccurrences(of: "{\(idx)}", with: val)
+        }
+        return out
+    }
+
     public var activeConcreteCode: String {
         let pref = FlxIosDynamicI18n.normalizeStandardCode(preference)
         if pref != "system" { return pref }

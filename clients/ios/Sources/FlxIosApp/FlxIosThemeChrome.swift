@@ -36,31 +36,12 @@ public struct FlxIosThemeModeIcon: View {
                 p.addLine(to: CGPoint(x: 12, y: 20))
             case .light:
                 p.addEllipse(in: CGRect(x: 8, y: 8, width: 8, height: 8))
-                let rays: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-                    (12, 2.5, 12, 4.5), (12, 19.5, 12, 21.5),
-                    (4.93, 4.93, 6.34, 6.34), (17.66, 17.66, 19.07, 19.07),
-                    (2.5, 12, 4.5, 12), (19.5, 12, 21.5, 12),
-                    (4.93, 19.07, 6.34, 17.66), (17.66, 6.34, 19.07, 4.93)
-                ]
-                for (x1, y1, x2, y2) in rays {
-                    p.move(to: CGPoint(x: x1, y: y1))
-                    p.addLine(to: CGPoint(x: x2, y: y2))
+                for (x1, y1, x2, y2) in [(12, 2.5, 12, 4.5), (12, 19.5, 12, 21.5), (4.93, 4.93, 6.34, 6.34), (17.66, 17.66, 19.07, 19.07), (2.5, 12, 4.5, 12), (19.5, 12, 21.5, 12), (4.93, 19.07, 6.34, 17.66), (17.66, 6.34, 19.07, 4.93)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+                    p.move(to: CGPoint(x: x1, y: y1)); p.addLine(to: CGPoint(x: x2, y: y2))
                 }
             case .dark:
-                p.addArc(
-                    center: CGPoint(x: 12.6145, y: 11.3855),
-                    radius: 8.2,
-                    startAngle: .degrees(22.32),
-                    endAngle: .degrees(-112.32),
-                    clockwise: false
-                )
-                p.addArc(
-                    center: CGPoint(x: 14.85, y: 9.15),
-                    radius: 7.5660,
-                    startAngle: .degrees(-135),
-                    endAngle: .degrees(45),
-                    clockwise: true
-                )
+                p.addArc(center: CGPoint(x: 12.6145, y: 11.3855), radius: 8.2, startAngle: .degrees(22.32), endAngle: .degrees(-112.32), clockwise: false)
+                p.addArc(center: CGPoint(x: 14.85, y: 9.15), radius: 7.5660, startAngle: .degrees(-135), endAngle: .degrees(45), clockwise: true)
                 p.closeSubpath()
             }
             context.stroke(p, with: .color(color), style: style)
@@ -192,34 +173,31 @@ public struct FlxIosMobileTopChromeBar<Trailing: View>: View {
 public struct FlxIosIpadTopStatusChrome: View {
     @Environment(\.displayScale) private var displayScale
     private let palette: FlxIosPalette
-
-    public init(palette: FlxIosPalette) {
-        self.palette = palette
-    }
-
+    public init(palette: FlxIosPalette) { self.palette = palette }
     public var body: some View {
         VStack(spacing: 0) {
-            Color.clear
-                .frame(height: 0)
-            Rectangle()
-                .fill(palette.borderHairline.color)
-                .frame(height: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
+            Color.clear.frame(height: 0)
+            Rectangle().fill(palette.borderHairline.color).frame(height: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
         }
         .background(palette.systemBarBg.color.ignoresSafeArea(edges: .top))
     }
 }
 
-/// Bottom 5-tab bar chrome for iPhone (Light `#FFFFFF` / Dark `#131313`)
-/// separated cleanly from `#ECECEC` / `#0A0A0A` content canvas by a crisp top hairline border.
+/// Bottom 4-tab bar chrome for iPhone (`首页 / 代理 / 组网 / 设置`; Feedback lives on the
+/// draggable monochrome 40pt floating bubble) with localized labels and press feedback.
 public struct FlxIosMobileBottomTabBar: View {
     @Environment(\.displayScale) private var displayScale
+    @ObservedObject private var localeStore: FlxIosLocaleStore
     @Binding private var selectedTab: FlxIosTab
     private let palette: FlxIosPalette
 
-    public init(selectedTab: Binding<FlxIosTab>, palette: FlxIosPalette) {
+    @MainActor public init(selectedTab: Binding<FlxIosTab>, palette: FlxIosPalette, localeStore: FlxIosLocaleStore? = nil) {
         self._selectedTab = selectedTab
         self.palette = palette
+        self.localeStore = localeStore ?? FlxIosLocaleStore()
     }
+
+    private var phoneTabs: [FlxIosTab] { [.home, .proxy, .mesh, .settings] }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -228,7 +206,7 @@ public struct FlxIosMobileBottomTabBar: View {
                 .frame(height: FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale))
 
             HStack(spacing: 4) {
-                ForEach(FlxIosTab.allCases) { tab in
+                ForEach(phoneTabs) { tab in
                     let isSelected = (selectedTab == tab)
                     Button(action: { selectedTab = tab }) {
                         VStack(spacing: 3) {
@@ -244,7 +222,7 @@ public struct FlxIosMobileBottomTabBar: View {
                         .frame(maxWidth: .infinity, minHeight: FlxMobileMetrics.minTouchTargetPt)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(FlxIosPressFeedbackStyle())
                 }
             }
             .padding(.horizontal, 8)
@@ -266,26 +244,61 @@ public struct FlxIosMobileBottomTabBar: View {
 
     private func tabTitle(for tab: FlxIosTab) -> String {
         switch tab {
-        case .home: return "Home"
-        case .proxy: return "Proxy"
-        case .mesh: return "Mesh"
-        case .feedback: return "Feedback"
-        case .settings: return "Settings"
+        case .home: return localeStore.t("首页", en: "Home")
+        case .proxy: return localeStore.t("代理", en: "Proxy")
+        case .mesh: return localeStore.t("组网", en: "Mesh")
+        case .feedback: return localeStore.t("反馈", en: "Feedback")
+        case .settings: return localeStore.t("设置", en: "Settings")
         }
+    }
+}
+
+/// Draggable monochrome 40pt Feedback floating bubble for iPhone (keeps v1 speech bubble icon).
+public struct FlxIosFeedbackBubble: View {
+    private let palette: FlxIosPalette
+    private let accessibilityTitle: String
+    private let onTap: () -> Void
+    @State private var dragOffset: CGSize = .zero
+
+    public init(palette: FlxIosPalette, accessibilityTitle: String, onTap: @escaping () -> Void) {
+        self.palette = palette
+        self.accessibilityTitle = accessibilityTitle
+        self.onTap = onTap
+    }
+
+    public var body: some View {
+        Button(action: onTap) {
+            Image(systemName: "bubble.left")
+                .font(.system(size: 16, weight: .regular))
+                .foregroundColor(palette.textPrimary.color)
+                .frame(width: 40, height: 40)
+                .background(palette.bgElevated.color, in: Circle())
+                .overlay(Circle().strokeBorder(palette.borderStrong.color, lineWidth: 0.5))
+        }
+        .buttonStyle(FlxIosPressFeedbackStyle())
+        .accessibilityLabel(accessibilityTitle)
+        .offset(dragOffset)
+        .gesture(
+            DragGesture().onChanged { val in
+                dragOffset = val.translation
+            }
+        )
     }
 }
 
 /// Adaptive iPadOS full-bleed sidebar (3 primary nav + footer Feedback/Settings + frameless-above quick theme switcher).
 public struct FlxIosIpadSidebar: View {
     @ObservedObject private var themeStore: FlxIosThemeStore
+    @ObservedObject private var localeStore: FlxIosLocaleStore
     private let palette: FlxIosPalette
     @Binding private var selectedTab: FlxIosTab
     @Binding private var isCollapsed: Bool
     private let onFeedback: () -> Void
     private let onSettings: () -> Void
 
-    public init(
+    @MainActor public init(
         themeStore: FlxIosThemeStore,
+        localeStore: FlxIosLocaleStore? = nil,
         palette: FlxIosPalette,
         selectedTab: Binding<FlxIosTab>,
         isCollapsed: Binding<Bool>,
@@ -293,6 +306,7 @@ public struct FlxIosIpadSidebar: View {
         onSettings: @escaping () -> Void
     ) {
         self.themeStore = themeStore
+        self.localeStore = localeStore ?? FlxIosLocaleStore()
         self.palette = palette
         self._selectedTab = selectedTab
         self._isCollapsed = isCollapsed
@@ -315,8 +329,8 @@ public struct FlxIosIpadSidebar: View {
                         .font(.system(size: 13))
                         .foregroundColor(palette.textSecondary.color)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isCollapsed ? "Expand sidebar" : "Collapse sidebar")
+                .buttonStyle(FlxIosPressFeedbackStyle())
+                .accessibilityLabel(isCollapsed ? localeStore.t("展开侧边栏", en: "Expand sidebar") : localeStore.t("收起侧边栏", en: "Collapse sidebar"))
             }
             .padding(.horizontal, isCollapsed ? 4 : 10)
             .padding(.vertical, 14)
@@ -328,9 +342,9 @@ public struct FlxIosIpadSidebar: View {
                 }
             }
             Spacer()
-            sidebarRow(title: "Feedback", icon: "bubble.left", active: false, action: onFeedback)
-            sidebarRow(title: "Settings", icon: "slider.horizontal.3", active: false, action: onSettings)
-            FlxIosSidebarThemeSwitcher(themeStore: themeStore, palette: palette, isCollapsed: isCollapsed)
+            sidebarRow(title: localeStore.t("反馈", en: "Feedback"), icon: "bubble.left", active: false, action: onFeedback)
+            sidebarRow(title: localeStore.t("设置", en: "Settings"), icon: "slider.horizontal.3", active: false, action: onSettings)
+            FlxIosSidebarThemeSwitcher(themeStore: themeStore, palette: palette, isCollapsed: isCollapsed, locale: localeStore.activeConcreteCode)
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 8)
@@ -341,7 +355,7 @@ public struct FlxIosIpadSidebar: View {
     private func sidebarRow(title: String, icon: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 14))
+                Image(systemName: icon).font(.system(size: 14, weight: .regular))
                 if !isCollapsed {
                     Text(title).font(.system(size: 13, weight: active ? .semibold : .regular))
                 }
@@ -352,27 +366,21 @@ public struct FlxIosIpadSidebar: View {
             .background(active ? palette.bgSidebarActive.color : Color.clear)
             .clipShape(RoundedRectangle(cornerRadius: 7))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlxIosPressFeedbackStyle())
         .accessibilityLabel(title)
     }
 
     private func mapNavToTab(_ item: FlxV1NavItem) -> FlxIosTab {
-        switch item {
-        case .home: return .home
-        case .proxy: return .proxy
-        case .mesh: return .mesh
-        case .feedback: return .feedback
-        case .settings: return .settings
-        }
+        FlxIosTab(rawValue: item.rawValue) ?? .home
     }
 
     private func navTitle(_ item: FlxV1NavItem) -> String {
         switch item {
-        case .home: return "Home"
-        case .proxy: return "Proxy"
-        case .mesh: return "Mesh"
-        case .feedback: return "Feedback"
-        case .settings: return "Settings"
+        case .home: return localeStore.t("首页", en: "Home")
+        case .proxy: return localeStore.t("代理", en: "Proxy")
+        case .mesh: return localeStore.t("组网", en: "Mesh")
+        case .feedback: return localeStore.t("反馈", en: "Feedback")
+        case .settings: return localeStore.t("设置", en: "Settings")
         }
     }
 

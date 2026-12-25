@@ -1,60 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { window } from '@kit.ArkUI';
+import { FlxHarmonyPalette, FlxThemeId, buildSystemBarProperties, resolveHarmonyPalette } from '../theme/FlxThemeTokens';
 import {
-  FlxHarmonyPalette, FlxThemeId, buildSystemBarProperties, resolveHarmonyPalette
-} from '../theme/FlxThemeTokens';
-import { FLX_YOUKUN_MOTION_SPEC, FlxYoukunMotionThrottle } from '../theme/FlxYoukunMotion';
-import {
-  AUTO_FASTEST_OUTBOUND, FLX_UI_ROUTING_MODES, FlxForegroundMode, FlxMeshPeer, FlxNodePolicy,
+  AUTO_FASTEST_OUTBOUND, FlxForegroundMode, FlxMeshPeer, FlxNodePolicy, FlxNodeStrategy,
   FlxOutboundNode, FlxPermanentPairCode, FlxSubShareRequest, FlxSubscriptionSummary, FlxUserRule,
   normalizeForegroundMode, resolveAutoFastest
 } from '../model/FlxWave18Models';
-import { HarmonyCopyBundle, resolveHarmonyCopy } from '../i18n/FlxHarmonyI18n';
+import { HarmonyCopyBundle, isRtlLocale, resolveHarmonyCopy, translateHarmony } from '../i18n/FlxHarmonyI18n';
+import { FlxHarmonyRpcClient } from '../rpc/FlxHarmonyRpcClient';
+import { FlxHarmonyRpcV1 } from '../rpc/FlxHarmonyRpcV1';
 import { FlxNodesPanel } from './FlxNodesPanel';
 import { FlxRulesPanel } from './FlxRulesPanel';
 import { FlxMeshPanel } from './FlxMeshPanel';
 import { FlxV1SettingsPanel, FlxV1ZeroTabFeedbackPanel } from './FlxV1Panels';
+import { FlxMainOverlays } from './FlxMainOverlays';
 import { FlxPairTab } from '../model/FlxNearbyPairModels';
 import {
-  FlxHarmonyMeshEmptyCard, FlxHarmonyMobileProxyHero, FlxHarmonyProxyEmptyCard,
-  FlxHarmonySceneZeroPanel, FlxHarmonyToastOverlay
+  FlxHarmonyMeshEmptyCard, FlxHarmonyMobileProxyHero, FlxHarmonyProxyEmptyCard, FlxHarmonySceneZeroPanel
 } from './FlxHomeEmptyPanels';
-import { FlxPairModal } from './FlxPairModal';
-import { FlxDesktopSidebar, FlxMobileBottomTabBar, FlxMobileTopChromeHeader } from './FlxThemeChrome';
 import {
-  FlxActiveExitSummary, FlxCircle, FlxOutboundGroup, computeActiveExitSummary, createDefaultPersonalCircle
-} from '../model/FlxWave3031Models';
+  FlxDesktopSidebar, FlxHarmonyFeedbackBubble, FlxMobileBottomTabBar, FlxMobileTopChromeHeader, localizedNavLabel
+} from './FlxThemeChrome';
+import { FlxCircle, FlxOutboundGroup, createDefaultPersonalCircle } from '../model/FlxWave3031Models';
 import {
-  FlxHarmonyReleaseScope, FlxHomeSummaryCell, FlxMeshSelfDeviceConfig, FlxOpenAccessConfig,
-  FlxRemoteRuleSet, FlxSubFetchVia, FlxSubUserAgent, FlxV1NavTab, FlxV1SettingsTab,
+  FlxAuditEntry, FlxDesktopStartupPrefs, FlxFallbackRule, FlxHarmonyReleaseScope, FlxHomeSummaryCell,
+  FlxMeshSelfDeviceConfig, FlxMobileBgPrefs, FlxOpenAccessConfig, FlxRemoteRuleSet, FlxRuleGroup,
+  FlxSubFetchVia, FlxSubUserAgent, FlxSubscriptionItem, FlxV1NavTab, FlxV1SettingsTab,
   FlxZeroTabFeedbackDraft, HarmonyFormFactor, buildHomeSummaryCells, createDefaultMeshSelfConfig,
-  resolveHarmonyV1Scope
+  createDefaultRuleGroups, detectUniversalInput, resolveHarmonyV1Scope
 } from '../model/FlxV1Models';
 
-interface DistributedProfilePayload {
-  schemaVersion: number;
-  routingMode: FlxForegroundMode;
-  selectedOutbound: string;
-  themeId: FlxThemeId;
-  locale: string;
-}
-
 /**
- * Responsive HarmonyOS NEXT ArkUI V1 root page supporting 3-way form factors:
- * - `phone`: 5 bottom tabs (`home | proxy | mesh | feedback | settings`), Home 2x2 3-line uniform grid,
- *   Open Access HTTP-only, hides desktop System Proxy | Virtual NIC toggle.
- * - `tablet`: full-bleed 3-nav sidebar (`home | proxy | mesh` + footer `feedback | settings`),
- *   pushed 6-tab Settings, 4-column 3-line Home summary, hides desktop proxy/TUN toggle.
- * - `2in1` PC: full-bleed 3-nav sidebar, pushed 6-tab Settings, 4-column 3-line Home summary,
- *   Desktop `System Proxy | Virtual NIC` toggle, stdio+HTTP+CLI Open Access.
+ * Responsive HarmonyOS NEXT ArkUI V1 root page (`phone` / `tablet` / `2in1` PC):
+ * - Phone: 4 localized bottom tabs (`首页/代理/组网/设置`) + draggable `40vp` Feedback bubble + top-right `[ + ]` menu.
+ * - Tablet / 2in1 PC: full-bleed vector sidebar, `[总览 | 拓扑]`, 2in1 PC tray popover, pushed 6-tab Settings.
+ * - Full RTL (`Direction.Rtl`), 3-mode + 3-strategy anchored `.bindMenu(...)` popovers, closed-loop modals & real RPC wiring.
  */
 @Entry
 @Component
 struct FlxMainPage {
+  private readonly rpcClient: FlxHarmonyRpcClient = new FlxHarmonyRpcClient(0n);
+  private readonly rpcV1: FlxHarmonyRpcV1 = new FlxHarmonyRpcV1(this.rpcClient);
+
   @State formFactor: HarmonyFormFactor = 'phone';
   @State activeTab: FlxV1NavTab = 'home';
   @State proxySubTab: number = 0;
+  @State homeViewMode: 'overview' | 'topology' = 'overview';
   @State settingsOpen: boolean = false;
   @State settingsTab: FlxV1SettingsTab = 'general';
   @State isSidebarCollapsed: boolean = false;
@@ -62,18 +54,28 @@ struct FlxMainPage {
   @State @Watch('syncSystemBarChrome') systemDark: boolean = false;
   @State connected: boolean = false;
   @State routingMode: FlxForegroundMode = 'rule';
+  @State nodeStrategy: FlxNodeStrategy = 'fastest';
   @State virtualNicEnabled: boolean = true;
   @State selectedOutbound: string = AUTO_FASTEST_OUTBOUND;
-  @State locale: string = 'zh-Hans';
-  @State brandSurged: boolean = false;
-  @State reduceMotion: boolean = false;
-  private brandThrottle: FlxYoukunMotionThrottle = new FlxYoukunMotionThrottle();
+  @State locale: string = 'zh-CN';
+  @State degradedVpnBanner: boolean = false;
 
   @State subFetchVia: FlxSubFetchVia = 'auto';
   @State subUserAgent: FlxSubUserAgent = 'flx';
+  @State subscriptions: FlxSubscriptionItem[] = [{
+    id: 'sub-primary', name: 'Primary', url: 'https://sub.example.com/flx',
+    nodeNames: ['JP-Tokyo-01', 'SG-Marina-01'], fetchVia: 'auto', userAgent: 'flx',
+    usedGb: 42, totalGb: 200, expiresDays: 28, syncError: '', expanded: true
+  }];
+  @State ruleGroups: FlxRuleGroup[] = createDefaultRuleGroups();
+  @State activeRuleGroupId: string = 'default';
+  @State fallbackRule: FlxFallbackRule = { action: 'proxy', exitTarget: AUTO_FASTEST_OUTBOUND, strategy: 'fastest' };
   @State remoteRuleSets: FlxRemoteRuleSet[] = [];
   @State openAccess: FlxOpenAccessConfig = { stdioEnabled: true, httpEnabled: false, httpPort: 7891, timeoutSec: 30, httpLanCircles: [], cliInstalled: false };
   @State meshSelf: FlxMeshSelfDeviceConfig = createDefaultMeshSelfConfig();
+  @State mobileBgPrefs: FlxMobileBgPrefs = { backgroundKeepalive: true, seamlessRoamSelfHeal: true };
+  @State desktopStartupPrefs: FlxDesktopStartupPrefs = { launchAtLogin: false, silentToTray: true, onCloseAction: 'tray', trayShowSpeed: true };
+  @State auditEntries: FlxAuditEntry[] = [{ id: 'a-1', timestamp: '12:00', actor: 'human', action: 'mode.set', detail: 'rule' }];
   @State feedbackDraft: FlxZeroTabFeedbackDraft = { text: '', screenshots: [], contact: '', includeDiagnostics: true, previewDiagnostics: false };
   @State nodes: FlxOutboundNode[] = [
     { name: 'JP-Tokyo-01', server: '203.0.113.10', port: 443, protocol: 'VLESS', regionIso: 'JP', group: 'Primary', lastRttMs: 36, isBuiltin: false, isInfoNode: false },
@@ -90,211 +92,236 @@ struct FlxMainPage {
   @State outboundGroups: FlxOutboundGroup[] = [];
   @State showPairModal: boolean = false;
   @State pairInitialTab: FlxPairTab = 'join';
+  @State showAddUniversalModal: boolean = false;
+  @State showQrModal: boolean = false;
+  @State showRuleDbModal: boolean = false;
+  @State showFeedbackModal: boolean = false;
+  @State showTrayPopover: boolean = false;
+  @State editingDeviceId: string = '';
   @State toastText: string = '';
 
   aboutToAppear(): void {
     const storedDark = AppStorage.get<boolean>('flxSystemDark');
-    if (storedDark !== undefined) {
-      this.systemDark = storedDark;
-    }
+    if (storedDark !== undefined) { this.systemDark = storedDark; }
     this.syncSystemBarChrome();
   }
-
-  private showToast(msg: string): void {
-    this.toastText = msg;
-    setTimeout(() => {
-      if (this.toastText === msg) {
-        this.toastText = '';
-      }
-    }, 2000);
+  private t(zh: string, en: string): string { return translateHarmony(zh, en, this.locale); }
+  private showToast(msg: string): void { this.toastText = msg; setTimeout(() => { if (this.toastText === msg) { this.toastText = ''; } }, 2000); }
+  private recordAudit(action: string, detail: string): void {
+    this.auditEntries = [{ id: `a-${Date.now()}`, timestamp: 'now', actor: 'human', action: action, detail: detail }, ...this.auditEntries];
   }
-
-  private openPairModal(tab: FlxPairTab): void {
-    this.pairInitialTab = tab;
-    this.showPairModal = true;
+  private setModeAndSync(mode: FlxForegroundMode): void {
+    this.routingMode = normalizeForegroundMode(mode);
+    this.rpcClient.setMode(this.routingMode, this.locale);
+    this.recordAudit('mode.set', this.routingMode);
   }
-
-  private isEnglish(): boolean {
-    return this.locale.toLowerCase().startsWith('en');
+  private submitUniversalInput(raw: string, name: string): void {
+    const kind = detectUniversalInput(raw);
+    if (kind === 'mesh_pair') { this.showAddUniversalModal = false; this.pairInitialTab = 'join'; this.showPairModal = true; return; }
+    const label = name.trim() || (kind === 'subscription' ? 'New Sub' : 'Imported Node');
+    if (kind === 'subscription') {
+      this.rpcV1.subFetch(raw.trim(), label, this.subFetchVia, this.subUserAgent, this.locale);
+      this.subscriptions = [...this.subscriptions, {
+        id: `sub-${Date.now()}`, name: label, url: raw.trim(), nodeNames: [`${label}-01`],
+        fetchVia: this.subFetchVia, userAgent: this.subUserAgent, usedGb: 0, totalGb: 100, expiresDays: 30, syncError: '', expanded: true
+      }];
+    }
+    this.nodes = [...this.nodes, {
+      name: `${label}-01`, server: '203.0.113.50', port: 443, protocol: 'VLESS', regionIso: 'SG',
+      group: label, lastRttMs: 32, isBuiltin: false, isInfoNode: false
+    }];
+    this.connected = true; this.showAddUniversalModal = false;
+    this.recordAudit('sub.add', label);
+    this.showToast(this.t('已添加并切换至活跃节点', 'Added and switched to active node'));
   }
-
   private syncSystemBarChrome(): void {
     AppStorage.setOrCreate<FlxThemeId>('flxThemePreference', this.themePreference);
     const mainWin = AppStorage.get<window.Window>('flxMainWindow');
-    if (!mainWin) {
-      return;
-    }
+    if (!mainWin) return;
     const props = buildSystemBarProperties(this.currentPalette());
     mainWin.setWindowSystemBarProperties({
-      statusBarColor: props.statusBarColor,
-      statusBarContentColor: props.statusBarContentColor,
-      navigationBarColor: props.navigationBarColor,
-      navigationBarContentColor: props.navigationBarContentColor
-    }).catch(() => {
-      // Ignore transient window lifecycle errors.
-    });
+      statusBarColor: props.statusBarColor, statusBarContentColor: props.statusBarContentColor,
+      navigationBarColor: props.navigationBarColor, navigationBarContentColor: props.navigationBarContentColor
+    }).catch(() => {});
   }
-
-  private currentPalette(): FlxHarmonyPalette {
-    return resolveHarmonyPalette(this.themePreference, this.systemDark);
-  }
-
-  private currentCopy(): HarmonyCopyBundle {
-    return resolveHarmonyCopy(this.locale);
-  }
-
-  private currentScope(): FlxHarmonyReleaseScope {
-    return resolveHarmonyV1Scope(this.formFactor);
-  }
-
+  private currentPalette(): FlxHarmonyPalette { return resolveHarmonyPalette(this.themePreference, this.systemDark); }
+  private currentCopy(): HarmonyCopyBundle { return resolveHarmonyCopy(this.locale); }
+  private currentScope(): FlxHarmonyReleaseScope { return resolveHarmonyV1Scope(this.formFactor); }
   private homeSummaryCells(): FlxHomeSummaryCell[] {
     const fastest = resolveAutoFastest(this.nodes, this.policies);
-    return buildHomeSummaryCells(
-      this.connected,
-      this.routingMode,
-      this.selectedOutbound,
-      fastest,
-      this.nodes.length,
-      this.rules.length
-    );
-  }
-
-  private activeExitSummary(): FlxActiveExitSummary {
-    return computeActiveExitSummary(this.outboundGroups, this.circles);
-  }
-
-  exportDistributedPayload(): string {
-    const payload: DistributedProfilePayload = {
-      schemaVersion: 2,
-      routingMode: normalizeForegroundMode(this.routingMode),
-      selectedOutbound: this.selectedOutbound,
-      themeId: this.themePreference,
-      locale: this.locale
-    };
-    return JSON.stringify(payload);
-  }
-
-  private triggerYoukunBrandMotion(): void {
-    if (!this.brandThrottle.canTrigger(Date.now(), this.reduceMotion)) return;
-    this.brandSurged = true;
-    setTimeout(() => { this.brandSurged = false; }, Math.round(FLX_YOUKUN_MOTION_SPEC.durationMs * 0.38));
+    return buildHomeSummaryCells(this.connected, this.routingMode, this.selectedOutbound, fastest, this.nodes.length, this.rules.length, this.nodeStrategy, this.locale);
   }
 
   @Builder
-  summaryCell(cell: FlxHomeSummaryCell, palette: FlxHarmonyPalette) {
+  private summaryCell(cell: FlxHomeSummaryCell, palette: FlxHarmonyPalette) {
     Column({ space: 3 }) {
-      Text(cell.line1Label).fontSize(10.5).fontColor(palette.textMuted).maxLines(1)
+      Row() {
+        Text(cell.line1Label).fontSize(10.5).fontColor(palette.textMuted).maxLines(1)
+        Blank()
+        Text(cell.id === 'exit' ? '\u203A' : '\u2304').fontSize(11).fontColor(palette.textMuted)
+      }.width('100%')
       Text(cell.line2Value).fontSize(13).fontWeight(FontWeight.Medium).fontColor(palette.textPrimary).maxLines(1)
       Text(cell.line3Detail).fontSize(10.5).fontColor(palette.textSecondary).maxLines(1)
     }
-    .padding(11)
-    .layoutWeight(1)
-    .alignItems(HorizontalAlign.Start)
+    .padding(11).layoutWeight(1).alignItems(HorizontalAlign.Start)
+    .onClick(() => { if (cell.id === 'exit') { this.activeTab = 'proxy'; } })
+    .bindMenu(cell.id === 'mode' ? [
+      { value: this.t('规则', 'Rule'), action: () => { this.setModeAndSync('rule'); } },
+      { value: this.t('全局', 'Global'), action: () => { this.setModeAndSync('global'); } },
+      { value: this.t('直连', 'Direct'), action: () => { this.setModeAndSync('direct'); } }
+    ] : (cell.id === 'strategy' ? [
+      { value: this.t('速度优先', 'Fastest'), action: () => { this.nodeStrategy = 'fastest'; this.rpcClient.selectAutoFastest(this.locale); } },
+      { value: this.t('故障转移', 'Failover'), action: () => { this.nodeStrategy = 'failover'; } },
+      { value: this.t('随机均衡', 'Load Balance'), action: () => { this.nodeStrategy = 'random'; } }
+    ] : (cell.id === 'scope' ? [
+      { value: this.t('全部节点', 'All Nodes'), action: () => { this.selectedOutbound = AUTO_FASTEST_OUTBOUND; } },
+      { value: this.t('按订阅', 'By Subscription'), action: () => { this.activeTab = 'proxy'; } },
+      { value: this.t('按地区', 'By Region'), action: () => { this.activeTab = 'proxy'; } },
+      { value: this.t('按协议', 'By Protocol'), action: () => { this.activeTab = 'proxy'; } }
+    ] : [])))
   }
 
   @Builder
-  homeTabContent(
-    palette: FlxHarmonyPalette,
-    copy: HarmonyCopyBundle,
-    scope: FlxHarmonyReleaseScope,
-    cells: FlxHomeSummaryCell[],
-    activeExits: FlxActiveExitSummary
-  ) {
+  private homeTabContent(palette: FlxHarmonyPalette, scope: FlxHarmonyReleaseScope, cells: FlxHomeSummaryCell[]) {
     if (this.nodes.length === 0 && this.peers.length === 0) {
       FlxHarmonySceneZeroPanel({
-        palette: palette, isWide: scope.usesDesktopSidebar, isEn: this.isEnglish(),
-        onAddProxy: () => { this.activeTab = 'proxy'; },
-        onAddDevice: () => { this.openPairModal('join'); },
-        onShareLink: () => { this.openPairModal('share'); }
+        palette: palette, isWide: scope.usesDesktopSidebar, locale: this.locale,
+        onAddProxy: () => { this.showAddUniversalModal = true; },
+        onAddDevice: () => { this.pairInitialTab = 'join'; this.showPairModal = true; },
+        onShareLink: () => { this.pairInitialTab = 'share'; this.showPairModal = true; }
       }).layoutWeight(1)
     } else {
-      Column({ space: 12 }) {
-        if (!scope.usesDesktopSidebar) {
-          FlxHarmonyMobileProxyHero({ palette: palette, connected: $connected, isEn: this.isEnglish() })
-        } else {
-          Row() {
-            Row({ space: 8 }) {
-              Image(palette.isDark ? $r('app.media.app_icon_dark') : $r('app.media.app_icon_light'))
-                .width(22).height(22)
-                .scale({ x: this.brandSurged ? FLX_YOUKUN_MOTION_SPEC.wholePeakScale : 1.0, y: this.brandSurged ? FLX_YOUKUN_MOTION_SPEC.wholePeakScale : 1.0 })
-                .onClick(() => { this.triggerYoukunBrandMotion(); })
-              Text('flx').fontSize(18).fontWeight(FontWeight.Medium).fontColor(palette.textPrimary)
-            }
-            Blank()
-            Button(this.connected ? copy.disconnect : copy.connect).height(36)
-              .fontColor(palette.accentContrast).backgroundColor(palette.accent).borderRadius(8)
-              .onClick(() => { this.connected = !this.connected; })
-          }.width('100%')
-        }
-        Column() {
+      Scroll() {
+        Column({ space: 12 }) {
           if (scope.usesDesktopSidebar) {
-            Row() {
-              ForEach(cells, (c: FlxHomeSummaryCell) => { this.summaryCell(c, palette); }, (c: FlxHomeSummaryCell) => c.id)
+            Row({ space: 8 }) {
+              Button(this.t('总览', 'Overview')).height(30).fontSize(12)
+                .backgroundColor(this.homeViewMode === 'overview' ? palette.bgSegActive : palette.bgTrack).fontColor(palette.textPrimary)
+                .onClick(() => { this.homeViewMode = 'overview'; })
+              Button(this.t('拓扑', 'Topology')).height(30).fontSize(12)
+                .backgroundColor(this.homeViewMode === 'topology' ? palette.bgSegActive : palette.bgTrack).fontColor(palette.textPrimary)
+                .onClick(() => { this.homeViewMode = 'topology'; })
+              Blank()
+              if (this.formFactor === '2in1') {
+                Button(this.t('托盘面板', 'Tray')).height(30).fontSize(11.5).backgroundColor(palette.bgSubtle).fontColor(palette.textPrimary)
+                  .onClick(() => { this.showTrayPopover = !this.showTrayPopover; })
+              }
             }.width('100%')
-          } else {
-            Row() { this.summaryCell(cells[0], palette); this.summaryCell(cells[1], palette); }
-              .width('100%').borderWidth({ bottom: palette.hairlinePx }).borderColor(palette.borderHairline)
-            Row() { this.summaryCell(cells[2], palette); this.summaryCell(cells[3], palette); }.width('100%')
           }
-        }.width('100%').backgroundColor(palette.bgElevated).borderWidth(palette.hairlinePx).borderColor(palette.borderHairline).borderRadius(10)
-        if (this.nodes.length === 0) {
-          FlxHarmonyProxyEmptyCard({ palette: palette, isEn: this.isEnglish(), sceneZero: false, onAddProxy: () => { this.activeTab = 'proxy'; } })
-        }
-        if (this.peers.length === 0) {
-          FlxHarmonyMeshEmptyCard({
-            palette: palette, isEn: this.isEnglish(), sceneZero: false,
-            onAddDevice: () => { this.openPairModal('join'); }, onShareLink: () => { this.openPairModal('share'); }
-          })
-        }
-        Row({ space: 6 }) {
-          ForEach(FLX_UI_ROUTING_MODES as FlxForegroundMode[], (mode: FlxForegroundMode) => {
-            Button(mode === 'rule' ? copy.modeRule : copy.modeGlobal).layoutWeight(1).height(38)
-              .fontColor(this.routingMode === mode ? palette.textPrimary : palette.textSecondary)
-              .backgroundColor(this.routingMode === mode ? palette.bgSegActive : palette.bgTrack).borderRadius(8)
-              .onClick(() => { this.routingMode = mode; })
-          }, (mode: FlxForegroundMode) => mode)
-        }.width('100%')
-        if (activeExits.capsuleVisible) {
-          Row() {
-            Text(copy.activeExitsTitle).fontSize(12).fontColor(palette.textPrimary)
-            Blank()
-            Text(`G:${activeExits.activeGroupCount} C:${activeExits.borrowedCircleCount}`).fontSize(11).fontColor(palette.textSecondary)
-          }.width('100%').padding(10).backgroundColor(palette.bgElevated).borderRadius(8)
-        }
-      }.width('100%').padding(16).alignItems(HorizontalAlign.Start)
+          if (this.degradedVpnBanner) {
+            Row({ space: 8 }) {
+              Text(this.t('VPN 权限未就绪，代理处于降级状态', 'VPN permission required')).fontSize(12).fontColor(palette.statusAmber).layoutWeight(1)
+              Button(this.t('一键授权', 'Authorize')).height(28).fontSize(11.5).backgroundColor(palette.accent).fontColor(palette.accentContrast)
+                .onClick(() => { this.degradedVpnBanner = false; this.showToast(this.t('已恢复 VPN 通道', 'VPN tunnel restored')); })
+            }.width('100%').padding(10).backgroundColor(palette.bgElevated).borderRadius(9)
+          }
+          if (this.homeViewMode === 'topology' && scope.usesDesktopSidebar) {
+            Column({ space: 8 }) {
+              Text(this.t('实时网络拓扑', 'Live Network Topology')).fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette.textPrimary)
+              Text(`${this.meshSelf.deviceName} \u2192 flx (${this.routingMode}) \u2192 ${this.selectedOutbound}`).fontSize(12.5).fontColor(palette.textSecondary)
+            }.width('100%').padding(20).backgroundColor(palette.bgElevated).borderRadius(10)
+          } else {
+            FlxHarmonyMobileProxyHero({ palette: palette, locale: this.locale, routingMode: this.routingMode, connected: $connected })
+            Column() {
+              if (scope.usesDesktopSidebar) {
+                Row() { ForEach(cells, (c: FlxHomeSummaryCell) => { this.summaryCell(c, palette); }, (c: FlxHomeSummaryCell) => c.id) }.width('100%')
+              } else {
+                Row() { this.summaryCell(cells[0], palette); this.summaryCell(cells[1], palette); }
+                  .width('100%').borderWidth({ bottom: palette.hairlinePx }).borderColor(palette.borderHairline)
+                Row() { this.summaryCell(cells[2], palette); this.summaryCell(cells[3], palette); }.width('100%')
+              }
+            }.width('100%').backgroundColor(palette.bgElevated).borderWidth(palette.hairlinePx).borderColor(palette.borderHairline).borderRadius(10)
+            if (this.nodes.length === 0) {
+              FlxHarmonyProxyEmptyCard({ palette: palette, locale: this.locale, sceneZero: false, onAddProxy: () => { this.showAddUniversalModal = true; } })
+            }
+            if (this.peers.length === 0) {
+              FlxHarmonyMeshEmptyCard({
+                palette: palette, locale: this.locale, sceneZero: false,
+                onAddDevice: () => { this.pairInitialTab = 'join'; this.showPairModal = true; },
+                onShareLink: () => { this.pairInitialTab = 'share'; this.showPairModal = true; }
+              })
+            } else {
+              Column({ space: 8 }) {
+                Row() {
+                  Text(this.t('默认局域网 · 100.64.1.0/24', 'Default LAN · 100.64.1.0/24')).fontSize(13).fontWeight(FontWeight.Medium).fontColor(palette.textPrimary)
+                  Blank()
+                  Text(`${this.peers.length + 1} ${this.t('台设备', 'devices')}`).fontSize(11).fontColor(palette.textSecondary)
+                }.width('100%')
+                ForEach(this.peers, (p: FlxMeshPeer) => {
+                  Row() {
+                    Text(p.displayName).fontSize(13).fontColor(palette.textPrimary); Blank()
+                    Text(p.virtualIp).fontSize(11.5).fontColor(palette.textSecondary)
+                      .onClick(() => { this.showToast(`${this.t('已复制 IP', 'Copied IP')}: ${p.virtualIp}`); })
+                  }.width('100%').padding({ top: 4, bottom: 4 })
+                }, (p: FlxMeshPeer) => p.peerId)
+              }.width('100%').padding(12).backgroundColor(palette.bgElevated).borderWidth(palette.hairlinePx).borderColor(palette.borderHairline).borderRadius(10)
+            }
+          }
+        }.width('100%').padding(16)
+      }.width('100%').layoutWeight(1)
     }
   }
 
   @Builder
-  stageContent(palette: FlxHarmonyPalette, copy: HarmonyCopyBundle, scope: FlxHarmonyReleaseScope, cells: FlxHomeSummaryCell[], activeExits: FlxActiveExitSummary) {
+  private settingsView(palette: FlxHarmonyPalette, scope: FlxHarmonyReleaseScope) {
+    FlxV1SettingsPanel({
+      palette: palette, scope: scope, locale: $locale, themePreference: $themePreference, settingsTab: $settingsTab,
+      virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent, openAccess: $openAccess,
+      mobileBgPrefs: $mobileBgPrefs, desktopStartupPrefs: $desktopStartupPrefs, auditEntries: $auditEntries,
+      onBack: () => { this.settingsOpen = false; },
+      onSaveOpenAccess: () => { this.rpcV1.openAccessSet(this.openAccess, scope.openAccessHttpOnly, this.locale); },
+      onExportBackup: () => { this.rpcV1.backupExport('', 'flx.flxbackup', this.locale); this.showToast(this.t('已导出备份', 'Backup exported')); },
+      onImportBackup: () => { this.rpcV1.backupImport('', 'flx.flxbackup', this.locale); this.showToast(this.t('已恢复备份', 'Backup restored')); },
+      onResetConfig: () => { this.rpcV1.configReset(this.locale); this.showToast(this.t('已恢复默认配置', 'Defaults restored')); },
+      onToast: (m: string) => { this.showToast(m); }
+    }).layoutWeight(1)
+  }
+
+  @Builder
+  private stageContent(palette: FlxHarmonyPalette, copy: HarmonyCopyBundle, scope: FlxHarmonyReleaseScope, cells: FlxHomeSummaryCell[]) {
     if (this.activeTab === 'home') {
-      this.homeTabContent(palette, copy, scope, cells, activeExits);
+      this.homeTabContent(palette, scope, cells);
     } else if (this.activeTab === 'proxy') {
       Column({ space: 8 }) {
         Row({ space: 6 }) {
-          Button(copy.nodesAndSubs).height(32).backgroundColor(this.proxySubTab === 0 ? palette.bgSegActive : palette.bgTrack).fontColor(palette.textPrimary).onClick(() => { this.proxySubTab = 0; })
-          Button(copy.rulesAndDb).height(32).backgroundColor(this.proxySubTab === 1 ? palette.bgSegActive : palette.bgTrack).fontColor(palette.textPrimary).onClick(() => { this.proxySubTab = 1; })
-        }.padding({ left: 16, top: 10 })
+          Button(copy.nodesAndSubs).height(32).fontSize(12.5).backgroundColor(this.proxySubTab === 0 ? palette.bgSegActive : palette.bgTrack).fontColor(palette.textPrimary).onClick(() => { this.proxySubTab = 0; })
+          Button(copy.rulesAndDb).height(32).fontSize(12.5).backgroundColor(this.proxySubTab === 1 ? palette.bgSegActive : palette.bgTrack).fontColor(palette.textPrimary).onClick(() => { this.proxySubTab = 1; })
+        }.padding({ start: { value: 16, unit: LengthUnit.VP }, top: 10 })
         if (this.proxySubTab === 0) {
-          FlxNodesPanel({ palette: palette, copy: copy, selectedOutbound: $selectedOutbound, nodes: $nodes, policies: $policies, outboundGroups: $outboundGroups, circles: $circles }).layoutWeight(1)
+          FlxNodesPanel({
+            palette: palette, copy: copy, locale: this.locale, selectedOutbound: $selectedOutbound, nodes: $nodes,
+            subscriptions: $subscriptions, policies: $policies, outboundGroups: $outboundGroups, circles: $circles,
+            onOpenAddUniversal: () => { this.showAddUniversalModal = true; }, onOpenScanner: () => { this.showQrModal = true; },
+            onSpeedtestAll: () => { this.showToast(this.t('已完成延迟测速', 'Latency speedtest completed')); },
+            onRefreshSub: (subId: string) => { this.rpcV1.subRefresh(subId, this.subFetchVia, this.subUserAgent, this.locale); this.showToast(this.t('订阅已刷新', 'Subscription refreshed')); },
+            onToast: (m: string) => { this.showToast(m); }
+          }).layoutWeight(1)
         } else {
-          FlxRulesPanel({ palette: palette, rules: $rules, policies: $policies }).layoutWeight(1)
+          FlxRulesPanel({
+            palette: palette, locale: this.locale, rules: $rules, ruleGroups: $ruleGroups, activeRuleGroupId: $activeRuleGroupId,
+            fallbackRule: $fallbackRule, remoteRuleSets: $remoteRuleSets, policies: $policies,
+            onOpenRuleDb: () => { this.showRuleDbModal = true; },
+            onTestRule: (target: string) => { this.rpcClient.testRule(target, undefined, this.locale); },
+            onToast: (m: string) => { this.showToast(m); }
+          }).layoutWeight(1)
         }
       }.width('100%').layoutWeight(1)
     } else if (this.activeTab === 'mesh') {
       FlxMeshPanel({
-        palette: palette, copy: copy, isEn: this.isEnglish(), pairCode: $pairCode, peers: $peers,
+        palette: palette, copy: copy, locale: this.locale, pairCode: $pairCode, meshSelf: $meshSelf, peers: $peers,
         subSummaries: $subSummaries, shareRequests: $shareRequests, circles: $circles, selectedCircleId: $selectedCircleId,
-        outboundGroups: this.outboundGroups, onOpenPairModal: (tab: FlxPairTab) => { this.openPairModal(tab); }
+        outboundGroups: this.outboundGroups, onOpenPairModal: (tab: FlxPairTab) => { this.pairInitialTab = tab; this.showPairModal = true; },
+        onOpenScanner: () => { this.showQrModal = true; }, onEditDevice: (id: string) => { this.editingDeviceId = id; },
+        onToast: (m: string) => { this.showToast(m); }
       }).layoutWeight(1)
     } else if (this.activeTab === 'feedback') {
-      FlxV1ZeroTabFeedbackPanel({ palette: palette, draft: $feedbackDraft }).layoutWeight(1)
-    } else {
-      FlxV1SettingsPanel({
-        palette: palette, scope: scope, locale: this.locale, themePreference: $themePreference, settingsTab: $settingsTab,
-        virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
-        openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets, onBack: () => { this.settingsOpen = false; }
+      FlxV1ZeroTabFeedbackPanel({
+        palette: palette, locale: this.locale, draft: $feedbackDraft,
+        onSubmitRpc: (s: string) => { this.rpcClient.feedbackSubmit('relay', true, 'bug', s, false, this.locale); },
+        onToast: (m: string) => { this.showToast(m); }
       }).layoutWeight(1)
+    } else {
+      this.settingsView(palette, scope);
     }
   }
 
@@ -302,80 +329,62 @@ struct FlxMainPage {
     Stack({ alignContent: Alignment.Bottom }) {
       Column() {
         if (this.currentScope().usesDesktopSidebar) {
-          if (this.formFactor === 'tablet') {
-            FlxMobileTopChromeHeader({
-              palette: this.currentPalette(), title: 'flx', showAction: this.activeTab === 'home',
-              actionLabel: this.connected ? this.currentCopy().disconnect : this.currentCopy().connect,
-              onAction: () => { this.connected = !this.connected; }
-            })
-          }
           if (this.settingsOpen) {
-            Column() {
-              FlxV1SettingsPanel({
-                palette: this.currentPalette(), scope: this.currentScope(), locale: this.locale, themePreference: $themePreference, settingsTab: $settingsTab,
-                virtualNicEnabled: $virtualNicEnabled, subFetchVia: $subFetchVia, subUserAgent: $subUserAgent,
-                openAccess: $openAccess, meshSelf: $meshSelf, remoteRuleSets: $remoteRuleSets,
-                onBack: () => { this.settingsOpen = false; }
-              })
-            }.width('100%').layoutWeight(1).backgroundColor(this.currentPalette().bgCanvas)
+            Column() { this.settingsView(this.currentPalette(), this.currentScope()); }
+              .width('100%').layoutWeight(1).backgroundColor(this.currentPalette().bgCanvas)
           } else {
             Row() {
               FlxDesktopSidebar({
                 palette: this.currentPalette(), locale: this.locale, activeTab: $activeTab, settingsOpen: $settingsOpen,
                 themePreference: $themePreference, isCollapsed: $isSidebarCollapsed, onThemeChanged: () => { this.syncSystemBarChrome(); }
               })
-              Column() {
-                this.stageContent(this.currentPalette(), this.currentCopy(), this.currentScope(), this.homeSummaryCells(), this.activeExitSummary());
-              }.layoutWeight(1).height('100%').backgroundColor(this.currentPalette().bgCanvas)
+              Column() { this.stageContent(this.currentPalette(), this.currentCopy(), this.currentScope(), this.homeSummaryCells()); }
+                .layoutWeight(1).height('100%').backgroundColor(this.currentPalette().bgCanvas)
             }.width('100%').layoutWeight(1)
           }
         } else {
           Column() {
             FlxMobileTopChromeHeader({
-              palette: this.currentPalette(), title: this.activeTab === 'home' ? 'flx' : this.activeTab,
-              showAction: this.activeTab === 'home',
-              actionLabel: this.connected ? this.currentCopy().disconnect : this.currentCopy().connect,
-              onAction: () => { this.connected = !this.connected; }
+              palette: this.currentPalette(), locale: this.locale,
+              title: this.activeTab === 'home' ? 'flx' : localizedNavLabel(this.activeTab, this.locale),
+              showPlusMenu: this.activeTab === 'home',
+              onScanQr: () => { this.showQrModal = true; },
+              onAddProxy: () => { this.showAddUniversalModal = true; },
+              onAddDevice: () => { this.pairInitialTab = 'join'; this.showPairModal = true; }
             })
-            Column() {
-              this.stageContent(this.currentPalette(), this.currentCopy(), this.currentScope(), this.homeSummaryCells(), this.activeExitSummary());
-            }.layoutWeight(1).width('100%').backgroundColor(this.currentPalette().bgCanvas)
-            FlxMobileBottomTabBar({ palette: this.currentPalette(), activeTab: $activeTab })
+            Column() { this.stageContent(this.currentPalette(), this.currentCopy(), this.currentScope(), this.homeSummaryCells()); }
+              .layoutWeight(1).width('100%').backgroundColor(this.currentPalette().bgCanvas)
+            FlxMobileBottomTabBar({ palette: this.currentPalette(), locale: this.locale, activeTab: $activeTab })
           }.width('100%').height('100%').backgroundColor(this.currentPalette().bgCanvas)
         }
       }.width('100%').height('100%')
 
-      if (this.showPairModal) {
-        Column() {
-          FlxPairModal({
-            palette: this.currentPalette(), isWide: this.currentScope().usesDesktopSidebar, isEn: this.isEnglish(),
-            pairCode: $pairCode, initialTab: this.pairInitialTab,
-            onClose: () => { this.showPairModal = false; },
-            onToast: (msg: string) => { this.showToast(msg); },
-            onRegenerate: () => {
-              this.pairCode = {
-                uri: 'flx://pair?tag=C8E1A4B2&permanent=1', routingTag: 'C8E1A4B2',
-                pubkeyFingerprint: this.pairCode.pubkeyFingerprint, ttlSecs: 0, permanent: true,
-                relayAutoSelected: true, showAdvancedRelay: this.pairCode.showAdvancedRelay
-              };
-              this.showToast(this.isEnglish() ? 'Pair link regenerated' : '已重新生成配对链接');
-            },
-            onJoinSubmit: (raw: string) => {
-              if (raw.trim().length > 0) {
-                this.showPairModal = false;
-                this.showToast(this.isEnglish() ? 'Connecting device...' : '正在连接设备…');
-              }
-            }
-          })
-        }.width('100%').height('100%').padding(this.currentScope().usesDesktopSidebar ? 36 : 12).backgroundColor('rgba(0,0,0,0.45)')
+      if (!this.currentScope().usesDesktopSidebar) {
+        Row() {
+          Blank()
+          FlxHarmonyFeedbackBubble({ palette: this.currentPalette(), locale: this.locale, onTap: () => { this.showFeedbackModal = true; } })
+        }.width('100%').padding({ end: { value: 16, unit: LengthUnit.VP }, bottom: 72 }).hitTestBehavior(HitTestMode.Transparent)
       }
 
-      if (this.toastText.length > 0) {
-        Column() {
-          FlxHarmonyToastOverlay({ palette: this.currentPalette(), message: this.toastText })
-        }.margin({ bottom: 72 }).hitTestBehavior(HitTestMode.None)
-      }
-    }.width('100%').height('100%')
+      FlxMainOverlays({
+        palette: this.currentPalette(), locale: this.locale, isWide: this.currentScope().usesDesktopSidebar,
+        hasNodes: this.nodes.length > 0, hasPeers: this.peers.length > 0, routingMode: this.routingMode,
+        virtualNicEnabled: this.virtualNicEnabled, pairCode: $pairCode, meshSelf: $meshSelf, peers: $peers,
+        circles: this.circles, remoteRuleSets: $remoteRuleSets, feedbackDraft: $feedbackDraft,
+        showPairModal: $showPairModal, pairInitialTab: this.pairInitialTab, showAddUniversalModal: $showAddUniversalModal,
+        showQrModal: $showQrModal, showRuleDbModal: $showRuleDbModal, showFeedbackModal: $showFeedbackModal,
+        showTrayPopover: $showTrayPopover, editingDeviceId: $editingDeviceId, toastText: this.toastText,
+        onToast: (m: string) => { this.showToast(m); },
+        onRegeneratePair: () => { this.rpcClient.regeneratePair(this.locale); this.showToast(this.t('已重新生成配对链接', 'Pair link regenerated')); },
+        onSubmitUniversal: (raw: string, name: string) => { this.submitUniversalInput(raw, name); },
+        onSaveSelfDevice: (cfg: FlxMeshSelfDeviceConfig) => { this.rpcV1.meshDeviceUpdate(cfg, this.locale); this.showToast(this.t('已保存设备配置', 'Device saved')); },
+        onDeletePeer: (pid: string) => { this.peers = this.peers.filter((p: FlxMeshPeer) => p.peerId !== pid); this.rpcClient.forgetPeer(pid, this.locale); },
+        onUpsertRuleSet: (rs: FlxRemoteRuleSet) => { this.rpcV1.rulesetUpsert(rs, this.locale); },
+        onSubmitFeedback: (s: string) => { this.rpcClient.feedbackSubmit('relay', true, 'bug', s, false, this.locale); }
+      })
+    }
+    .width('100%').height('100%')
+    .direction(isRtlLocale(this.locale) ? Direction.Rtl : Direction.Ltr)
     .onAreaChange((_oldVal: Area, newVal: Area) => {
       const w = Number(newVal.width);
       if (w > 0) {

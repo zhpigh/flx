@@ -4,16 +4,18 @@ import XCTest
 @testable import FlxIosModels
 
 final class FlxIosWave18Tests: XCTestCase {
-    func testPureTwoModeForegroundSwitch() {
-        XCTAssertEqual(FlxRoutingMode.uiModes, [.rule, .global])
-        XCTAssertEqual(FlxRoutingMode.normalizeForeground("direct"), .rule)
+    func testThreeModeForegroundSwitch() {
+        XCTAssertEqual(FlxRoutingMode.uiModes, [.rule, .global, .direct])
+        XCTAssertEqual(FlxRoutingMode.normalizeForeground("direct"), .direct)
         XCTAssertEqual(FlxRoutingMode.normalizeForeground("global"), .global)
 
         let vm = FlxIosViewModel()
         vm.switchMode(.direct)
-        XCTAssertEqual(vm.mode, .rule)
+        XCTAssertEqual(vm.mode, .direct)
         vm.switchMode(.global)
         XCTAssertEqual(vm.mode, .global)
+        vm.switchMode(.rule)
+        XCTAssertEqual(vm.mode, .rule)
     }
 
     func testAutoSelectSkipsPlaceholderAndRuleOnlyNodes() {

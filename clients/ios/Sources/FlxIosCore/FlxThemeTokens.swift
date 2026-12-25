@@ -95,7 +95,8 @@ public struct FlxIosPalette: Equatable, Sendable {
     public let statusDanger: FlxColorToken
     public let statusAmber: FlxColorToken
 
-    public static let light = FlxIosPalette(
+    /// Baseline pure-neutral tokens matching `design/tokens/tokens.json` verbatim.
+    public static let lightBaseline = FlxIosPalette(
         themeId: .light,
         isDark: false,
         bgOuter: FlxColorToken("#E2E2E2"),
@@ -118,6 +119,37 @@ public struct FlxIosPalette: Equatable, Sendable {
         textSecondary: FlxColorToken("#474747"),
         textMuted: FlxColorToken("#666666"),
         accent: FlxColorToken("#111111"),
+        accentContrast: FlxColorToken("#FFFFFF"),
+        statusSuccess: FlxColorToken("#157A4B"),
+        statusDanger: FlxColorToken("#C92A2A"),
+        statusAmber: FlxColorToken("#A85400")
+    )
+
+    /// Refined Light Mode surfaces (sidebar `#F3F3F5`, canvas `#FAFAFB`, cards `#FFFFFF`,
+    /// hairline `rgba(0,0,0,0.082)`, soft track `#EFEFF1`, inks `#141416`/`#52525B`/`#7E7E88`).
+    public static let light = FlxIosPalette(
+        themeId: .light,
+        isDark: false,
+        bgOuter: FlxColorToken("#F3F3F5"),
+        bgCanvas: FlxColorToken("#FAFAFB"),
+        bgSidebar: FlxColorToken("#F3F3F5"),
+        bgSidebarActive: FlxColorToken("#E6E6EA"),
+        mobileChromeBg: FlxColorToken("#FFFFFF"),
+        systemBarBg: FlxColorToken("#FFFFFF"),
+        systemBarContent: FlxColorToken("#141416"),
+        bgSubtle: FlxColorToken("#F3F3F5"),
+        bgExpand: FlxColorToken("#F3F3F5"),
+        bgElevated: FlxColorToken("#FFFFFF"),
+        bgRaised: FlxColorToken("#EFEFF1"),
+        bgInput: FlxColorToken("#000000", alpha: 0.04),
+        bgTrack: FlxColorToken("#EFEFF1"),
+        bgSegActive: FlxColorToken("#FFFFFF"),
+        borderHairline: FlxColorToken("#000000", alpha: 0.082),
+        borderStrong: FlxColorToken("#000000", alpha: 0.16),
+        textPrimary: FlxColorToken("#141416"),
+        textSecondary: FlxColorToken("#52525B"),
+        textMuted: FlxColorToken("#7E7E88"),
+        accent: FlxColorToken("#141416"),
         accentContrast: FlxColorToken("#FFFFFF"),
         statusSuccess: FlxColorToken("#157A4B"),
         statusDanger: FlxColorToken("#C92A2A"),
