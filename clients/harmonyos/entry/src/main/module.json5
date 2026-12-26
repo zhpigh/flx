@@ -23,6 +23,7 @@
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
         "continuable": true,
+        "supportWindowMode": ["fullscreen", "split", "floating"],
         "skills": [
           {
             "entities": ["entity.system.home"],

@@ -76,24 +76,29 @@ public struct FlxIosHomeView: View {
 
     private var palette: FlxIosPalette { themeStore.palette(systemIsDark: systemScheme == .dark) }
     private var hairlinePx: CGFloat { FlxMobileMetrics.physicalHairlinePt(displayScale: displayScale) }
-    private var isIpadRegular: Bool {
+    private var fallbackWidthPt: CGFloat {
         #if os(iOS)
-        return horizontalSizeClass == .regular
+        return horizontalSizeClass == .regular ? 768 : 390
         #else
-        return true
+        return 1024
         #endif
     }
 
     public var body: some View {
-        ZStack(alignment: .bottom) {
-            Group {
-                if isIpadRegular { ipadDesktopLayout } else { iphoneMobileLayout }
+        GeometryReader { proxy in
+            let liveW = proxy.size.width > 0 ? proxy.size.width : fallbackWidthPt
+            let tier = FlxIosLayoutTier.resolve(widthPt: liveW)
+            ZStack(alignment: .bottom) {
+                Group {
+                    if tier.usesSidebar { ipadDesktopLayout(tier: tier) } else { iphoneMobileLayout(tier: tier) }
+                }
+                if let msg = toastMessage {
+                    FlxIosToastView(message: msg, palette: palette)
+                        .padding(.bottom, tier.usesSidebar ? 22 : 76)
+                        .allowsHitTesting(false)
+                }
             }
-            if let msg = toastMessage {
-                FlxIosToastView(message: msg, palette: palette)
-                    .padding(.bottom, isIpadRegular ? 22 : 76)
-                    .allowsHitTesting(false)
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(palette.bgCanvas.color.ignoresSafeArea())
         .preferredColorScheme(themeStore.preferredColorScheme)
@@ -123,7 +128,7 @@ public struct FlxIosHomeView: View {
         }
     }
 
-    private var ipadDesktopLayout: some View {
+    private func ipadDesktopLayout(tier: FlxIosLayoutTier) -> some View {
         VStack(spacing: 0) {
             FlxIosIpadTopStatusChrome(palette: palette)
             if settingsOpen {
@@ -132,13 +137,13 @@ public struct FlxIosHomeView: View {
                 HStack(spacing: 0) {
                     FlxIosIpadSidebar(themeStore: themeStore, localeStore: localeStore, palette: palette, selectedTab: $selectedTab, isCollapsed: $isSidebarCollapsed, onFeedback: { showFeedbackModal = true }, onSettings: { settingsOpen = true })
                     Rectangle().fill(palette.borderHairline.color).frame(width: hairlinePx)
-                    detailContent.frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.bgCanvas.color)
+                    detailContent(tier: tier).frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.bgCanvas.color)
                 }
             }
         }
     }
 
-    private var iphoneMobileLayout: some View {
+    private func iphoneMobileLayout(tier: FlxIosLayoutTier) -> some View {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 FlxIosMobileTopChromeBar(title: selectedTab == .home ? "flx" : mobileTabTitle(selectedTab), showBrand: selectedTab == .home, palette: palette) {
@@ -155,7 +160,7 @@ public struct FlxIosHomeView: View {
                         }
                     }
                 }
-                detailContent.frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.bgCanvas.color)
+                detailContent(tier: tier).frame(maxWidth: .infinity, maxHeight: .infinity).background(palette.bgCanvas.color)
                 FlxIosMobileBottomTabBar(selectedTab: $selectedTab, palette: palette, localeStore: localeStore)
             }
             FlxIosFeedbackBubble(palette: palette, accessibilityTitle: localeStore.t("反馈", en: "Feedback")) { showFeedbackModal = true }
@@ -164,16 +169,16 @@ public struct FlxIosHomeView: View {
     }
 
     @ViewBuilder
-    private var detailContent: some View {
+    private func detailContent(tier: FlxIosLayoutTier) -> some View {
         switch selectedTab {
-        case .home: homeTab
+        case .home: homeTab(tier: tier)
         case .proxy: proxyTab
         case .mesh:
             FlxIosMeshView(viewModel: viewModel, wave3031Store: wave3031Store, v1Store: v1Store, localeStore: localeStore, palette: palette, onOpenPair: { share in pairSheetShareTab = share; showPairSheet = true }, onOpenScanner: { showQrScannerSheet = true }, onEditDevice: { did in editingDeviceId = did }, onToast: showToast)
         case .feedback:
             FlxIosZeroTabFeedbackModal(v1Store: v1Store, wave3031Store: wave3031Store, localeStore: localeStore, knownHosts: viewModel.nodes.map(\.server), palette: palette, onToast: showToast)
         case .settings:
-            if isIpadRegular {
+            if tier.usesSidebar {
                 FlxIosPushedSettingsView(themeStore: themeStore, localeStore: localeStore, wave3031Store: wave3031Store, v1Store: v1Store, palette: palette, selectedTab: $settingsTab, onBack: { selectedTab = .home }, onToast: showToast)
             } else {
                 FlxIosSettingsMobileList(themeStore: themeStore, localeStore: localeStore, wave3031Store: wave3031Store, v1Store: v1Store, palette: palette, selectedTab: $settingsTab, onToast: showToast)
@@ -182,17 +187,17 @@ public struct FlxIosHomeView: View {
     }
 
     @ViewBuilder
-    private var homeTab: some View {
+    private func homeTab(tier: FlxIosLayoutTier) -> some View {
         let cells = v1Store.buildHomeSummaryCells(viewModel: viewModel) { zh, en in localeStore.t(zh, en: en) }
         let hasNodes = !viewModel.nodes.isEmpty
         let hasPeers = !viewModel.peers.isEmpty
         if !hasNodes && !hasPeers {
-            FlxIosSceneZeroView(isIpadRegular: isIpadRegular, palette: palette, hairlinePx: hairlinePx, localeStore: localeStore, onAddProxy: { showAddUniversalSheet = true }, onOpenPair: { share in pairSheetShareTab = share; showPairSheet = true })
+            FlxIosSceneZeroView(isIpadRegular: tier.usesSidebar, palette: palette, hairlinePx: hairlinePx, localeStore: localeStore, onAddProxy: { showAddUniversalSheet = true }, onOpenPair: { share in pairSheetShareTab = share; showPairSheet = true })
                 .background(palette.bgCanvas.color)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if isIpadRegular {
+                    if tier.usesSidebar {
                         HStack {
                             HStack(spacing: 4) {
                                 segButton(localeStore.t("总览", en: "Overview"), active: v1Store.homeViewMode == "overview") { v1Store.homeViewMode = "overview" }
@@ -203,7 +208,6 @@ public struct FlxIosHomeView: View {
                         }
                     }
 
-                    // Scene 5 degraded VPN banner
                     if v1Store.degradedVpnBannerVisible {
                         HStack(spacing: 8) {
                             Text(localeStore.t("VPN 权限需要重新授权", en: "VPN authorization required"))
@@ -221,18 +225,17 @@ public struct FlxIosHomeView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
                     }
 
-                    if isIpadRegular && v1Store.homeViewMode == "topology" {
-                        VStack {
-                            Text(localeStore.t("实时网络拓扑", en: "Live Network Topology"))
-                                .font(.system(size: 13)).foregroundColor(palette.textSecondary.color)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 220)
-                        .background(palette.bgElevated.color, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
+                    if tier.usesSidebar && v1Store.homeViewMode == "topology" {
+                        FlxIosTopologyCard(
+                            selfIp: v1Store.meshSelf.lanIps["personal"] ?? "100.64.1.2",
+                            modeLabel: viewModel.mode.rawValue,
+                            exitLabel: viewModel.selectedOutbound,
+                            palette: palette, hairlinePx: hairlinePx, localeStore: localeStore
+                        )
                     } else {
                         if hasNodes {
                             FlxIosMobileProxyHeroCard(connected: $viewModel.connected, routingMode: viewModel.mode, palette: palette, hairlinePx: hairlinePx, localeStore: localeStore)
-                            interactiveSummaryGrid(cells)
+                            interactiveSummaryGrid(cells, isWide: tier.usesSidebar)
                         } else {
                             FlxIosProxyEmptyCard(palette: palette, hairlinePx: hairlinePx, localeStore: localeStore) { showAddUniversalSheet = true }
                         }
@@ -244,7 +247,9 @@ public struct FlxIosHomeView: View {
                         }
                     }
                 }
-                .padding(FlxMobileMetrics.stagePaddingPt)
+                .padding(tier.stagePaddingPt)
+                .frame(maxWidth: tier.stageMaxWidthPt ?? .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
             .background(palette.bgCanvas.color)
         }
@@ -276,14 +281,14 @@ public struct FlxIosHomeView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
     }
 
-    private func interactiveSummaryGrid(_ cells: [FlxHomeSummaryCell]) -> some View {
+    private func interactiveSummaryGrid(_ cells: [FlxHomeSummaryCell], isWide: Bool) -> some View {
         let twoCol = LazyVGrid(columns: [GridItem(.flexible(), spacing: 0), GridItem(.flexible(), spacing: 0)], spacing: 0) {
             ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
                 interactiveCell(cell, leadingDivider: idx % 2 == 1, topDivider: idx >= 2)
             }
         }
         return Group {
-            if isIpadRegular {
+            if isWide {
                 HStack(spacing: 0) {
                     ForEach(Array(cells.enumerated()), id: \.element.id) { idx, cell in
                         interactiveCell(cell, leadingDivider: idx > 0, topDivider: false)

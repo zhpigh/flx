@@ -161,6 +161,7 @@ def main() -> int:
     panels = read("pages/FlxV1Panels.ets")
     main_page = read("pages/FlxMainPage.ets")
     tokens = read("theme/FlxThemeTokens.ets")
+    module_json = (ROOT / "entry" / "src" / "main" / "module.json5").read_text(encoding="utf-8")
 
     required_checks = [
         ("HOS-01 4 mobile tabs", "MOBILE_BOTTOM_TABS: ReadonlyArray<FlxV1NavTab> = ['home', 'proxy', 'mesh', 'settings']" in v1_models),
@@ -182,6 +183,10 @@ def main() -> int:
         ("HOS-24 2in1 PC Tray Popover model", "export function buildPcTrayPopoverModel" in v1_models and "buildPcTrayPopoverModel(" in overlays),
         ("HOS-26 Real RPC client & V1 wiring", "new FlxHarmonyRpcClient(" in main_page and "new FlxHarmonyRpcV1(" in main_page),
         ("Light Mode refined palette", "#F3F3F5" in tokens and "#FAFAFB" in tokens and "#EFEFF1" in tokens),
+        ("Responsive 3-tier breakpoints (<600 / 600..899 / >=900)", "export function resolveHarmonyFormFactor(" in v1_models and "widthVp >= 900" in v1_models and "widthVp >= 600" in v1_models),
+        ("Responsive live windowSizeChange + onAreaChange", "windowSizeChange" in main_page and "onAreaChange" in main_page),
+        ("Responsive tri-fold foldDisplayModeChange + avoidAreaChange + module window modes", "foldDisplayModeChange" in main_page and "avoidAreaChange" in main_page and '"fullscreen"' in module_json and '"split"' in module_json and '"floating"' in module_json),
+        ("Responsive 820vp Expanded stage + 468vp centered modals + 168/72 sidebar", "820" in v1_models and "468" in overlays and "sidebarWidthVp: number = 168" in chrome),
     ]
 
     for label, ok in required_checks:

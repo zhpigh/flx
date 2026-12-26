@@ -11,6 +11,7 @@ import dev.flx.android.qr.FlxQrDecoder;
 import dev.flx.android.qr.FlxQrEncoder;
 import dev.flx.android.ui.FlxEdgeSwipeBack;
 import dev.flx.android.ui.FlxPopoverBubble;
+import dev.flx.android.ui.FlxResponsiveLayout;
 import dev.flx.android.ui.FlxTrafficMeter;
 import dev.flx.android.ui.FlxOpenAccessCatalog;
 import dev.flx.android.ui.FlxStrings;
@@ -328,7 +329,31 @@ public final class JvmSelfTest {
             || !"3.8 MB/s".equals(FlxTrafficMeter.formatSpeed(3984589L))) {
             throw new AssertionError("Live traffic speed formatter mismatch");
         }
-        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + PopoverArrow + LiveSpeed + 1px OK");
+        // 3-tier live-adaptive responsive layout tests (Phone < 600, Tablet/Foldable 600..899, Expanded >= 900)
+        if (FlxResponsiveLayout.resolveTier(320) != FlxResponsiveLayout.Tier.COMPACT
+            || FlxResponsiveLayout.stageHorizontalPadDpForWidth(320) != 10
+            || FlxResponsiveLayout.stageHorizontalPadDpForWidth(390) != 14
+            || FlxResponsiveLayout.resolveTier(360) != FlxResponsiveLayout.Tier.COMPACT
+            || FlxResponsiveLayout.resolveTier(599) != FlxResponsiveLayout.Tier.COMPACT
+            || FlxResponsiveLayout.resolveTier(600) != FlxResponsiveLayout.Tier.MEDIUM
+            || FlxResponsiveLayout.resolveTier(720) != FlxResponsiveLayout.Tier.MEDIUM
+            || FlxResponsiveLayout.resolveTier(899) != FlxResponsiveLayout.Tier.MEDIUM
+            || FlxResponsiveLayout.resolveTier(900) != FlxResponsiveLayout.Tier.EXPANDED
+            || FlxResponsiveLayout.resolveTier(1080) != FlxResponsiveLayout.Tier.EXPANDED
+            || FlxResponsiveLayout.resolveTier(1280) != FlxResponsiveLayout.Tier.EXPANDED
+            || FlxResponsiveLayout.usesSidebar(FlxResponsiveLayout.Tier.COMPACT)
+            || !FlxResponsiveLayout.usesSidebar(FlxResponsiveLayout.Tier.MEDIUM)
+            || !FlxResponsiveLayout.usesSidebar(FlxResponsiveLayout.Tier.EXPANDED)
+            || FlxResponsiveLayout.sidebarWidthDp(FlxResponsiveLayout.Tier.MEDIUM, false, 0) != 168
+            || FlxResponsiveLayout.sidebarWidthDp(FlxResponsiveLayout.Tier.MEDIUM, true, 0) != 72
+            || FlxResponsiveLayout.sidebarWidthDp(FlxResponsiveLayout.Tier.EXPANDED, false, 220) != 220
+            || FlxResponsiveLayout.sidebarWidthDp(FlxResponsiveLayout.Tier.EXPANDED, false, 400) != 260
+            || FlxResponsiveLayout.stageMaxWidthDp(FlxResponsiveLayout.Tier.EXPANDED) != 820
+            || FlxResponsiveLayout.modalMaxWidthDp(FlxResponsiveLayout.Tier.MEDIUM) != 468
+            || FlxResponsiveLayout.modalMaxWidthDp(FlxResponsiveLayout.Tier.COMPACT) != 0) {
+            throw new AssertionError("3-tier responsive layout breakpoint or metric contract failed");
+        }
+        System.out.println("PASS JVM self-test: BLAKE3 + PairingCodec + Routing/3-Mode + MagicDNS + FXT1 + JNI FFI + Wave88C L1 + QR Codec + 30-Locale + OpenAccess + Audit + EdgeSwipe + PopoverArrow + LiveSpeed + 3-TierResponsive + 1px OK");
     }
 
     private static void readFxt(DataInputStream in) throws Exception {

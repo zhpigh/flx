@@ -43,16 +43,18 @@ public final class HomeTabView {
         void onTogglePeerConnected();
         void onOpenPairSheet();
         void onOpenPairShareSheet();
+        void onSelectHomeViewMode(String mode);
     }
 
     public static View build(
         Context ctx, FlxPalette p, FlxStrings s, FlxStateStore store, FlxRulesAuditStore rulesStore,
-        List<CircleItem> circles, boolean circleEnabled, FlxTrafficMeter trafficMeter, Callbacks cb
+        List<CircleItem> circles, boolean circleEnabled, FlxResponsiveLayout.Tier tier,
+        String homeViewMode, FlxTrafficMeter trafficMeter, Callbacks cb
     ) {
         List<FlxNode> allNodes = store.getNodes();
         boolean hasNodes = allNodes != null && !allNodes.isEmpty();
         boolean hasPeer = !store.getPeerName().isEmpty();
-        boolean isTablet = ctx.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        boolean isTablet = FlxResponsiveLayout.usesSidebar(tier);
 
         // Scene 0: Neither proxy nodes nor mesh peers configured -> 1:1 vertically centered Scene 0
         if (!hasNodes && !hasPeer) {
@@ -64,6 +66,24 @@ public final class HomeTabView {
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
+
+        if (isTablet) {
+            String curView = "topology".equals(homeViewMode) ? "topology" : "overview";
+            LinearLayout sw = FlxUiKit.segmentedControl(
+                ctx, p, new String[]{"overview", "topology"},
+                new String[]{s.t("home.view_overview"), s.t("home.view_topology")},
+                curView, cb::onSelectHomeViewMode
+            );
+            LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, 180), LinearLayout.LayoutParams.WRAP_CONTENT);
+            swLp.bottomMargin = FlxUiKit.dp(ctx, 12);
+            sw.setLayoutParams(swLp);
+            root.addView(sw);
+            if ("topology".equals(curView)) {
+                if (trafficMeter != null) trafficMeter.bindView(null, false);
+                root.addView(FlxResponsiveLayout.buildTopologyCanvas(ctx, p, s, store, circles, cb::onOpenProxyTab, cb::onOpenMeshTab));
+                return root;
+            }
+        }
 
         boolean connected = FlxVpnService.isTunnelActive();
         String mode = store.getRoutingMode();
@@ -85,24 +105,7 @@ public final class HomeTabView {
             root.addView(buildProxyHeroCard(ctx, p, s, store, allNodes, active, mode, autoSelect, connected, ruleCount, isTablet, trafficMeter, cb));
             // Degraded VPN permission banner when VPN has not yet been authorized
             if (!connected && android.net.VpnService.prepare(ctx) != null) {
-                LinearLayout banner = FlxUiKit.mobCard(ctx, p);
-                LinearLayout bRow = new LinearLayout(ctx);
-                bRow.setOrientation(LinearLayout.HORIZONTAL);
-                bRow.setGravity(Gravity.CENTER_VERTICAL);
-                bRow.setPaddingRelative(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 9));
-                View dot = FlxUiKit.statusDot(ctx, p.statusAmber, 6);
-                ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 8));
-                bRow.addView(dot);
-                TextView bt = FlxUiKit.label(ctx, p, s.t("home.vpn_banner"), 12, false);
-                bt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                bRow.addView(bt);
-                TextView authBtn = FlxUiKit.primaryButton(ctx, p, s.t("home.vpn_auth_btn"), v -> cb.onToggleVpn());
-                authBtn.setMinHeight(FlxUiKit.dp(ctx, 28));
-                authBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                authBtn.setPaddingRelative(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 3), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 3));
-                bRow.addView(authBtn);
-                banner.addView(bRow);
-                root.addView(banner);
+                root.addView(HomeEmptyViews.buildDegradedVpnBanner(ctx, p, s, cb::onToggleVpn));
             }
         }
 
@@ -153,7 +156,7 @@ public final class HomeTabView {
             meshCard.addView(FlxUiKit.hairline(ctx, p, 0));
             meshCard.addView(buildDeviceRow(ctx, p, s, FlxIcons.Kind.LAPTOP, store.getPeerName(), store.getPeerTag(),
                 store.getPeerEndpoint(), null, false, peerOn, v -> cb.onTogglePeerConnected()));
-            root.addView(meshCard);
+            root.addView(HomeEmptyViews.wrapExpandedMeshGrid(ctx, p, tier, circles, meshCard));
         }
         return root;
     }

@@ -214,23 +214,32 @@ final class FlxUiBars {
         overlay.setPadding(sideGap, initTopInset + topGap, sideGap, initNavInset + bottomGap);
         overlay.setOnClickListener(v -> dialog.dismiss());
 
+        FlxResponsiveLayout.Tier tier = FlxResponsiveLayout.resolveTier(activity);
+        boolean wideModal = FlxResponsiveLayout.usesSidebar(tier);
+        int modalWidthPx = wideModal
+            ? Math.min(FlxUiKit.dp(activity, FlxResponsiveLayout.MODAL_MAX_WIDTH_DP),
+                Math.max(FlxUiKit.dp(activity, 320), activity.getResources().getDisplayMetrics().widthPixels - FlxUiKit.dp(activity, 48)))
+            : FrameLayout.LayoutParams.MATCH_PARENT;
+
         MaxHeightLinearLayout sheet = new MaxHeightLinearLayout(activity, initMaxCardH);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setBackground(FlxUiKit.roundedRect(activity, surfaceColor, p.borderStrong, 18));
-        sheet.setPadding(cardSidePad, FlxUiKit.dp(activity, 10), cardSidePad, cardBotPad);
+        sheet.setBackground(FlxUiKit.roundedRect(activity, surfaceColor, p.borderStrong, wideModal ? 14 : 18));
+        sheet.setPadding(cardSidePad, FlxUiKit.dp(activity, wideModal ? 14 : 10), cardSidePad, cardBotPad);
         sheet.setClipToOutline(true);
         sheet.setClickable(true);
         sheet.setLayoutParams(new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM
+            modalWidthPx, FrameLayout.LayoutParams.WRAP_CONTENT, wideModal ? Gravity.CENTER : Gravity.BOTTOM
         ));
 
-        View grab = new View(activity);
-        grab.setBackground(FlxUiKit.roundedRect(activity, p.borderStrong, 0, 2));
-        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(FlxUiKit.dp(activity, 36), FlxUiKit.dp(activity, 4));
-        gLp.gravity = Gravity.CENTER_HORIZONTAL;
-        gLp.bottomMargin = FlxUiKit.dp(activity, 10);
-        grab.setLayoutParams(gLp);
-        sheet.addView(grab);
+        if (!wideModal) {
+            View grab = new View(activity);
+            grab.setBackground(FlxUiKit.roundedRect(activity, p.borderStrong, 0, 2));
+            LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(FlxUiKit.dp(activity, 36), FlxUiKit.dp(activity, 4));
+            gLp.gravity = Gravity.CENTER_HORIZONTAL;
+            gLp.bottomMargin = FlxUiKit.dp(activity, 10);
+            grab.setLayoutParams(gLp);
+            sheet.addView(grab);
+        }
 
         if (title != null && !title.isEmpty()) {
             LinearLayout titleRow = new LinearLayout(activity);

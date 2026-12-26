@@ -1,6 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// Unified 3-tier width-adaptive responsive layout classifier matching Android, HarmonyOS & `flx-design.html`:
+/// - `.compact` (`< 600pt`): iPhone & iPad Split View narrow (4-tab bottom bar + floating Feedback bubble).
+/// - `.medium` (`600..<900pt`): iPad Portrait / Split View wide (collapsible left sidebar `168pt`/`72pt` + 2-pane Settings).
+/// - `.expanded` (`>= 900pt`): Large iPad Landscape / Stage Manager Desktop (centered `820pt` stage, `24pt` padding, 2-col Mesh).
+public enum FlxIosLayoutTier: String, Equatable, Sendable {
+    case compact
+    case medium
+    case expanded
+
+    public static func resolve(widthPt: CGFloat) -> FlxIosLayoutTier {
+        if widthPt >= 900 { return .expanded }
+        if widthPt >= 600 { return .medium }
+        return .compact
+    }
+
+    public var usesSidebar: Bool { self != .compact }
+    public var isExpanded: Bool { self == .expanded }
+    public var stageMaxWidthPt: CGFloat? { self == .expanded ? 820 : nil }
+    public var stagePaddingPt: CGFloat {
+        switch self {
+        case .expanded: return 24
+        case .medium: return 18
+        case .compact: return 16
+        }
+    }
+    public var modalMaxWidthPt: CGFloat? { usesSidebar ? 468 : nil }
+    public var meshColumns: Int { self == .expanded ? 2 : 1 }
+}
 
 /// V1 release scope feature flags. V2 modules stay cleanly gated behind these flags.
 public struct FlxReleaseScope: Equatable, Sendable {
