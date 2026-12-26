@@ -70,6 +70,12 @@ public final class FlxResponsiveLayout {
         return 14;
     }
 
+    /** Ultra-narrow Flip cover screens (`< 360dp`, e.g. 320dp) use 10dp horizontal padding to guarantee zero clipping. */
+    public static int stageHorizontalPadDpForWidth(int widthDp) {
+        if (widthDp > 0 && widthDp < 360) return 10;
+        return stageHorizontalPadDp(resolveTier(widthDp));
+    }
+
     public static int modalMaxWidthDp(Tier tier) { return usesSidebar(tier) ? MODAL_MAX_WIDTH_DP : 0; }
 
     public static int currentWindowWidthDp(Context ctx) {
@@ -268,17 +274,19 @@ public final class FlxResponsiveLayout {
         return box;
     }
 
-    /** Attaches a live window-width change observer that re-renders whenever the responsive tier crosses 600/900dp. */
+    /** Attaches a live window-width change observer that dismisses stale popovers & re-renders across fold/unfold/resize. */
     public static void attachLiveResizeObserver(Activity act, View root, Tier currentTier, android.os.Handler main, Runnable onTierChanged) {
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
-            int wPx = r - l;
-            if (wPx <= 0 || wPx == (or2 - ol)) return;
+            int wPx = r - l, oldWPx = or2 - ol;
+            if (wPx <= 0 || oldWPx <= 0 || wPx == oldWPx) return;
             float d = Math.max(act.getResources().getDisplayMetrics().density, 1f);
+            if (Math.abs(wPx - oldWPx) >= FlxUiKit.dp(act, 24)) FlxSheets.dismissActive();
             if (resolveTier(Math.round(wPx / d)) != currentTier) main.post(onTierChanged);
+            else v.requestApplyInsets();
         });
     }
 
-    /** Wraps the Tablet/Expanded sidebar + divider + main pane with status/navigation bar window insets. */
+    /** Wraps the Tablet/Expanded sidebar + divider + main pane with status/navigation/cutout window insets. */
     public static View buildAdaptiveSidebarShell(Activity act, FlxPalette p, int dir, View sidebar, View divider, View pane, Tier tier, android.os.Handler main, Runnable onTierChanged) {
         LinearLayout root = new LinearLayout(act);
         root.setLayoutDirection(dir);
@@ -288,16 +296,17 @@ public final class FlxResponsiveLayout {
         root.addView(divider);
         root.addView(pane);
         root.setOnApplyWindowInsetsListener((v, in) -> {
-            int topIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.statusBars()).top : 0;
+            int topIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.displayCutout()).top : 0;
             int botIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom : 0;
             if (topIn > 0 || botIn > 0) root.setPadding(0, topIn, 0, botIn);
             return in;
         });
         attachLiveResizeObserver(act, root, tier, main, onTierChanged);
+        root.post(root::requestApplyInsets);
         return root;
     }
 
-    /** Wraps the Phone 4-tab layout + draggable Feedback FAB with status/nav bar insets and live resize observer. */
+    /** Wraps the Phone 4-tab layout + draggable Feedback FAB with status/nav/cutout insets and live resize observer. */
     public static View buildAdaptivePhoneShell(Activity act, FlxPalette p, int dir, View mainPane, View botNav, View fab, Tier tier, android.os.Handler main, Runnable onTierChanged) {
         android.widget.FrameLayout ov = new android.widget.FrameLayout(act);
         ov.setLayoutDirection(dir);
@@ -313,7 +322,7 @@ public final class FlxResponsiveLayout {
         ov.addView(root);
         ov.addView(fab);
         ov.setOnApplyWindowInsetsListener((v, in) -> {
-            int topIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.statusBars()).top : 0;
+            int topIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.displayCutout()).top : 0;
             int botIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom : 0;
             if (topIn > 0) mainPane.setPadding(0, topIn, 0, 0);
             if (botIn > 0) {
@@ -323,12 +332,13 @@ public final class FlxResponsiveLayout {
             return in;
         });
         attachLiveResizeObserver(act, ov, tier, main, onTierChanged);
+        ov.post(ov::requestApplyInsets);
         return ov;
     }
 
-    /** Wraps scrollable stage content with responsive horizontal padding and centered 820dp cap on EXPANDED. */
+    /** Wraps scrollable stage content with responsive horizontal padding (10dp on 320dp Flip cover) and centered 820dp cap on EXPANDED. */
     public static View buildStageWrap(Context ctx, Tier tier, boolean isSceneZero, View content) {
-        int hPad = FlxUiKit.dp(ctx, stageHorizontalPadDp(tier));
+        int hPad = FlxUiKit.dp(ctx, stageHorizontalPadDpForWidth(currentWindowWidthDp(ctx)));
         LinearLayout wrap = new LinearLayout(ctx);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setPadding(hPad, FlxUiKit.dp(ctx, 12), hPad, FlxUiKit.dp(ctx, isSceneZero ? 12 : 24));

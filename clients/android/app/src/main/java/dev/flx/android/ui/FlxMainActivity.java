@@ -107,7 +107,7 @@ public final class FlxMainActivity extends Activity {
     }
     private void openSettingsSubPage(String sub) { FlxSheets.dismissActive(); settingsSubPage = sub; pendingPushAnim = true; renderUi(); }
     private void popSettingsSubPageAnimated() { FlxSheets.dismissActive(); if (activeSubNavHost != null && !settingsSubPage.isEmpty()) activeSubNavHost.animatePop(() -> { settingsSubPage = ""; renderUi(); }); else { settingsSubPage = ""; renderUi(); } }
-    @Override public void onConfigurationChanged(Configuration newConfig) { super.onConfigurationChanged(newConfig); FlxSheets.dismissActive(); renderUi(); }
+    @Override public void onConfigurationChanged(Configuration newConfig) { super.onConfigurationChanged(newConfig); FlxSheets.dismissActive(); renderUi(); if (getWindow() != null && getWindow().getDecorView() != null) getWindow().getDecorView().requestApplyInsets(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); cancelPendingSheet(); FlxSheets.dismissActive(); setIntent(intent); handleIncomingIntent(intent); renderUi(); }
     @Override protected void onStart() { super.onStart(); IntentFilter f = new IntentFilter(FlxVpnService.ACTION_STATE_CHANGED); if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(vpnReceiver, f); }
     @Override protected void onResume() { super.onResume(); trafficMeter.onResume(); if ("permissions".equals(settingsSubPage)) renderUi(); }

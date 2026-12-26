@@ -65,9 +65,14 @@ final class FlxIosWave2CTests: XCTestCase {
     }
 
     func testThreeTierResponsiveLayoutBreakpoints() {
+        // Flip cover (320pt), folded iPhone Duo (400pt), unfolded iPhone Duo (740/840pt), tri-fold/iPad landscape (960/1194pt)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 320), .compact)
         XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 375), .compact)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 400), .compact)
         XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 599), .compact)
         XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 600), .medium)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 740), .medium)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 840), .medium)
         XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 899), .medium)
         XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 900), .expanded)
         XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 1194), .expanded)

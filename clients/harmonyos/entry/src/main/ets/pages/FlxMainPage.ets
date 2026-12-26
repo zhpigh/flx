@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { window } from '@kit.ArkUI';
+import { display, window } from '@kit.ArkUI';
 import { FlxHarmonyPalette, FlxThemeId, buildSystemBarProperties, resolveHarmonyPalette } from '../theme/FlxThemeTokens';
 import {
   AUTO_FASTEST_OUTBOUND, FlxForegroundMode, FlxMeshPeer, FlxNodePolicy, FlxNodeStrategy,
@@ -51,25 +51,18 @@ struct FlxMainPage {
   @State isSidebarCollapsed: boolean = false; @State customSidebarVp: number = 168;
   @State @Watch('syncSystemBarChrome') themePreference: FlxThemeId = 'system';
   @State @Watch('syncSystemBarChrome') systemDark: boolean = false;
-  @State connected: boolean = false;
-  @State routingMode: FlxForegroundMode = 'rule';
-  @State nodeStrategy: FlxNodeStrategy = 'fastest';
-  @State virtualNicEnabled: boolean = true;
-  @State selectedOutbound: string = AUTO_FASTEST_OUTBOUND;
-  @State locale: string = 'zh-CN';
-  @State degradedVpnBanner: boolean = false;
-
-  @State subFetchVia: FlxSubFetchVia = 'auto';
-  @State subUserAgent: FlxSubUserAgent = 'flx';
+  @State connected: boolean = false; @State routingMode: FlxForegroundMode = 'rule';
+  @State nodeStrategy: FlxNodeStrategy = 'fastest'; @State virtualNicEnabled: boolean = true;
+  @State selectedOutbound: string = AUTO_FASTEST_OUTBOUND; @State locale: string = 'zh-CN';
+  @State degradedVpnBanner: boolean = false; @State subFetchVia: FlxSubFetchVia = 'auto'; @State subUserAgent: FlxSubUserAgent = 'flx';
   @State subscriptions: FlxSubscriptionItem[] = [{
     id: 'sub-primary', name: 'Primary', url: 'https://sub.example.com/flx',
     nodeNames: ['JP-Tokyo-01', 'SG-Marina-01'], fetchVia: 'auto', userAgent: 'flx',
     usedGb: 42, totalGb: 200, expiresDays: 28, syncError: '', expanded: true
   }];
-  @State ruleGroups: FlxRuleGroup[] = createDefaultRuleGroups();
-  @State activeRuleGroupId: string = 'default';
+  @State ruleGroups: FlxRuleGroup[] = createDefaultRuleGroups(); @State activeRuleGroupId: string = 'default';
   @State fallbackRule: FlxFallbackRule = { action: 'proxy', exitTarget: AUTO_FASTEST_OUTBOUND, strategy: 'fastest' };
-  @State remoteRuleSets: FlxRemoteRuleSet[] = [];
+  @State remoteRuleSets: FlxRemoteRuleSet[] = []; @State policies: Record<string, FlxNodePolicy> = {};
   @State openAccess: FlxOpenAccessConfig = { stdioEnabled: true, httpEnabled: false, httpPort: 7891, timeoutSec: 30, httpLanCircles: [], cliInstalled: false };
   @State meshSelf: FlxMeshSelfDeviceConfig = createDefaultMeshSelfConfig();
   @State mobileBgPrefs: FlxMobileBgPrefs = { backgroundKeepalive: true, seamlessRoamSelfHeal: true };
@@ -80,19 +73,22 @@ struct FlxMainPage {
     { name: 'JP-Tokyo-01', server: '203.0.113.10', port: 443, protocol: 'VLESS', regionIso: 'JP', group: 'Primary', lastRttMs: 36, isBuiltin: false, isInfoNode: false },
     { name: 'SG-Marina-01', server: '203.0.113.11', port: 443, protocol: 'Hysteria2', regionIso: 'SG', group: 'Primary', lastRttMs: 28, isBuiltin: false, isInfoNode: false }
   ];
-  @State policies: Record<string, FlxNodePolicy> = {};
   @State rules: FlxUserRule[] = [{ id: 'rule-gemini', enabled: true, condition: { type: 'service_pack', value: 'gemini' }, outbound: 'auto:US' }];
   @State pairCode: FlxPermanentPairCode = { uri: 'flx://pair?tag=A4F9C2E1&permanent=1', routingTag: 'A4F9C2E1', pubkeyFingerprint: 'sha256:8f31c9e0', ttlSecs: 0, permanent: true, relayAutoSelected: true, showAdvancedRelay: false };
   @State peers: FlxMeshPeer[] = [{ peerId: 'peer-matebook', displayName: 'MateBook Pro', virtualIp: '100.64.0.3', medium: 'lan_direct', rttMs: 3, lifecycleState: 'connected', ownership: 'mine', sharesEgress: true }];
   @State subSummaries: FlxSubscriptionSummary[] = [{ group: 'Primary', nodeCount: 2, regionTags: ['JP', 'SG'], urlHidden: true, autoSyncOwnDevices: true }];
-  @State shareRequests: FlxSubShareRequest[] = [];
-  @State circles: FlxCircle[] = [createDefaultPersonalCircle()];
-  @State selectedCircleId: string = 'personal';
-  @State outboundGroups: FlxOutboundGroup[] = [];
+  @State shareRequests: FlxSubShareRequest[] = []; @State circles: FlxCircle[] = [createDefaultPersonalCircle()];
+  @State selectedCircleId: string = 'personal'; @State outboundGroups: FlxOutboundGroup[] = [];
   @State showPairModal: boolean = false; @State pairInitialTab: FlxPairTab = 'join';
   @State showAddUniversalModal: boolean = false; @State showQrModal: boolean = false;
   @State showRuleDbModal: boolean = false; @State showFeedbackModal: boolean = false;
   @State showTrayPopover: boolean = false; @State editingDeviceId: string = ''; @State toastText: string = '';
+  @State safeTopVp: number = 0; @State safeBottomVp: number = 0;
+  private onFoldModeChanged = (_mode: display.FoldDisplayMode): void => {
+    this.showTrayPopover = false;
+    const w = AppStorage.get<window.Window>('flxMainWindow');
+    if (w) { try { const r = w.getWindowProperties().windowRect; if (r && r.width > 0) { this.applyWindowWidthVp(px2vp(r.width)); } } catch (_e) { } }
+  };
 
   aboutToAppear(): void {
     const storedDark = AppStorage.get<boolean>('flxSystemDark');
@@ -102,14 +98,19 @@ struct FlxMainPage {
       try {
         const r = mainWin.getWindowProperties().windowRect;
         if (r && r.width > 0) { this.applyWindowWidthVp(px2vp(r.width)); }
-        mainWin.on('windowSizeChange', (sz: window.Size) => { if (sz && sz.width > 0) { this.applyWindowWidthVp(px2vp(sz.width)); } });
+        mainWin.on('windowSizeChange', (sz: window.Size) => { if (sz && sz.width > 0) { this.showTrayPopover = false; this.applyWindowWidthVp(px2vp(sz.width)); } });
+        mainWin.on('avoidAreaChange', (info: window.AvoidAreaOptions) => {
+          if (info && info.area) { this.safeTopVp = px2vp(info.area.topRect.height); this.safeBottomVp = px2vp(info.area.bottomRect.height); }
+        });
       } catch (_err) { /* fallback to onAreaChange */ }
     }
+    try { display.on('foldDisplayModeChange', this.onFoldModeChanged); } catch (_err) { }
     this.syncSystemBarChrome();
   }
   aboutToDisappear(): void {
     const mainWin = AppStorage.get<window.Window>('flxMainWindow');
-    if (mainWin) { try { mainWin.off('windowSizeChange'); } catch (_err) { } }
+    if (mainWin) { try { mainWin.off('windowSizeChange'); mainWin.off('avoidAreaChange'); } catch (_err) { } }
+    try { display.off('foldDisplayModeChange', this.onFoldModeChanged); } catch (_err) { }
   }
   private applyWindowWidthVp(w: number): void { const n = resolveHarmonyFormFactor(w); if (n !== this.formFactor) { this.formFactor = n; } }
   private currentMetrics(): HarmonyLayoutMetrics { return resolveHarmonyLayoutMetrics(this.formFactor, this.isSidebarCollapsed, this.customSidebarVp); }
@@ -388,7 +389,7 @@ struct FlxMainPage {
         onUpsertRuleSet: (rs: FlxRemoteRuleSet) => { this.rpcV1.rulesetUpsert(rs, this.locale); },
         onSubmitFeedback: (s: string) => { this.rpcClient.feedbackSubmit('relay', true, 'bug', s, false, this.locale); }
       })
-    }.width('100%').height('100%').direction(isRtlLocale(this.locale) ? Direction.Rtl : Direction.Ltr)
+    }.width('100%').height('100%').padding({ top: this.safeTopVp, bottom: this.safeBottomVp }).direction(isRtlLocale(this.locale) ? Direction.Rtl : Direction.Ltr)
     .onAreaChange((_oldVal: Area, newVal: Area) => { const w = Number(newVal.width); if (w > 0) { this.applyWindowWidthVp(w); } })
   }
 }

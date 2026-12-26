@@ -330,11 +330,16 @@ public final class JvmSelfTest {
             throw new AssertionError("Live traffic speed formatter mismatch");
         }
         // 3-tier live-adaptive responsive layout tests (Phone < 600, Tablet/Foldable 600..899, Expanded >= 900)
-        if (FlxResponsiveLayout.resolveTier(360) != FlxResponsiveLayout.Tier.COMPACT
+        if (FlxResponsiveLayout.resolveTier(320) != FlxResponsiveLayout.Tier.COMPACT
+            || FlxResponsiveLayout.stageHorizontalPadDpForWidth(320) != 10
+            || FlxResponsiveLayout.stageHorizontalPadDpForWidth(390) != 14
+            || FlxResponsiveLayout.resolveTier(360) != FlxResponsiveLayout.Tier.COMPACT
             || FlxResponsiveLayout.resolveTier(599) != FlxResponsiveLayout.Tier.COMPACT
             || FlxResponsiveLayout.resolveTier(600) != FlxResponsiveLayout.Tier.MEDIUM
+            || FlxResponsiveLayout.resolveTier(720) != FlxResponsiveLayout.Tier.MEDIUM
             || FlxResponsiveLayout.resolveTier(899) != FlxResponsiveLayout.Tier.MEDIUM
             || FlxResponsiveLayout.resolveTier(900) != FlxResponsiveLayout.Tier.EXPANDED
+            || FlxResponsiveLayout.resolveTier(1080) != FlxResponsiveLayout.Tier.EXPANDED
             || FlxResponsiveLayout.resolveTier(1280) != FlxResponsiveLayout.Tier.EXPANDED
             || FlxResponsiveLayout.usesSidebar(FlxResponsiveLayout.Tier.COMPACT)
             || !FlxResponsiveLayout.usesSidebar(FlxResponsiveLayout.Tier.MEDIUM)
