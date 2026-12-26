@@ -76,7 +76,60 @@ final class HomeEmptyViews {
             wrap.addView(proxyCard);
             wrap.addView(meshCard);
         }
+
+        if (isTablet) {
+            TextView cap = FlxUiKit.muted(ctx, p, s.t("home.empty_caption"), 11);
+            cap.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            );
+            cLp.topMargin = FlxUiKit.dp(ctx, 12);
+            cap.setLayoutParams(cLp);
+            wrap.addView(cap);
+        }
         return wrap;
+    }
+
+    static View buildDegradedVpnBanner(Context ctx, FlxPalette p, FlxStrings s, Runnable onAuthorize) {
+        LinearLayout banner = FlxUiKit.mobCard(ctx, p);
+        LinearLayout bRow = new LinearLayout(ctx);
+        bRow.setOrientation(LinearLayout.HORIZONTAL);
+        bRow.setGravity(Gravity.CENTER_VERTICAL);
+        bRow.setPaddingRelative(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 9), FlxUiKit.dp(ctx, 11), FlxUiKit.dp(ctx, 9));
+        View dot = FlxUiKit.statusDot(ctx, p.statusAmber, 6);
+        ((LinearLayout.LayoutParams) dot.getLayoutParams()).setMarginEnd(FlxUiKit.dp(ctx, 8));
+        bRow.addView(dot);
+        TextView bt = FlxUiKit.label(ctx, p, s.t("home.vpn_banner"), 12, false);
+        bt.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        bRow.addView(bt);
+        TextView authBtn = FlxUiKit.primaryButton(ctx, p, s.t("home.vpn_auth_btn"), v -> onAuthorize.run());
+        authBtn.setMinHeight(FlxUiKit.dp(ctx, 28));
+        authBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        authBtn.setPaddingRelative(FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 3), FlxUiKit.dp(ctx, 10), FlxUiKit.dp(ctx, 3));
+        bRow.addView(authBtn);
+        banner.addView(bRow);
+        return banner;
+    }
+
+    static View wrapExpandedMeshGrid(
+        Context ctx, FlxPalette p, FlxResponsiveLayout.Tier tier,
+        java.util.List<dev.flx.android.model.FlxWave3031Models.CircleItem> circles, View primaryMeshCard
+    ) {
+        if (!FlxResponsiveLayout.isExpanded(tier) || circles == null || circles.size() <= 1) return primaryMeshCard;
+        LinearLayout twoCol = new LinearLayout(ctx);
+        twoCol.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        l1.setMarginEnd(FlxUiKit.dp(ctx, 12));
+        primaryMeshCard.setLayoutParams(l1);
+        twoCol.addView(primaryMeshCard);
+        dev.flx.android.model.FlxWave3031Models.CircleItem sec = circles.get(1);
+        LinearLayout c2 = FlxUiKit.mobCard(ctx, p);
+        c2.setPadding(FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 12), FlxUiKit.dp(ctx, 13), FlxUiKit.dp(ctx, 12));
+        c2.addView(FlxUiKit.heading(ctx, p, sec.displayName, 13));
+        c2.addView(FlxUiKit.muted(ctx, p, sec.subnetCidr, 11));
+        c2.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        twoCol.addView(c2);
+        return twoCol;
     }
 
     static View buildProxyEmptyCard(

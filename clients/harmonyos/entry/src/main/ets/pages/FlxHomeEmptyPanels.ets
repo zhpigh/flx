@@ -134,6 +134,42 @@ export struct FlxHarmonySceneZeroPanel {
   }
 }
 
+/** Interactive Tablet / 2in1 PC Home Topology Canvas (`本机 -> flx -> 出口节点`). */
+@Component
+export struct FlxHarmonyTopologyCard {
+  @Prop palette: FlxHarmonyPalette;
+  @Prop locale: string = 'en';
+  @Prop selfIp: string = '100.64.1.3';
+  @Prop routingMode: FlxForegroundMode = 'rule';
+  @Prop selectedOutbound: string = 'auto:fastest';
+
+  build() {
+    Column({ space: 10 }) {
+      Text(translateHarmony('实时网络拓扑', 'Live Network Topology', this.locale))
+        .fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+      Row({ space: 8 }) {
+        Column({ space: 2 }) {
+          Text(translateHarmony('本机', 'This Device', this.locale)).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+          Text(this.selfIp).fontSize(10.5).fontColor(this.palette.textMuted)
+        }.layoutWeight(1).padding(10).backgroundColor(this.palette.bgSubtle).borderRadius(8)
+        Text('\u2192').fontSize(14).fontColor(this.palette.textMuted)
+        Column({ space: 2 }) {
+          Text('flx').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+          Text(this.routingMode).fontSize(10.5).fontColor(this.palette.textMuted)
+        }.layoutWeight(1).padding(10).backgroundColor(this.palette.bgSubtle).borderRadius(8)
+        Text('\u2192').fontSize(14).fontColor(this.palette.textMuted)
+        Column({ space: 2 }) {
+          Text(translateHarmony('当前出口', 'Exit', this.locale)).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.textPrimary)
+          Text(this.selectedOutbound).fontSize(10.5).fontColor(this.palette.textMuted)
+        }.layoutWeight(1).padding(10).backgroundColor(this.palette.bgSubtle).borderRadius(8)
+      }.width('100%')
+    }
+    .width('100%').padding(16).backgroundColor(this.palette.bgElevated)
+    .borderWidth(this.palette.hairlinePx).borderColor(this.palette.borderHairline).borderRadius(10)
+    .alignItems(HorizontalAlign.Start)
+  }
+}
+
 /** Logo-free monochrome capsule (1-line) / 14vp rounded (multi-line) toast overlay. */
 @Component
 export struct FlxHarmonyToastOverlay {

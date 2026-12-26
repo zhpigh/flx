@@ -138,6 +138,11 @@ final class FlxStringsWave2b {
         p(m, "mesh.circle_cidr_lbl", "\u7F51\u6BB5 CIDR");
         p(m, "home.vpn_banner", "\u9996\u6B21\u5F00\u542F\u9700\u6388\u4E88\u7CFB\u7EDF VPN \u6743\u9650");
         p(m, "home.vpn_auth_btn", "\u4E00\u952E\u6388\u6743");
+        p(m, "home.view_overview", "\u603B\u89C8");
+        p(m, "home.view_topology", "\u62D3\u6251");
+        p(m, "home.topology_title", "\u5B9E\u65F6\u7F51\u7EDC\u62D3\u6251");
+        p(m, "home.empty_caption", "\u5B8C\u6210\u4EFB\u610F\u4E00\u9879\u914D\u7F6E\u540E\uFF0C\u9996\u9875\u5C06\u81EA\u52A8\u5207\u6362\u4E3A\u5B9E\u65F6\u7F51\u7EDC\u603B\u89C8");
+        p(m, "home.topo_self", "\u672C\u673A");
         p(m, "set.oa_tab_connect", "\u63A5\u5165");
         p(m, "set.oa_tab_caps", "\u80FD\u529B");
         p(m, "set.oa_tab_perms", "\u6743\u9650");
@@ -275,6 +280,11 @@ final class FlxStringsWave2b {
         p(m, "mesh.circle_cidr_lbl", "Subnet CIDR");
         p(m, "home.vpn_banner", "System VPN permission required on first connect");
         p(m, "home.vpn_auth_btn", "Authorize");
+        p(m, "home.view_overview", "Overview");
+        p(m, "home.view_topology", "Topology");
+        p(m, "home.topology_title", "Live Network Topology");
+        p(m, "home.empty_caption", "Once configured, Home automatically switches to live network overview");
+        p(m, "home.topo_self", "This Device");
         p(m, "set.oa_tab_connect", "Access");
         p(m, "set.oa_tab_caps", "Capabilities");
         p(m, "set.oa_tab_perms", "Permissions");

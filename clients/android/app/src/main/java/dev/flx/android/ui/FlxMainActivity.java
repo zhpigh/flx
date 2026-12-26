@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -14,9 +15,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowInsets;
 import android.window.OnBackInvokedDispatcher;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import dev.flx.android.ffi.FlxFfiBridge;
@@ -66,6 +65,9 @@ public final class FlxMainActivity extends Activity {
     private String meshSearchQuery = "", meshStatusFilter = "all", meshCircleFilter = "all";
     private String logActorFilter = "all", logSearchQuery = "";
     private boolean meshCircleEnabled = true, tabletSidebarCollapsed = false;
+    private String homeViewMode = "overview";
+    private int tabletSidebarWidthDp = FlxResponsiveLayout.SIDEBAR_DEFAULT_DP;
+    private FlxResponsiveLayout.Tier activeTier = FlxResponsiveLayout.Tier.COMPACT;
     private final Set<String> collapsedNodeGroups = new HashSet<>(), expandedRuleIds = new HashSet<>(), expandedCapGroups = new HashSet<>();
     private final Set<Integer> expandedLogIndices = new HashSet<>(), undoneLogIndices = new HashSet<>();
     private final BroadcastReceiver vpnReceiver = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { renderUi(); } };
@@ -104,11 +106,8 @@ public final class FlxMainActivity extends Activity {
         return false;
     }
     private void openSettingsSubPage(String sub) { FlxSheets.dismissActive(); settingsSubPage = sub; pendingPushAnim = true; renderUi(); }
-    private void popSettingsSubPageAnimated() {
-        FlxSheets.dismissActive();
-        if (activeSubNavHost != null && !settingsSubPage.isEmpty()) activeSubNavHost.animatePop(() -> { settingsSubPage = ""; renderUi(); });
-        else { settingsSubPage = ""; renderUi(); }
-    }
+    private void popSettingsSubPageAnimated() { FlxSheets.dismissActive(); if (activeSubNavHost != null && !settingsSubPage.isEmpty()) activeSubNavHost.animatePop(() -> { settingsSubPage = ""; renderUi(); }); else { settingsSubPage = ""; renderUi(); } }
+    @Override public void onConfigurationChanged(Configuration newConfig) { super.onConfigurationChanged(newConfig); FlxSheets.dismissActive(); renderUi(); }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); cancelPendingSheet(); FlxSheets.dismissActive(); setIntent(intent); handleIncomingIntent(intent); renderUi(); }
     @Override protected void onStart() { super.onStart(); IntentFilter f = new IntentFilter(FlxVpnService.ACTION_STATE_CHANGED); if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(vpnReceiver, f); }
     @Override protected void onResume() { super.onResume(); trafficMeter.onResume(); if ("permissions".equals(settingsSubPage)) renderUi(); }
@@ -152,73 +151,56 @@ public final class FlxMainActivity extends Activity {
         else if ("lang".equals(sheet)) FlxSheets.showLanguageSheet(this, p, s, store, settingsCallbacks(p, s));
         else if ("feedback".equals(sheet)) FlxSheets.showFeedbackModal(this, p, s, store, v1State, v1Callbacks());
     }
-    private static View findByDesc(View root, String desc) {
-        if (root == null) return null;
-        java.util.ArrayList<View> h = new java.util.ArrayList<>();
-        root.findViewsWithText(h, desc, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); return h.isEmpty() ? null : h.get(0);
-    }
+    private static View findByDesc(View root, String desc) { if (root == null) return null; java.util.ArrayList<View> h = new java.util.ArrayList<>(); root.findViewsWithText(h, desc, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION); return h.isEmpty() ? null : h.get(0); }
     private FlxPalette resolvePalette() { return FlxPalette.resolve(store.getThemeId(), FlxPalette.isSystemDark(this)); }
-    private boolean isTabletLayout() { return getResources().getConfiguration().smallestScreenWidthDp >= 600; }
-    private void onSelectNavTab(int idx) { cancelPendingSheet(); FlxSheets.dismissActive(); if (idx == 4 && currentTab == 4) settingsSubPage = ""; currentTab = idx; renderUi(); }
+    private FlxResponsiveLayout.Tier currentTier() { return FlxResponsiveLayout.resolveTier(this); }
+    private void onSelectNavTab(int idx) { cancelPendingSheet(); FlxSheets.dismissActive(); if (idx == 4) { if (FlxResponsiveLayout.usesSidebar(currentTier())) { if (settingsSubPage.isEmpty()) settingsSubPage = "general"; } else if (currentTab == 4) settingsSubPage = ""; } currentTab = idx; renderUi(); }
     private void openFeedbackModal() { FlxSheets.showFeedbackModal(this, resolvePalette(), FlxStrings.resolve(store.getLocaleId()), store, v1State, v1Callbacks()); }
     private void renderUi() {
         FlxPalette p = resolvePalette(); FlxStrings s = FlxStrings.resolve(store.getLocaleId());
+        FlxResponsiveLayout.Tier tier = currentTier(); activeTier = tier;
         int dir = s.isRtl() ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR;
         if (getWindow() != null && getWindow().getDecorView() != null) getWindow().getDecorView().setLayoutDirection(dir);
-        if (isTabletLayout()) {
-            LinearLayout root = new LinearLayout(this); root.setLayoutDirection(dir); root.setBackgroundColor(p.bgCanvas); root.setOrientation(LinearLayout.HORIZONTAL);
-            root.addView(FlxV1Panels.buildTabletSidebar(this, p, s, currentTab, tabletSidebarCollapsed, store.getThemeId(),
-                this::onSelectNavTab, this::openFeedbackModal, () -> { tabletSidebarCollapsed = !tabletSidebarCollapsed; renderUi(); },
-                th -> { store.setThemeId(th); rulesStore.appendLog("me", "theme.set", th); renderUi(); }));
-            root.addView(FlxUiKit.vHairline(this, p)); root.addView(buildMainPane(p, s, true));
-            FlxSheets.bindFabView(null); setContentView(root);
+        if (FlxResponsiveLayout.usesSidebar(tier)) {
+            if (currentTab == 4 && settingsSubPage.isEmpty()) settingsSubPage = "general";
+            int sbW = FlxResponsiveLayout.sidebarWidthDp(tier, tabletSidebarCollapsed, tabletSidebarWidthDp);
+            View sb = currentTab == 4 ? FlxResponsiveLayout.buildTabletSettingsSidebar(this, p, s, settingsSubPage, sbW, () -> { currentTab = 0; settingsSubPage = ""; renderUi(); }, sub -> { settingsSubPage = sub; renderUi(); })
+                : FlxV1Panels.buildTabletSidebar(this, p, s, currentTab, tabletSidebarCollapsed, sbW, store.getThemeId(), this::onSelectNavTab, this::openFeedbackModal, () -> { tabletSidebarCollapsed = !tabletSidebarCollapsed; renderUi(); }, th -> { store.setThemeId(th); rulesStore.appendLog("me", "theme.set", th); renderUi(); });
+            View div = (FlxResponsiveLayout.isExpanded(tier) && !tabletSidebarCollapsed && currentTab != 4) ? FlxResponsiveLayout.buildSidebarResizer(this, p, sbW, nw -> { tabletSidebarWidthDp = nw; renderUi(); }) : FlxUiKit.vHairline(this, p);
+            FlxSheets.bindFabView(null); setContentView(FlxResponsiveLayout.buildAdaptiveSidebarShell(this, p, dir, sb, div, buildMainPane(p, s, tier), tier, main, this::renderUi));
         } else {
-            FrameLayout ov = new FrameLayout(this); ov.setLayoutDirection(dir); ov.setBackgroundColor(p.bgCanvas);
-            LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-            root.setLayoutParams(new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-            View mainPane = buildMainPane(p, s, false), botNav = FlxV1Panels.buildPhoneBottomNav(this, p, s, currentTab, this::onSelectNavTab);
-            root.addView(mainPane); root.addView(FlxUiKit.hairline(this, p, 0)); root.addView(botNav); ov.addView(root);
-            View fab = FlxV1Panels.buildDraggableFeedbackFab(this, p, s, feedbackFabTranslationPx, this::openFeedbackModal);
-            ov.addView(fab); FlxSheets.bindFabView(fab);
-            ov.setOnApplyWindowInsetsListener((v, in) -> {
-                int topIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(WindowInsets.Type.statusBars()).top : 0;
-                int botIn = Build.VERSION.SDK_INT >= 30 ? in.getInsets(WindowInsets.Type.navigationBars()).bottom : 0;
-                if (topIn > 0) mainPane.setPadding(0, topIn, 0, 0);
-                if (botIn > 0) { botNav.setPadding(FlxUiKit.dp(this, 6), FlxUiKit.dp(this, 6), FlxUiKit.dp(this, 6), FlxUiKit.dp(this, 10) + botIn); ((FrameLayout.LayoutParams) fab.getLayoutParams()).bottomMargin = FlxUiKit.dp(this, 84) + botIn; }
-                return in;
-            });
-            setContentView(ov);
+            View mainPane = buildMainPane(p, s, tier), botNav = FlxV1Panels.buildPhoneBottomNav(this, p, s, currentTab, this::onSelectNavTab), fab = FlxV1Panels.buildDraggableFeedbackFab(this, p, s, feedbackFabTranslationPx, this::openFeedbackModal);
+            FlxSheets.bindFabView(fab); setContentView(FlxResponsiveLayout.buildAdaptivePhoneShell(this, p, dir, mainPane, botNav, fab, tier, main, this::renderUi));
         }
         FlxPalette.syncSystemBars(this, p);
     }
 
-    private View buildMainPane(FlxPalette p, FlxStrings s, boolean tablet) {
+    private View buildMainPane(FlxPalette p, FlxStrings s, FlxResponsiveLayout.Tier tier) {
+        boolean tablet = FlxResponsiveLayout.usesSidebar(tier);
         LinearLayout.LayoutParams lp = tablet ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
             : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        if (currentTab == 4 && !settingsSubPage.isEmpty()) {
-            FlxNavTransitionHost host = new FlxNavTransitionHost(this, buildSinglePane(p, s, ""), buildSinglePane(p, s, settingsSubPage), p.bgCanvas);
+        if (!tablet && currentTab == 4 && !settingsSubPage.isEmpty()) {
+            FlxNavTransitionHost host = new FlxNavTransitionHost(this, buildSinglePane(p, s, "", tier), buildSinglePane(p, s, settingsSubPage, tier), p.bgCanvas);
             host.setLayoutParams(lp); activeSubNavHost = host;
             if (pendingPushAnim) { pendingPushAnim = false; host.animatePush(); }
             return host;
         }
         activeSubNavHost = null; pendingPushAnim = false;
-        View pane = buildSinglePane(p, s, settingsSubPage); pane.setLayoutParams(lp); return pane;
+        View pane = buildSinglePane(p, s, settingsSubPage, tier); pane.setLayoutParams(lp); return pane;
     }
 
-    private View buildSinglePane(FlxPalette p, FlxStrings s, String subPage) {
+    private View buildSinglePane(FlxPalette p, FlxStrings s, String subPage, FlxResponsiveLayout.Tier tier) {
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL);
-        boolean hasPeer = !store.getPeerName().isEmpty();
+        boolean hasPeer = !store.getPeerName().isEmpty(), tablet = FlxResponsiveLayout.usesSidebar(tier);
         int totalDevs = hasPeer ? 2 : 1, onlineDevs = meshCircleEnabled ? (hasPeer && "CONNECTED".equals(store.getPeerLifecycleState()) ? 2 : 1) : 0;
         col.addView(FlxNavHeader.build(this, p, s, currentTab, proxySubTab, subPage, openAccessState.activeTab,
-            logActorFilter, logSearchQuery, onlineDevs + "/" + totalDevs + " " + s.t("common.online"), headerActions(p, s)));
+            logActorFilter, logSearchQuery, onlineDevs + "/" + totalDevs + " " + s.t("common.online"), tablet, headerActions(p, s)));
         col.addView(FlxUiKit.hairline(this, p, 0));
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
         scroll.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         boolean isSceneZero = currentTab == 0 && store.getNodes().isEmpty() && store.getPeerName().isEmpty();
-        LinearLayout wrap = new LinearLayout(this); wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(FlxUiKit.dp(this, 14), FlxUiKit.dp(this, 12), FlxUiKit.dp(this, 14), FlxUiKit.dp(this, isSceneZero ? 12 : 24));
-        if (isSceneZero) wrap.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        wrap.addView(buildCurrentTab(p, s, subPage)); scroll.addView(wrap); col.addView(scroll); return col;
+        scroll.addView(FlxResponsiveLayout.buildStageWrap(this, tier, isSceneZero, buildCurrentTab(p, s, subPage, tier)));
+        col.addView(scroll); return col;
     }
     private FlxSheets.HeaderActions headerActions(FlxPalette p, FlxStrings s) {
         return new FlxSheets.HeaderActions() {
@@ -250,11 +232,11 @@ public final class FlxMainActivity extends Activity {
         };
     }
 
-    private View buildCurrentTab(FlxPalette p, FlxStrings s, String subPage) {
+    private View buildCurrentTab(FlxPalette p, FlxStrings s, String subPage, FlxResponsiveLayout.Tier tier) {
         if (currentTab != 0) trafficMeter.bindView(null, false);
         if (currentTab == 0) {
             return HomeTabView.build(this, p, s, store, rulesStore, wave3031Controller.getStore().getCircles(),
-                meshCircleEnabled, trafficMeter, new HomeTabView.Callbacks() {
+                meshCircleEnabled, tier, homeViewMode, trafficMeter, new HomeTabView.Callbacks() {
                     @Override public void onToggleVpn() { FlxActivityActions.toggleVpn(FlxMainActivity.this, store); }
                     @Override public void onOpenModePopover(View a) { FlxHomePopovers.showModePopover(a, FlxMainActivity.this, p, s, store, rulesStore, v1State, FlxMainActivity.this::renderUi); }
                     @Override public void onOpenScopePopover(View a) { FlxHomePopovers.showExitPopover(a, FlxMainActivity.this, p, s, store, () -> FlxActivityActions.pingNodes(store, io, main, FlxMainActivity.this::renderUi), FlxMainActivity.this::renderUi); }
@@ -267,6 +249,7 @@ public final class FlxMainActivity extends Activity {
                     @Override public void onTogglePeerConnected() { togglePeerLifecycle(); }
                     @Override public void onOpenPairSheet() { FlxSheets.showPairSheet(FlxMainActivity.this, p, s, localServer, "join", "", meshCallbacks(p, s)); }
                     @Override public void onOpenPairShareSheet() { FlxSheets.showPairSheet(FlxMainActivity.this, p, s, localServer, "share", "", meshCallbacks(p, s)); }
+                    @Override public void onSelectHomeViewMode(String m) { homeViewMode = m; renderUi(); }
                 });
         }
         if (currentTab == 1) return "rules".equals(proxySubTab)

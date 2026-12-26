@@ -207,6 +207,8 @@ public enum FlxMobileMetrics {
     public static let ipadSidebarWidthPt: CGFloat = 168
     public static let ipadSidebarCollapsedWidthPt: CGFloat = 72
     public static let ipadSettingsSidebarWidthPt: CGFloat = 184
+    public static let expandedStageMaxWidthPt: CGFloat = 820
+    public static let wideModalMaxWidthPt: CGFloat = 468
     public static let iconStrokeWidthPt: CGFloat = 1.3
 
     /// Exact 1 physical pixel in points (`0.5pt` on 2x, `0.333pt` on 3x, `1.0pt` on 1x).

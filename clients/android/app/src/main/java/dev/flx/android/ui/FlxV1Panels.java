@@ -41,14 +41,15 @@ public final class FlxV1Panels {
 
     public static View buildTabletSidebar(
         Context ctx, FlxPalette p, FlxStrings s, int currentTab,
-        boolean collapsed, String themeId,
+        boolean collapsed, int widthDp, String themeId,
         NavCallbacks cb, Runnable onOpenFeedback, Runnable onToggleCollapse, FlxUiKit.ModeSelectListener onThemeSelect
     ) {
         LinearLayout sb = new LinearLayout(ctx);
         sb.setOrientation(LinearLayout.VERTICAL);
         sb.setBackgroundColor(p.bgSidebar);
         sb.setPaddingRelative(FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 14), FlxUiKit.dp(ctx, 8), FlxUiKit.dp(ctx, 10));
-        sb.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, collapsed ? 64 : 156), LinearLayout.LayoutParams.MATCH_PARENT));
+        int resolvedW = collapsed ? FlxResponsiveLayout.SIDEBAR_COLLAPSED_DP : Math.max(FlxResponsiveLayout.SIDEBAR_MIN_DP, widthDp);
+        sb.setLayoutParams(new LinearLayout.LayoutParams(FlxUiKit.dp(ctx, resolvedW), LinearLayout.LayoutParams.MATCH_PARENT));
 
         LinearLayout hdr = new LinearLayout(ctx);
         hdr.setOrientation(LinearLayout.HORIZONTAL);
@@ -85,20 +86,27 @@ public final class FlxV1Panels {
         sb.addView(sidebarButton(ctx, p, FlxIcons.Kind.FEEDBACK, s.t("tab.feedback"), false, collapsed, v -> onOpenFeedback.run()));
         sb.addView(sidebarButton(ctx, p, FlxIcons.Kind.SETTINGS, s.t("tab.settings"), currentTab == 4, collapsed, v -> cb.onSelectTab(4)));
 
-        if (!collapsed && onThemeSelect != null) {
-            LinearLayout seg = FlxUiKit.segmentedControl(
-                ctx, p,
-                new String[]{"system", "light", "dark"},
-                new String[]{s.t("settings.theme_system"), s.t("settings.theme_light"), s.t("settings.theme_dark")},
-                themeId == null ? "system" : themeId,
-                onThemeSelect
-            );
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            );
-            slp.topMargin = FlxUiKit.dp(ctx, 8);
-            seg.setLayoutParams(slp);
-            sb.addView(seg);
+        if (onThemeSelect != null) {
+            String curTheme = themeId == null ? "system" : themeId;
+            if (collapsed) {
+                String nextTheme = "system".equals(curTheme) ? "light" : ("light".equals(curTheme) ? "dark" : "system");
+                View cycleBtn = sidebarButton(ctx, p, FlxIcons.Kind.SLIDERS, s.t("settings.theme_system"), false, true, v -> onThemeSelect.onSelectMode(nextTheme));
+                sb.addView(cycleBtn);
+            } else {
+                LinearLayout seg = FlxUiKit.segmentedControl(
+                    ctx, p,
+                    new String[]{"system", "light", "dark"},
+                    new String[]{s.t("settings.theme_system"), s.t("settings.theme_light"), s.t("settings.theme_dark")},
+                    curTheme,
+                    onThemeSelect
+                );
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+                slp.topMargin = FlxUiKit.dp(ctx, 8);
+                seg.setLayoutParams(slp);
+                sb.addView(seg);
+            }
         }
         return sb;
     }

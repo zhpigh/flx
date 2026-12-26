@@ -205,6 +205,7 @@ export struct FlxDesktopSidebar {
   @Link settingsOpen: boolean;
   @Link themePreference: FlxThemeId;
   @Link isCollapsed: boolean;
+  @Prop sidebarWidthVp: number = 168;
   onThemeChanged?: (next: FlxThemeId) => void;
 
   build() {
@@ -256,7 +257,7 @@ export struct FlxDesktopSidebar {
         isCollapsed: this.isCollapsed, onSelectTheme: this.onThemeChanged
       })
     }
-    .width(this.isCollapsed ? 72 : 156).height('100%').padding(8).backgroundColor(this.palette.bgSidebar)
+    .width(this.isCollapsed ? 72 : Math.max(156, Math.min(260, this.sidebarWidthVp))).height('100%').padding(8).backgroundColor(this.palette.bgSidebar)
     .borderWidth({ end: { value: 0.5, unit: LengthUnit.VP } }).borderColor(this.palette.borderHairline)
   }
 }

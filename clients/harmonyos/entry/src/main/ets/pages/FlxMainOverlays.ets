@@ -98,61 +98,71 @@ export struct FlxMainOverlays {
               this.editingDeviceId = 'self';
             }
           })
-        }.width('100%').height('100%').padding(this.isWide ? 36 : 12).backgroundColor('rgba(0,0,0,0.45)')
+        }.width('100%').height('100%').padding(this.isWide ? 36 : 12).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
       }
 
       if (this.showAddUniversalModal) {
         Column() {
-          FlxAddUniversalModal({
-            palette: this.palette, locale: this.locale, onClose: () => { this.showAddUniversalModal = false; },
-            onOpenScanner: () => { this.showQrModal = true; },
-            onSubmitUniversal: (raw: string, name: string) => { this.onSubmitUniversal(raw, name); },
-            onToast: (m: string) => { this.onToast(m); }
-          })
-        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
+          Column() {
+            FlxAddUniversalModal({
+              palette: this.palette, locale: this.locale, onClose: () => { this.showAddUniversalModal = false; },
+              onOpenScanner: () => { this.showQrModal = true; },
+              onSubmitUniversal: (raw: string, name: string) => { this.onSubmitUniversal(raw, name); },
+              onToast: (m: string) => { this.onToast(m); }
+            })
+          }.width('100%').constraintSize({ maxWidth: this.isWide ? 468 : '100%' })
+        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
       }
 
       if (this.showQrModal) {
         Column() {
-          FlxQrScannerModal({
-            palette: this.palette, locale: this.locale, onClose: () => { this.showQrModal = false; },
-            onDecodedPayload: (payload: string) => { this.showQrModal = false; this.onSubmitUniversal(payload, ''); }
-          })
-        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
+          Column() {
+            FlxQrScannerModal({
+              palette: this.palette, locale: this.locale, onClose: () => { this.showQrModal = false; },
+              onDecodedPayload: (payload: string) => { this.showQrModal = false; this.onSubmitUniversal(payload, ''); }
+            })
+          }.width('100%').constraintSize({ maxWidth: this.isWide ? 468 : '100%' })
+        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
       }
 
       if (this.editingDeviceId.length > 0) {
         Column() {
-          FlxDeviceEditModal({
-            palette: this.palette, locale: this.locale, deviceId: this.editingDeviceId,
-            meshSelf: $meshSelf, peers: $peers, circles: this.circles,
-            onClose: () => { this.editingDeviceId = ''; },
-            onSaved: (cfg: FlxMeshSelfDeviceConfig) => { this.onSaveSelfDevice(cfg); },
-            onDeleted: (pid: string) => { this.onDeletePeer(pid); }
-          })
-        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
+          Column() {
+            FlxDeviceEditModal({
+              palette: this.palette, locale: this.locale, deviceId: this.editingDeviceId,
+              meshSelf: $meshSelf, peers: $peers, circles: this.circles,
+              onClose: () => { this.editingDeviceId = ''; },
+              onSaved: (cfg: FlxMeshSelfDeviceConfig) => { this.onSaveSelfDevice(cfg); },
+              onDeleted: (pid: string) => { this.onDeletePeer(pid); }
+            })
+          }.width('100%').constraintSize({ maxWidth: this.isWide ? 468 : '100%' })
+        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
       }
 
       if (this.showRuleDbModal) {
         Column() {
-          FlxRuleDbModal({
-            palette: this.palette, locale: this.locale, remoteRuleSets: $remoteRuleSets,
-            onClose: () => { this.showRuleDbModal = false; },
-            onUpsertRuleSet: (rs: FlxRemoteRuleSet) => { this.onUpsertRuleSet(rs); },
-            onToast: (m: string) => { this.onToast(m); }
-          })
-        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
+          Column() {
+            FlxRuleDbModal({
+              palette: this.palette, locale: this.locale, remoteRuleSets: $remoteRuleSets,
+              onClose: () => { this.showRuleDbModal = false; },
+              onUpsertRuleSet: (rs: FlxRemoteRuleSet) => { this.onUpsertRuleSet(rs); },
+              onToast: (m: string) => { this.onToast(m); }
+            })
+          }.width('100%').constraintSize({ maxWidth: this.isWide ? 468 : '100%' })
+        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
       }
 
       if (this.showFeedbackModal) {
         Column() {
-          FlxV1ZeroTabFeedbackPanel({
-            palette: this.palette, locale: this.locale, draft: $feedbackDraft,
-            onClose: () => { this.showFeedbackModal = false; },
-            onSubmitRpc: (s: string) => { this.onSubmitFeedback(s); },
-            onToast: (m: string) => { this.onToast(m); }
-          })
-        }.width('100%').height('100%').padding(20).backgroundColor(this.palette.bgCanvas)
+          Column() {
+            FlxV1ZeroTabFeedbackPanel({
+              palette: this.palette, locale: this.locale, draft: $feedbackDraft,
+              onClose: () => { this.showFeedbackModal = false; },
+              onSubmitRpc: (s: string) => { this.onSubmitFeedback(s); },
+              onToast: (m: string) => { this.onToast(m); }
+            })
+          }.width('100%').constraintSize({ maxWidth: this.isWide ? 468 : '100%' }).backgroundColor(this.palette.bgElevated).borderRadius(14)
+        }.width('100%').height('100%').padding(20).justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center).backgroundColor('rgba(0,0,0,0.45)')
       }
 
       if (this.toastText.length > 0) {

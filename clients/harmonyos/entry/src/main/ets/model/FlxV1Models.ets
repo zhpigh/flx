@@ -20,6 +20,45 @@ export interface FlxHarmonyReleaseScope {
   usesDesktopSidebar: boolean;
 }
 
+export function resolveHarmonyFormFactor(widthVp: number): HarmonyFormFactor {
+  if (widthVp >= 900) {
+    return '2in1';
+  }
+  if (widthVp >= 600) {
+    return 'tablet';
+  }
+  return 'phone';
+}
+
+export interface HarmonyLayoutMetrics {
+  usesSidebar: boolean;
+  isExpanded: boolean;
+  sidebarWidthVp: number;
+  stageMaxWidthVp: number;
+  stagePadVp: number;
+  modalMaxWidthVp: number;
+  meshGridCols: number;
+}
+
+export function resolveHarmonyLayoutMetrics(
+  formFactor: HarmonyFormFactor,
+  collapsed: boolean,
+  customSidebarVp: number = 168
+): HarmonyLayoutMetrics {
+  const isExpanded = formFactor === '2in1';
+  const usesSidebar = formFactor !== 'phone';
+  const clampedSb = Math.max(156, Math.min(260, customSidebarVp > 0 ? customSidebarVp : 168));
+  return {
+    usesSidebar: usesSidebar,
+    isExpanded: isExpanded,
+    sidebarWidthVp: collapsed ? 72 : (isExpanded ? clampedSb : 168),
+    stageMaxWidthVp: isExpanded ? 820 : 0,
+    stagePadVp: isExpanded ? 24 : (usesSidebar ? 18 : 16),
+    modalMaxWidthVp: usesSidebar ? 468 : 0,
+    meshGridCols: isExpanded ? 2 : 1
+  };
+}
+
 export function resolveHarmonyV1Scope(formFactor: HarmonyFormFactor): FlxHarmonyReleaseScope {
   const isPc = formFactor === '2in1';
   const isDesktopSidebar = formFactor === '2in1' || formFactor === 'tablet';

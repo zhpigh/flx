@@ -63,4 +63,23 @@ final class FlxIosWave2CTests: XCTestCase {
         v1.setRuleAction(ruleId: "r-cn", action: "reject")
         XCTAssertEqual(v1.activeRuleGroup.rules.first(where: { $0.id == "r-cn" })?.action, "reject")
     }
+
+    func testThreeTierResponsiveLayoutBreakpoints() {
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 375), .compact)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 599), .compact)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 600), .medium)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 899), .medium)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 900), .expanded)
+        XCTAssertEqual(FlxIosLayoutTier.resolve(widthPt: 1194), .expanded)
+
+        XCTAssertFalse(FlxIosLayoutTier.compact.usesSidebar)
+        XCTAssertTrue(FlxIosLayoutTier.medium.usesSidebar)
+        XCTAssertTrue(FlxIosLayoutTier.expanded.usesSidebar)
+        XCTAssertEqual(FlxIosLayoutTier.expanded.stageMaxWidthPt, 820)
+        XCTAssertEqual(FlxIosLayoutTier.expanded.stagePaddingPt, 24)
+        XCTAssertEqual(FlxIosLayoutTier.medium.modalMaxWidthPt, 468)
+        XCTAssertNil(FlxIosLayoutTier.compact.modalMaxWidthPt)
+        XCTAssertEqual(FlxIosLayoutTier.expanded.meshColumns, 2)
+        XCTAssertEqual(FlxIosLayoutTier.medium.meshColumns, 1)
+    }
 }

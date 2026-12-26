@@ -17,7 +17,8 @@ import { FlxV1SettingsPanel, FlxV1ZeroTabFeedbackPanel } from './FlxV1Panels';
 import { FlxMainOverlays } from './FlxMainOverlays';
 import { FlxPairTab } from '../model/FlxNearbyPairModels';
 import {
-  FlxHarmonyMeshEmptyCard, FlxHarmonyMobileProxyHero, FlxHarmonyProxyEmptyCard, FlxHarmonySceneZeroPanel
+  FlxHarmonyMeshEmptyCard, FlxHarmonyMobileProxyHero, FlxHarmonyProxyEmptyCard,
+  FlxHarmonySceneZeroPanel, FlxHarmonyTopologyCard
 } from './FlxHomeEmptyPanels';
 import {
   FlxDesktopSidebar, FlxHarmonyFeedbackBubble, FlxMobileBottomTabBar, FlxMobileTopChromeHeader, localizedNavLabel
@@ -27,8 +28,9 @@ import {
   FlxAuditEntry, FlxDesktopStartupPrefs, FlxFallbackRule, FlxHarmonyReleaseScope, FlxHomeSummaryCell,
   FlxMeshSelfDeviceConfig, FlxMobileBgPrefs, FlxOpenAccessConfig, FlxRemoteRuleSet, FlxRuleGroup,
   FlxSubFetchVia, FlxSubUserAgent, FlxSubscriptionItem, FlxV1NavTab, FlxV1SettingsTab,
-  FlxZeroTabFeedbackDraft, HarmonyFormFactor, buildHomeSummaryCells, createDefaultMeshSelfConfig,
-  createDefaultRuleGroups, detectUniversalInput, resolveHarmonyV1Scope
+  FlxZeroTabFeedbackDraft, HarmonyFormFactor, HarmonyLayoutMetrics, buildHomeSummaryCells,
+  createDefaultMeshSelfConfig, createDefaultRuleGroups, detectUniversalInput, resolveHarmonyFormFactor,
+  resolveHarmonyLayoutMetrics, resolveHarmonyV1Scope
 } from '../model/FlxV1Models';
 
 /**
@@ -43,13 +45,10 @@ struct FlxMainPage {
   private readonly rpcClient: FlxHarmonyRpcClient = new FlxHarmonyRpcClient(0n);
   private readonly rpcV1: FlxHarmonyRpcV1 = new FlxHarmonyRpcV1(this.rpcClient);
 
-  @State formFactor: HarmonyFormFactor = 'phone';
-  @State activeTab: FlxV1NavTab = 'home';
-  @State proxySubTab: number = 0;
-  @State homeViewMode: 'overview' | 'topology' = 'overview';
-  @State settingsOpen: boolean = false;
-  @State settingsTab: FlxV1SettingsTab = 'general';
-  @State isSidebarCollapsed: boolean = false;
+  @State formFactor: HarmonyFormFactor = 'phone'; @State activeTab: FlxV1NavTab = 'home';
+  @State proxySubTab: number = 0; @State homeViewMode: 'overview' | 'topology' = 'overview';
+  @State settingsOpen: boolean = false; @State settingsTab: FlxV1SettingsTab = 'general';
+  @State isSidebarCollapsed: boolean = false; @State customSidebarVp: number = 168;
   @State @Watch('syncSystemBarChrome') themePreference: FlxThemeId = 'system';
   @State @Watch('syncSystemBarChrome') systemDark: boolean = false;
   @State connected: boolean = false;
@@ -90,21 +89,30 @@ struct FlxMainPage {
   @State circles: FlxCircle[] = [createDefaultPersonalCircle()];
   @State selectedCircleId: string = 'personal';
   @State outboundGroups: FlxOutboundGroup[] = [];
-  @State showPairModal: boolean = false;
-  @State pairInitialTab: FlxPairTab = 'join';
-  @State showAddUniversalModal: boolean = false;
-  @State showQrModal: boolean = false;
-  @State showRuleDbModal: boolean = false;
-  @State showFeedbackModal: boolean = false;
-  @State showTrayPopover: boolean = false;
-  @State editingDeviceId: string = '';
-  @State toastText: string = '';
+  @State showPairModal: boolean = false; @State pairInitialTab: FlxPairTab = 'join';
+  @State showAddUniversalModal: boolean = false; @State showQrModal: boolean = false;
+  @State showRuleDbModal: boolean = false; @State showFeedbackModal: boolean = false;
+  @State showTrayPopover: boolean = false; @State editingDeviceId: string = ''; @State toastText: string = '';
 
   aboutToAppear(): void {
     const storedDark = AppStorage.get<boolean>('flxSystemDark');
     if (storedDark !== undefined) { this.systemDark = storedDark; }
+    const mainWin = AppStorage.get<window.Window>('flxMainWindow');
+    if (mainWin) {
+      try {
+        const r = mainWin.getWindowProperties().windowRect;
+        if (r && r.width > 0) { this.applyWindowWidthVp(px2vp(r.width)); }
+        mainWin.on('windowSizeChange', (sz: window.Size) => { if (sz && sz.width > 0) { this.applyWindowWidthVp(px2vp(sz.width)); } });
+      } catch (_err) { /* fallback to onAreaChange */ }
+    }
     this.syncSystemBarChrome();
   }
+  aboutToDisappear(): void {
+    const mainWin = AppStorage.get<window.Window>('flxMainWindow');
+    if (mainWin) { try { mainWin.off('windowSizeChange'); } catch (_err) { } }
+  }
+  private applyWindowWidthVp(w: number): void { const n = resolveHarmonyFormFactor(w); if (n !== this.formFactor) { this.formFactor = n; } }
+  private currentMetrics(): HarmonyLayoutMetrics { return resolveHarmonyLayoutMetrics(this.formFactor, this.isSidebarCollapsed, this.customSidebarVp); }
   private t(zh: string, en: string): string { return translateHarmony(zh, en, this.locale); }
   private showToast(msg: string): void { this.toastText = msg; setTimeout(() => { if (this.toastText === msg) { this.toastText = ''; } }, 2000); }
   private recordAudit(action: string, detail: string): void {
@@ -216,10 +224,10 @@ struct FlxMainPage {
             }.width('100%').padding(10).backgroundColor(palette.bgElevated).borderRadius(9)
           }
           if (this.homeViewMode === 'topology' && scope.usesDesktopSidebar) {
-            Column({ space: 8 }) {
-              Text(this.t('实时网络拓扑', 'Live Network Topology')).fontSize(14).fontWeight(FontWeight.Medium).fontColor(palette.textPrimary)
-              Text(`${this.meshSelf.deviceName} \u2192 flx (${this.routingMode}) \u2192 ${this.selectedOutbound}`).fontSize(12.5).fontColor(palette.textSecondary)
-            }.width('100%').padding(20).backgroundColor(palette.bgElevated).borderRadius(10)
+            FlxHarmonyTopologyCard({
+              palette: palette, locale: this.locale, selfIp: this.meshSelf.lanIps['personal'] ?? '100.64.1.3',
+              routingMode: this.routingMode, selectedOutbound: this.selectedOutbound
+            })
           } else {
             FlxHarmonyMobileProxyHero({ palette: palette, locale: this.locale, routingMode: this.routingMode, connected: $connected })
             Column() {
@@ -257,7 +265,7 @@ struct FlxMainPage {
               }.width('100%').padding(12).backgroundColor(palette.bgElevated).borderWidth(palette.hairlinePx).borderColor(palette.borderHairline).borderRadius(10)
             }
           }
-        }.width('100%').padding(16)
+        }.width('100%').constraintSize({ maxWidth: this.currentMetrics().stageMaxWidthVp > 0 ? this.currentMetrics().stageMaxWidthVp : '100%' }).padding(this.currentMetrics().stagePadVp)
       }.width('100%').layoutWeight(1)
     }
   }
@@ -336,7 +344,8 @@ struct FlxMainPage {
             Row() {
               FlxDesktopSidebar({
                 palette: this.currentPalette(), locale: this.locale, activeTab: $activeTab, settingsOpen: $settingsOpen,
-                themePreference: $themePreference, isCollapsed: $isSidebarCollapsed, onThemeChanged: () => { this.syncSystemBarChrome(); }
+                themePreference: $themePreference, isCollapsed: $isSidebarCollapsed,
+                sidebarWidthVp: this.currentMetrics().sidebarWidthVp, onThemeChanged: () => { this.syncSystemBarChrome(); }
               })
               Column() { this.stageContent(this.currentPalette(), this.currentCopy(), this.currentScope(), this.homeSummaryCells()); }
                 .layoutWeight(1).height('100%').backgroundColor(this.currentPalette().bgCanvas)
@@ -367,30 +376,19 @@ struct FlxMainPage {
       }
 
       FlxMainOverlays({
-        palette: this.currentPalette(), locale: this.locale, isWide: this.currentScope().usesDesktopSidebar,
-        hasNodes: this.nodes.length > 0, hasPeers: this.peers.length > 0, routingMode: this.routingMode,
-        virtualNicEnabled: this.virtualNicEnabled, pairCode: $pairCode, meshSelf: $meshSelf, peers: $peers,
-        circles: this.circles, remoteRuleSets: $remoteRuleSets, feedbackDraft: $feedbackDraft,
-        showPairModal: $showPairModal, pairInitialTab: this.pairInitialTab, showAddUniversalModal: $showAddUniversalModal,
-        showQrModal: $showQrModal, showRuleDbModal: $showRuleDbModal, showFeedbackModal: $showFeedbackModal,
+        palette: this.currentPalette(), locale: this.locale, isWide: this.currentScope().usesDesktopSidebar, hasNodes: this.nodes.length > 0, hasPeers: this.peers.length > 0,
+        routingMode: this.routingMode, virtualNicEnabled: this.virtualNicEnabled, pairCode: $pairCode, meshSelf: $meshSelf, peers: $peers, circles: this.circles,
+        remoteRuleSets: $remoteRuleSets, feedbackDraft: $feedbackDraft, showPairModal: $showPairModal, pairInitialTab: this.pairInitialTab,
+        showAddUniversalModal: $showAddUniversalModal, showQrModal: $showQrModal, showRuleDbModal: $showRuleDbModal, showFeedbackModal: $showFeedbackModal,
         showTrayPopover: $showTrayPopover, editingDeviceId: $editingDeviceId, toastText: this.toastText,
-        onToast: (m: string) => { this.showToast(m); },
-        onRegeneratePair: () => { this.rpcClient.regeneratePair(this.locale); this.showToast(this.t('已重新生成配对链接', 'Pair link regenerated')); },
+        onToast: (m: string) => { this.showToast(m); }, onRegeneratePair: () => { this.rpcClient.regeneratePair(this.locale); this.showToast(this.t('已重新生成配对链接', 'Pair link regenerated')); },
         onSubmitUniversal: (raw: string, name: string) => { this.submitUniversalInput(raw, name); },
         onSaveSelfDevice: (cfg: FlxMeshSelfDeviceConfig) => { this.rpcV1.meshDeviceUpdate(cfg, this.locale); this.showToast(this.t('已保存设备配置', 'Device saved')); },
         onDeletePeer: (pid: string) => { this.peers = this.peers.filter((p: FlxMeshPeer) => p.peerId !== pid); this.rpcClient.forgetPeer(pid, this.locale); },
         onUpsertRuleSet: (rs: FlxRemoteRuleSet) => { this.rpcV1.rulesetUpsert(rs, this.locale); },
         onSubmitFeedback: (s: string) => { this.rpcClient.feedbackSubmit('relay', true, 'bug', s, false, this.locale); }
       })
-    }
-    .width('100%').height('100%')
-    .direction(isRtlLocale(this.locale) ? Direction.Rtl : Direction.Ltr)
-    .onAreaChange((_oldVal: Area, newVal: Area) => {
-      const w = Number(newVal.width);
-      if (w > 0) {
-        const next: HarmonyFormFactor = w < 600 ? 'phone' : (w < 840 ? 'tablet' : '2in1');
-        if (next !== this.formFactor) { this.formFactor = next; }
-      }
-    })
+    }.width('100%').height('100%').direction(isRtlLocale(this.locale) ? Direction.Rtl : Direction.Ltr)
+    .onAreaChange((_oldVal: Area, newVal: Area) => { const w = Number(newVal.width); if (w > 0) { this.applyWindowWidthVp(w); } })
   }
 }

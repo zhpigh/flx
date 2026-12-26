@@ -213,4 +213,54 @@ public struct FlxIosMeshEmptyCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
     }
 }
+
+/// Interactive iPadOS / Desktop Home Topology Canvas (`本机 -> flx -> 出口节点`).
+public struct FlxIosTopologyCard: View {
+    @ObservedObject private var localeStore: FlxIosLocaleStore
+    private let selfIp: String
+    private let modeLabel: String
+    private let exitLabel: String
+    private let palette: FlxIosPalette
+    private let hairlinePx: CGFloat
+
+    @MainActor public init(
+        selfIp: String,
+        modeLabel: String,
+        exitLabel: String,
+        palette: FlxIosPalette,
+        hairlinePx: CGFloat,
+        localeStore: FlxIosLocaleStore? = nil
+    ) {
+        self.selfIp = selfIp
+        self.modeLabel = modeLabel
+        self.exitLabel = exitLabel
+        self.palette = palette
+        self.hairlinePx = hairlinePx
+        self.localeStore = localeStore ?? FlxIosLocaleStore()
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(localeStore.t("实时网络拓扑", en: "Live Network Topology")).font(.system(size: 14, weight: .semibold)).foregroundColor(palette.textPrimary.color)
+            HStack(spacing: 8) {
+                topoBox(title: localeStore.t("本机", en: "This Device"), sub: selfIp)
+                Text("→").foregroundColor(palette.textMuted.color)
+                topoBox(title: "flx", sub: modeLabel)
+                Text("→").foregroundColor(palette.textMuted.color)
+                topoBox(title: localeStore.t("当前出口", en: "Exit"), sub: exitLabel)
+            }
+        }
+        .padding(16).background(palette.bgElevated.color, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(palette.borderHairline.color, lineWidth: hairlinePx))
+    }
+
+    private func topoBox(title: String, sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(palette.textPrimary.color).lineLimit(1)
+            Text(sub).font(.system(size: 10.5, design: .monospaced)).foregroundColor(palette.textMuted.color).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+        .background(palette.bgSubtle.color, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
 #endif
